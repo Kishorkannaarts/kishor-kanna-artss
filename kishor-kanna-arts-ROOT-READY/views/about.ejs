@@ -177,7 +177,7 @@
 
 <% if (faqs.length) { %>
 <script type="application/ld+json">
-<%- JSON.stringify({
+<%- safeJson({
   "@context": "https://schema.org",
   "@type": "FAQPage",
   "mainEntity": faqs.map(f => ({
