@@ -1421,19 +1421,6 @@ body.nav-open { overflow: hidden; }
 .cta-final h2 { color: #fff; }
 .cta-final .sub { color: #e6d5bd; }
 
-/* Mobile sticky order bar */
-.sticky-cta { display: none; }
-@media (max-width: 760px) {
-  .sticky-cta {
-    display: flex; gap: 10px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9990;
-    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
-    background: var(--bg-primary); border-top: 1px solid var(--border-color); box-shadow: 0 -8px 24px rgba(0,0,0,0.1);
-  }
-  .sticky-cta .btn { flex: 1; min-height: 46px; }
-  .sticky-cta .btn-wa { flex: 0 0 auto; background: #25d366; color: #fff; }
-  body.has-sticky-cta { padding-bottom: 70px; }
-  body.has-sticky-cta .wa-float-btn, body.has-sticky-cta .kka-chat-bubble { display: none; }
-}
 
 /* Footer polish */
 .footer-trust { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: center; padding: 18px 24px; border-top: 1px solid rgba(255,255,255,0.08); font-size: 0.82rem; color: #b8ab9b; }
@@ -1456,10 +1443,31 @@ a, button, summary { -webkit-tap-highlight-color: transparent; }
 
 /* Mobile order page: the floating chat / WhatsApp buttons were sitting on top of
    the sticky "Next" bar and blocking it. Lift them clear of the bar. */
-@media (max-width: 680px) {
-  body:has(.mobile-order-bar) .wa-float-btn { bottom: 88px !important; }
-  body:has(.mobile-order-bar) .kka-chat-bubble { bottom: 152px !important; }
-}
 
 /* A single blog post / block no longer stretches across the whole page */
 .grid-3 { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+
+
+/* Floating action buttons: Instagram, AI assistant, WhatsApp stacked bottom-right */
+.float-stack { position: fixed; right: 16px; bottom: 18px; z-index: 9990; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.float-btn {
+  position: relative; width: 54px; height: 54px; border-radius: 50%; border: none; cursor: pointer; padding: 0;
+  display: flex; align-items: center; justify-content: center; color: #fff;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.28); transition: transform .2s ease, box-shadow .2s ease; text-decoration: none;
+}
+.float-btn:hover { transform: scale(1.08); color: #fff; box-shadow: 0 10px 24px rgba(0,0,0,0.35); }
+.float-btn svg { width: 26px; height: 26px; fill: #fff; }
+.float-btn.hidden { display: none; }
+.float-ig { background: linear-gradient(45deg, #f9ce34, #ee2a7b 55%, #6228d7); }
+.float-chat { background: var(--accent, #b5451b); }
+.float-ai-tag { position: absolute; top: -4px; right: -4px; background: #fff; color: var(--accent, #b5451b); font-size: 0.62rem; font-weight: 800; line-height: 1; padding: 3px 5px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.25); }
+.float-wa { background: #25d366; animation: floatPulse 2.4s infinite; }
+@keyframes floatPulse {
+  0% { box-shadow: 0 6px 18px rgba(0,0,0,0.28), 0 0 0 0 rgba(37,211,102,0.5); }
+  70% { box-shadow: 0 6px 18px rgba(0,0,0,0.28), 0 0 0 14px rgba(37,211,102,0); }
+  100% { box-shadow: 0 6px 18px rgba(0,0,0,0.28), 0 0 0 0 rgba(37,211,102,0); }
+}
+@media (max-width: 640px) { .float-stack { right: 12px; bottom: 14px; gap: 10px; } .float-btn { width: 50px; height: 50px; } }
+@media (prefers-reduced-motion: reduce) { .float-wa { animation: none; } }
+/* order page has its own sticky bar on phones: lift the stack above it */
+@media (max-width: 680px) { body:has(.mobile-order-bar) .float-stack { bottom: 84px; } }
