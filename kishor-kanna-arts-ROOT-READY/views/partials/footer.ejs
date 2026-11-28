@@ -105,16 +105,17 @@
       <a href="https://www.google.com/maps/dir/?api=1&destination=<%= encodeURIComponent(settings.contact_address) %>" target="_blank" rel="noopener" style="color:#cfc3b5; font-size:0.9rem; text-decoration:none; display:block; margin:4px 0;"><%= settings.contact_address %></a>
       <% if (settings.business_hours) { %><span style="display:block; color:#cfc3b5; font-size:0.9rem; margin:4px 0;"><%= settings.business_hours %></span><% } %>
   </div>
-  <div class="container" style="padding-bottom: var(--space-lg);">
-    <div style="max-width:340px;">
-      <h4 style="color:#fff; font-size:1rem; margin-bottom:14px;">Newsletter</h4>
-      <p style="color:#cfc3b5; font-size:0.9rem;">Subscribe for exclusive offers, new artwork releases, and creative inspiration.</p>
-      <form class="newsletter-form" action="/newsletter" method="POST">
-        <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
-        <input type="email" name="email" placeholder="Your email" required>
-        <button type="submit">Subscribe</button>
-      </form>
+  </div>
+  <div class="container footer-newsletter">
+    <div class="footer-newsletter-text">
+      <h4>Newsletter</h4>
+      <p>Subscribe for exclusive offers, new artwork releases, and creative inspiration.</p>
     </div>
+    <form class="newsletter-form" action="/newsletter" method="POST">
+      <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+      <input type="email" name="email" placeholder="Your email" required>
+      <button type="submit">Subscribe</button>
+    </form>
   </div>
   <div class="footer-bottom">
     &copy; <%= new Date().getFullYear() %> <%= settings.site_name %>. All Rights Reserved.
