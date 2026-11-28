@@ -113,6 +113,7 @@
 <% } %>
 
 <section class="section section-tint">
+  <div class="container">
   <h2>Reviews</h2>
   <p class="sub">What our customers say</p>
   <div class="review-filters">
@@ -121,6 +122,7 @@
     <a href="/about?type=photo" class="<%= reviewFilter === 'photo' ? 'active' : '' %>">Photo Reviews</a>
     <a href="/about?type=text" class="<%= reviewFilter === 'text' ? 'active' : '' %>">Written Reviews</a>
   </div>
+  </div>
   <div class="reviews-marquee">
     <div class="reviews-track" id="reviewsTrack">
       <% testimonials.forEach(t => { %>
@@ -128,12 +130,14 @@
       <% }) %>
     </div>
   </div>
+  <div class="container">
   <% if (testimonials.length === 0) { %><p class="sub">No reviews match this filter yet.</p><% } %>
   <% if (settings.google_business_url) { %>
     <div style="text-align:center; margin-top:24px;">
       <a class="btn btn-outline" href="<%= settings.google_business_url %>" target="_blank" rel="noopener">See All Our Reviews on Google</a>
     </div>
   <% } %>
+  </div>
 </section>
 <script>
   (function () {
@@ -189,6 +193,7 @@
 </script>
 <% } %>
 <section class="section" id="leave-review">
+  <div class="container" style="max-width:640px;">
   <h2>Leave a Review</h2>
   <p class="sub">Reviews are shown after approval by the team</p>
   <div class="form-box">
@@ -222,6 +227,7 @@
       </div>
       <button class="btn" type="submit">Submit Review</button>
     </form>
+  </div>
   </div>
 </section>
 
