@@ -11,7 +11,16 @@
 
     <form class="admin-form" action="/admin/settings/save" method="POST">
 
-      <h3>Why Choose Us Section</h3>
+      <h3>Announcement Bar &amp; Trust Numbers</h3>
+      <p style="color:var(--muted); font-size:0.85rem;">Shown at the very top of every page and in the homepage trust bar. Clear the announcement text to hide the bar. <strong>Only enter numbers that are true</strong> — customers trust honest figures.</p>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+        <div class="form-group" style="grid-column:1/-1;"><label>Announcement Bar Text</label><input type="text" name="announcement_text" value="<%= settings.announcement_text === undefined ? '100% hand-drawn portraits • Secure online payment • Delivery across India' : settings.announcement_text %>"></div>
+        <div class="form-group"><label>Portraits Created (number)</label><input type="text" name="stat_portraits" value="<%= settings.stat_portraits %>" placeholder="1000"></div>
+        <div class="form-group"><label>Happy Customers (number)</label><input type="text" name="stat_customers" value="<%= settings.stat_customers %>" placeholder="500"></div>
+        <div class="form-group"><label>Average Rating (e.g. 4.9)</label><input type="text" name="stat_rating" value="<%= settings.stat_rating %>" placeholder="4.9"></div>
+      </div>
+
+      <h3 style="margin-top:28px;">Why Choose Us Section</h3>
       <div class="form-group"><label>Section Heading</label><input type="text" name="why_heading" value="<%= settings.why_heading %>" placeholder="Why Choose Us"></div>
 
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
