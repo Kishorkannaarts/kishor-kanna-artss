@@ -117,10 +117,21 @@
       <button type="submit">Subscribe</button>
     </form>
   </div>
+  <div class="footer-trust">
+    <span>100% handmade artwork</span><span>Secure payments via Razorpay</span><span>Order tracking</span><span>Shipped across India</span>
+  </div>
   <div class="footer-bottom">
     &copy; <%= new Date().getFullYear() %> <%= settings.site_name %>. All Rights Reserved.
   </div>
 </footer>
+
+<% if (!isAdmin && ['/', '/portfolio', '/about', '/gallery', '/blog', '/contact'].indexOf(currentPath) !== -1) { %>
+<div class="sticky-cta">
+  <a class="btn btn-gold" href="/order">Order Your Portrait</a>
+  <% if (settings.whatsapp_number) { %><a class="btn btn-wa" href="https://wa.me/<%= settings.whatsapp_number.replace(/[^0-9]/g,'') %>" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">WhatsApp</a><% } %>
+</div>
+<script>document.body.classList.add('has-sticky-cta');</script>
+<% } %>
 
 <% if (!isAdmin) { %>
 <style>
@@ -222,6 +233,6 @@
     f.appendChild(i);
   });
 </script>
-<script src="/public/js/main.js?v=10" defer></script>
+<script src="/public/js/main.js?v=11" defer></script>
 </body>
 </html>
