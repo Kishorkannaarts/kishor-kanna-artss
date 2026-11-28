@@ -14,7 +14,7 @@
   <% }) %>
 </nav>
 <script type="application/ld+json">
-<%- JSON.stringify({
+<%- safeJson({
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
   "itemListElement": _crumbs.map((c, i) => ({
