@@ -127,10 +127,10 @@ img.thumb { width: 54px; height: 54px; object-fit: cover; border-radius: 6px; }
 table td, table th { vertical-align: middle; }
 table select { min-width: 118px; }
 .admin-sidebar a { font-size: 0.9rem; }
-@media (max-width: 800px) {
-  .admin-shell { flex-direction: column; }
-  .admin-sidebar { width: 100%; display: flex; flex-wrap: wrap; padding: 10px; }
-  .admin-sidebar .brand { width: 100%; }
-  .admin-sidebar a { padding: 8px 12px; }
-  .admin-main { padding: 20px 16px; overflow-x: auto; }
+@media (max-width: 880px) {
+  /* The slide-in sidebar rules above own mobile navigation; this only tidies content. */
+  .admin-main { padding: 74px 16px 30px; overflow-x: auto; }
+  .admin-sidebar a { padding: 12px 20px; font-size: 0.95rem; }
+  .admin-sidebar .brand { padding-left: 74px; min-height: 58px; }
+  .admin-form [style*="grid-template-columns:1fr 1fr"] { grid-template-columns: 1fr !important; }
 }
