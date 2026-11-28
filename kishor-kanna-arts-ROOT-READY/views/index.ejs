@@ -3,30 +3,43 @@
 <%- include('partials/header') %>
 
 <!-- 1. HERO -->
-<section class="hero<%= settings.hero_image_url ? ' hero-with-image' : '' %>">
+<%
+  const _stat = function (k, d) { return (settings[k] && String(settings[k]).trim()) || d; };
+  const _hasCollage = !settings.hero_image_url && featured && featured.length >= 3;
+  const _waNumHero = (settings.whatsapp_number || '').replace(/[^0-9]/g, '');
+%>
+<section class="hero<%= settings.hero_image_url ? ' hero-with-image' : '' %><%= _hasCollage ? ' hero-split' : '' %>">
   <% if (settings.hero_image_url) { %>
     <img class="hero-photo" src="<%= cld(settings.hero_image_url, 'w_1920') %>" alt="" fetchpriority="high" decoding="async">
     <div class="hero-overlay"></div>
   <% } %>
   <div class="hero-inner">
     <div class="hero-content">
-      <span class="hero-eyebrow hero-anim" style="--d:0s">Handmade in India • Since Day One</span>
+      <span class="hero-eyebrow hero-anim" style="--d:0s">Handmade in India</span>
       <h1 class="hero-anim" style="--d:0.12s"><%= settings.hero_title || 'Turn Your Precious Memories into Timeless Handcrafted Portraits' %></h1>
       <p class="lead hero-anim" style="--d:0.24s"><%= settings.hero_subtitle || "From pencil sketches to colorful masterpieces, we transform your cherished moments into handcrafted artwork you'll treasure forever." %></p>
       <div class="hero-actions hero-anim" style="--d:0.36s">
-        <a class="btn btn-gold" href="/order">Order Your Portrait</a>
-        <a class="btn btn-outline<%= settings.hero_image_url ? ' btn-outline-onimage' : '' %>" href="/portfolio">Explore Portfolio</a>
+        <a class="btn btn-gold btn-lg" href="/order">Order Your Portrait</a>
+        <a class="btn btn-outline btn-lg<%= settings.hero_image_url ? ' btn-outline-onimage' : '' %>" href="/portfolio">Explore Portfolio</a>
       </div>
-      <div class="hero-social-proof hero-anim" style="--d:0.48s">
-        <div class="hero-avatars">
-          <span class="hero-avatar" style="background:#e0b084"></span>
-          <span class="hero-avatar" style="background:#c99a3a"></span>
-          <span class="hero-avatar" style="background:#b5451b"></span>
-          <span class="hero-avatar" style="background:#8c3413"></span>
-        </div>
-        <span>500+ Happy Customers</span>
+      <ul class="hero-checks hero-anim" style="--d:0.44s">
+        <li>100% hand-drawn, never printed</li>
+        <li>You approve it before the final payment</li>
+        <li>Track every step of your order</li>
+      </ul>
+      <div class="hero-social-proof hero-anim" style="--d:0.52s">
+        <span class="hero-stars" aria-hidden="true">★★★★★</span>
+        <span><strong><%= _stat('stat_rating', '4.9') %></strong> rating &middot; <strong><%= _stat('stat_customers', '500') %>+</strong> happy customers</span>
       </div>
     </div>
+    <% if (_hasCollage) { %>
+    <div class="hero-collage hero-anim" style="--d:0.3s" aria-hidden="true">
+      <a class="hc hc-1" href="/portfolio/<%= featured[0].id %>" tabindex="-1"><img src="<%= cld(featured[0].image, 'w_600') %>" alt="" decoding="async"></a>
+      <a class="hc hc-2" href="/portfolio/<%= featured[1].id %>" tabindex="-1"><img src="<%= cld(featured[1].image, 'w_600') %>" alt="" decoding="async"></a>
+      <a class="hc hc-3" href="/portfolio/<%= featured[2].id %>" tabindex="-1"><img src="<%= cld(featured[2].image, 'w_600') %>" alt="" decoding="async"></a>
+      <span class="hc-badge">&#9998; Hand-drawn<br>just for you</span>
+    </div>
+    <% } %>
   </div>
   <% if (settings.hero_image_url) { %>
     <div class="hero-scroll-cue" aria-hidden="true"><span></span></div>
@@ -38,19 +51,42 @@
   <div class="container trust-bar-inner">
     <div class="trust-stat">
       <svg class="trust-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      <strong class="count-up" data-count-to="1000" data-suffix="+">0</strong><span>Portraits Created</span>
+      <strong class="count-up" data-count-to="<%= parseFloat(_stat('stat_portraits', '1000')) || 1000 %>" data-suffix="+">0</strong><span>Portraits Created</span>
     </div>
     <div class="trust-stat">
       <svg class="trust-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      <strong class="count-up" data-count-to="500" data-suffix="+">0</strong><span>Happy Customers</span>
+      <strong class="count-up" data-count-to="<%= parseFloat(_stat('stat_customers', '500')) || 500 %>" data-suffix="+">0</strong><span>Happy Customers</span>
     </div>
     <div class="trust-stat">
       <svg class="trust-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 9 22 9.5 17 14.5 18.5 22 12 18 5.5 22 7 14.5 2 9.5 9 9 12 2"/></svg>
-      <strong class="count-up" data-count-to="4.9" data-decimals="1" data-suffix="★">0</strong><span>Customer Rating</span>
+      <strong class="count-up" data-count-to="<%= parseFloat(_stat('stat_rating', '4.9')) || 4.9 %>" data-decimals="1" data-suffix="★">0</strong><span>Customer Rating</span>
     </div>
     <div class="trust-stat">
       <svg class="trust-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 15l-3-3 3-3m8 6l-3-3 3-3"/><path d="M2 12h20"/></svg>
       <strong>Pan India</strong><span>Delivery</span>
+    </div>
+  </div>
+</section>
+
+
+<!-- 2.5 PROMISE / SECURE CHECKOUT -->
+<section class="promise-strip reveal" aria-label="Our promise">
+  <div class="container promise-grid">
+    <div class="promise-item">
+      <span class="promise-ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
+      <div><strong>100% Handmade</strong><span>Drawn or painted by hand from your photo</span></div>
+    </div>
+    <div class="promise-item">
+      <span class="promise-ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+      <div><strong>Approve Before You Pay</strong><span>See the finished artwork before the balance payment</span></div>
+    </div>
+    <div class="promise-item">
+      <span class="promise-ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+      <div><strong>Secure Payments</strong><span>UPI, cards &amp; net banking via Razorpay</span></div>
+    </div>
+    <div class="promise-item">
+      <span class="promise-ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg></span>
+      <div><strong>Safe Delivery Across India</strong><span>Carefully packed, with tracking details shared</span></div>
     </div>
   </div>
 </section>
@@ -173,12 +209,12 @@
   <div class="container">
     <h2 class="reveal"><%= settings.why_heading || 'Why Thousands Trust ' + settings.site_name %></h2>
     <div class="grid grid-why">
-      <div class="card reveal"><div class="card-body"><h3>🎨 <%= settings.why1_title || '100% Handcrafted Artwork' %></h3><p><%= settings.why1_text || 'Every artwork is drawn or painted by hand, never printed.' %></p></div></div>
-      <div class="card reveal"><div class="card-body"><h3>📸 <%= settings.why2_title || 'Made From Your Photos' %></h3><p><%= settings.why2_text || 'Send a photo and we turn it into a keepsake artwork.' %></p></div></div>
-      <div class="card reveal"><div class="card-body"><h3>📦 <%= settings.why3_title || 'Tracked Orders' %></h3><p><%= settings.why3_text || 'Follow your order status from start to delivery.' %></p></div></div>
-      <div class="card reveal"><div class="card-body"><h3>🚚 <%= settings.why4_title || 'Nationwide Delivery' %></h3><p><%= settings.why4_text || 'Carefully packed and shipped anywhere in India.' %></p></div></div>
-      <div class="card reveal"><div class="card-body"><h3>💬 Dedicated Customer Support</h3><p>Real people, ready to help — from your first message to final delivery.</p></div></div>
-      <div class="card reveal"><div class="card-body"><h3>🖌️ Personalized for Every Customer</h3><p>Every portrait is created to match your style, size and story.</p></div></div>
+      <div class="card reveal why-card"><div class="card-body"><h3><span class="why-ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.6-.3-1-.5-1.4-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.3A3.7 3.7 0 0 0 21 8.6C21 5.5 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg></span><%= settings.why1_title || '100% Handcrafted Artwork' %></h3><p><%= settings.why1_text || 'Every artwork is drawn or painted by hand, never printed.' %></p></div></div>
+      <div class="card reveal why-card"><div class="card-body"><h3><span class="why-ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/></svg></span><%= settings.why2_title || 'Made From Your Photos' %></h3><p><%= settings.why2_text || 'Send a photo and we turn it into a keepsake artwork.' %></p></div></div>
+      <div class="card reveal why-card"><div class="card-body"><h3><span class="why-ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m21 8-9-5-9 5v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span><%= settings.why3_title || 'Tracked Orders' %></h3><p><%= settings.why3_text || 'Follow your order status from start to delivery.' %></p></div></div>
+      <div class="card reveal why-card"><div class="card-body"><h3><span class="why-ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg></span><%= settings.why4_title || 'Nationwide Delivery' %></h3><p><%= settings.why4_text || 'Carefully packed and shipped anywhere in India.' %></p></div></div>
+      <div class="card reveal why-card"><div class="card-body"><h3><span class="why-ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.7 7L3 21l2-5.3A8 8 0 1 1 21 12Z"/></svg></span>Dedicated Customer Support</h3><p>Real people, ready to help — from your first message to final delivery.</p></div></div>
+      <div class="card reveal why-card"><div class="card-body"><h3><span class="why-ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 3 8 13l3 3L21 6z"/><path d="M8 13c-3 0-4 2-4 4 0 2-1 3-1 3 3 0 7-.5 7-4"/></svg></span>Personalized for Every Customer</h3><p>Every portrait is created to match your style, size and story.</p></div></div>
     </div>
   </div>
 </section>
@@ -343,6 +379,7 @@
   <div class="container">
     <h2 class="reveal"><%= settings.reviews_heading || 'Loved by Our Customers' %></h2>
     <p class="sub reveal"><%= settings.reviews_sub || 'What our customers say' %></p>
+    <div class="review-summary reveal"><span class="stars" aria-hidden="true">★★★★★</span> <strong><%= _stat('stat_rating', '4.9') %></strong> out of 5 &middot; <%= _stat('stat_customers', '500') %>+ happy customers</div>
   </div>
   <div class="reviews-marquee">
     <div class="reviews-track" id="reviewsTrack">
