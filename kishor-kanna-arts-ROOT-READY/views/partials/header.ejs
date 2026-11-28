@@ -32,7 +32,7 @@
 
 <% if (!_isAdminPath) { %>
 <script type="application/ld+json">
-<%- JSON.stringify({
+<%- safeJson({
   "@context": "https://schema.org",
   "@type": "LocalBusiness",
   "name": settings.site_name,
