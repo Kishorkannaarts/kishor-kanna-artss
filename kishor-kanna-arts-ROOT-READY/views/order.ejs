@@ -209,7 +209,7 @@
   <% if (success) { %>
   try { sessionStorage.removeItem('kka_order_draft'); } catch (e) {}
   <% } %>
-  const servicesData = <%- JSON.stringify(services || []) %>;
+  const servicesData = <%- safeJson(services || []) %>;
   const offerDiscount = <%- offerDiscount || 0 %>;
   const artTypeSelect = document.getElementById('artTypeSelect');
   const sizeSelect = document.getElementById('sizeSelect');
@@ -242,7 +242,7 @@
     return '';
   }
 
-  const presetPrice = <%- JSON.stringify(typeof presetPrice !== 'undefined' ? presetPrice : '') %>;
+  const presetPrice = <%- safeJson(typeof presetPrice !== 'undefined' ? presetPrice : '') %>;
 
   function getBasePrice() {
     if (presetPrice) {
@@ -320,7 +320,7 @@
     }
   });
 
-  const blockedDates = <%- JSON.stringify(blockedDates || []) %>;
+  const blockedDates = <%- safeJson(blockedDates || []) %>;
   const dateInput = document.getElementById('deliveryDate');
   const warning = document.getElementById('dateWarning');
   const submitBtn = document.getElementById('reviewOrderBtn');
@@ -700,7 +700,7 @@
       f.addEventListener('change', saveDraft);
     });
 
-    const hadOldValues = <%- JSON.stringify(!!(old && Object.keys(old).length)) %>;
+    const hadOldValues = <%- safeJson(!!(old && Object.keys(old).length)) %>;
     if (!hadOldValues) {
       try {
         const raw = sessionStorage.getItem(AUTOSAVE_KEY);
