@@ -1,0 +1,43 @@
+<% if (typeof testimonials !== 'undefined' && testimonials.length) {
+     const _proofR = homeConfig.getProofNumbers(settings); %>
+<section class="section" id="reviews">
+  <div class="container">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <p class="review-summary"><span class="stars" aria-hidden="true">★★★★★</span><strong><%= _proofR.rating %>/5</strong> average rating from <strong><%= _proofR.customers %></strong> customers</p>
+  </div>
+  <div class="reviews-marquee">
+    <div class="reviews-track" id="reviewsTrack">
+      <% testimonials.forEach(function (t) { %>
+        <%- include('../testimonial-card', { t: t }) %>
+      <% }) %>
+    </div>
+  </div>
+  <div class="container" style="text-align:center;">
+    <a class="btn btn-outline" href="/about#leave-review">Leave a Review</a>
+    <% if (settings.google_business_url) { %>
+      <a class="btn btn-outline" href="<%= settings.google_business_url %>" target="_blank" rel="noopener">See Reviews on Google</a>
+    <% } %>
+  </div>
+</section>
+<script>
+  (function () {
+    function timeAgo(iso) {
+      var days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+      if (days <= 0) return 'Today';
+      if (days === 1) return '1 day ago';
+      if (days < 30) return days + ' days ago';
+      var months = Math.floor(days / 30);
+      if (months < 12) return months + (months === 1 ? ' month ago' : ' months ago');
+      var years = Math.floor(months / 12);
+      return years + (years === 1 ? ' year ago' : ' years ago');
+    }
+    document.querySelectorAll('.review-date[data-created]').forEach(function (el) {
+      el.textContent = timeAgo(el.getAttribute('data-created'));
+    });
+    var track = document.getElementById('reviewsTrack');
+    if (!track) return;
+    Array.from(track.children).forEach(function (c) { track.appendChild(c.cloneNode(true)); });
+  })();
+</script>
+<% } %>

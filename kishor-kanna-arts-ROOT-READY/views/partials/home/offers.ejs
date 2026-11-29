@@ -1,0 +1,12 @@
+<% if (typeof offers !== 'undefined' && offers && offers.length) { %>
+<section class="section" style="padding-top:24px; padding-bottom:0;">
+  <div class="container">
+    <% offers.forEach(function (o) { %>
+      <div class="offer-banner reveal">
+        <strong><%= o.title %></strong><% if (o.discount_percent) { %> &mdash; <%= o.discount_percent %>% off<% } %>
+        <% if (o.message) { %><div><%= o.message %></div><% } %>
+      </div>
+    <% }) %>
+  </div>
+</section>
+<% } %>

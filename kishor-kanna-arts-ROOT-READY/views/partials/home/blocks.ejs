@@ -1,0 +1,18 @@
+<% if (typeof blocks !== 'undefined' && blocks.length) { %>
+<section class="section" id="blocks">
+  <div class="container">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <div class="grid grid-3">
+      <% blocks.forEach(function (b) { %>
+        <div class="card reveal">
+          <div class="card-body">
+            <h3><%= b.title %></h3>
+            <p style="white-space:pre-line;"><%= b.text %></p>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+</section>
+<% } %>

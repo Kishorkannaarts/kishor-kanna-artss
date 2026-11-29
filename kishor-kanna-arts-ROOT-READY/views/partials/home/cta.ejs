@@ -1,0 +1,7 @@
+<section class="section cta-final" id="order-cta">
+  <div class="container">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <a class="btn btn-lg" href="<%= sec.btnUrl || '/order' %>"><%= sec.btn || 'Order Now' %></a>
+  </div>
+</section>

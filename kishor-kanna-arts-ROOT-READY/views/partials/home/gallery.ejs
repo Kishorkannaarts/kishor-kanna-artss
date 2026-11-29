@@ -1,0 +1,17 @@
+<% if (typeof galleryPhotos !== 'undefined' && galleryPhotos.length) { %>
+<section class="section section-tint" id="gallery">
+  <div class="container">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <div class="gallery-grid">
+      <% galleryPhotos.forEach(function (p) { %>
+        <a class="gallery-item reveal" href="/gallery" style="display:block;">
+          <img src="<%= p.photo_url %>" alt="Photo shared by <%= p.name %>" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover;">
+          <span class="gallery-item-name"><%= p.name %></span>
+        </a>
+      <% }) %>
+    </div>
+    <p style="text-align:center; margin-top:28px;"><a class="btn btn-outline" href="/gallery">See More &amp; Share Yours</a></p>
+  </div>
+</section>
+<% } %>

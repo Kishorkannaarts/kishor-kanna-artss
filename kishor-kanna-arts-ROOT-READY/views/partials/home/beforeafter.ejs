@@ -1,0 +1,23 @@
+<% if (typeof beforeAfter !== 'undefined' && beforeAfter.length) { %>
+<section class="section section-tint" id="before-after">
+  <div class="container">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <div class="grid grid-ba">
+      <% beforeAfter.forEach(function (a) { %>
+        <div class="reveal">
+          <div class="ba-slider" data-ba>
+            <img class="ba-after" src="<%= cld(a.image, 'c_fill,w_800,h_600') %>" alt="<%= a.title %> — finished artwork" loading="lazy" decoding="async" draggable="false">
+            <img class="ba-before" src="<%= cld(a.before_image, 'c_fill,w_800,h_600') %>" alt="<%= a.title %> — original photo" loading="lazy" decoding="async" draggable="false">
+            <span class="ba-handle"></span>
+            <span class="ba-label ba-label-before">Photo</span>
+            <span class="ba-label ba-label-after">Artwork</span>
+            <input class="ba-range" type="range" min="0" max="100" value="50" aria-label="Compare photo and artwork for <%= a.title %>">
+          </div>
+          <p style="text-align:center; margin-top:10px; font-weight:600;"><%= a.title %></p>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+</section>
+<% } %>

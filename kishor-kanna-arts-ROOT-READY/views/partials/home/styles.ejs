@@ -1,0 +1,23 @@
+<% if (typeof categoryPreviews !== 'undefined' && categoryPreviews.length) { %>
+<section class="section" id="styles">
+  <div class="container">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <div class="style-slider" data-slider>
+      <button type="button" class="style-slider-arrow is-prev" data-slider-prev aria-label="Previous"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg></button>
+      <div class="style-grid" data-slider-track>
+        <% categoryPreviews.forEach(function (c) { %>
+          <a class="style-card reveal" href="<%= c.button_link %>">
+            <img src="<%= c.image ? cld(c.image, 'c_fill,w_500,h_500') : 'https://placehold.co/500x500?text=' + encodeURIComponent(c.name) %>" alt="<%= c.name %>" loading="lazy" decoding="async">
+            <span class="style-card-name"><%= c.name %></span>
+            <% if (c.starting_price) { %><span class="style-card-price">From ₹<%= c.starting_price %></span><% } %>
+            <% if (c.description) { %><span class="style-card-desc"><%= c.description %></span><% } %>
+            <span class="btn btn-outline btn-sm style-card-btn"><%= c.button_text %></span>
+          </a>
+        <% }) %>
+      </div>
+      <button type="button" class="style-slider-arrow is-next" data-slider-next aria-label="Next"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></button>
+    </div>
+  </div>
+</section>
+<% } %>

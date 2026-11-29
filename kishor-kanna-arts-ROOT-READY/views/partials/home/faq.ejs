@@ -1,0 +1,22 @@
+<% if (typeof faqs !== 'undefined' && faqs.length) { %>
+<section class="section section-tint" id="faq">
+  <div class="container" style="max-width:760px;">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <% faqs.forEach(function (f) { %>
+      <details class="faq-home-item">
+        <summary><%= f.question %></summary>
+        <p><%= f.answer %></p>
+      </details>
+    <% }) %>
+    <p style="text-align:center; margin-top:20px;"><a class="btn btn-outline btn-sm" href="/about#faq">More Questions</a></p>
+  </div>
+</section>
+<script type="application/ld+json">
+<%- safeJson({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": faqs.map(function (f) { return { "@type": "Question", "name": f.question, "acceptedAnswer": { "@type": "Answer", "text": f.answer } }; })
+}) %>
+</script>
+<% } %>

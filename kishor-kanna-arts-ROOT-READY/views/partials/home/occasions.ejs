@@ -1,0 +1,16 @@
+<% if (typeof occasions !== 'undefined' && occasions.length) { %>
+<section class="section" id="occasions">
+  <div class="container">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <div class="occasion-grid">
+      <% occasions.forEach(function (o) { %>
+        <a class="occasion-card reveal card" href="/order" style="text-decoration:none; color:inherit; text-align:center; padding:18px 10px; align-items:center;">
+          <span class="ic"><%= o.emoji %></span>
+          <p><%= o.name %></p>
+        </a>
+      <% }) %>
+    </div>
+  </div>
+</section>
+<% } %>

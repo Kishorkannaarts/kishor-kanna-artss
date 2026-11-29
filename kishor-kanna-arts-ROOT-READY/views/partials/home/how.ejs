@@ -1,0 +1,17 @@
+<% if (typeof howItWorks !== 'undefined' && howItWorks.length) { %>
+<section class="section section-tint" id="how-it-works">
+  <div class="container">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <div class="timeline">
+      <% howItWorks.forEach(function (s, i) { %>
+        <div class="timeline-step reveal">
+          <div class="timeline-num"><%= i + 1 %></div>
+          <h3><%= s.title %></h3>
+          <p><%= s.text %></p>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+</section>
+<% } %>

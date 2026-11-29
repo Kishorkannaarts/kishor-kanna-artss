@@ -1,0 +1,23 @@
+<%
+  const _hasImg = !!sec.image;
+  const _paras = String(sec.text || '').split(/\n{2,}/).map(function (p) { return p.trim(); }).filter(Boolean);
+%>
+<section class="section <%= sec.bg === 'tint' ? 'section-tint' : '' %>" id="<%= sec.key %>">
+  <div class="container">
+    <div class="custom-section-inner <%= _hasImg ? 'has-image' : '' %> <%= sec.layout === 'image-right' ? 'is-image-right' : '' %>">
+      <% if (_hasImg) { %>
+        <div class="custom-section-media"><img src="<%= sec.image %>" alt="<%= sec.heading %>" loading="lazy" decoding="async"></div>
+      <% } %>
+      <div class="custom-section-copy">
+        <% if (sec.heading) { %><h2><%= sec.heading %></h2><% } %>
+        <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+        <% if (_paras.length) { %>
+          <div class="custom-section-text">
+            <% _paras.forEach(function (p) { %><p><%- p.split('\n').map(function (l) { return l.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }).join('<br>') %></p><% }) %>
+          </div>
+        <% } %>
+        <% if (sec.btn && sec.btnUrl) { %><a class="btn btn-gold" href="<%= sec.btnUrl %>"><%= sec.btn %></a><% } %>
+      </div>
+    </div>
+  </div>
+</section>

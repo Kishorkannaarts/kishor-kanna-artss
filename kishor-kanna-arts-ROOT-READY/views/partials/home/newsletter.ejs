@@ -1,0 +1,11 @@
+<section class="section section-tint" id="newsletter">
+  <div class="container" style="max-width:620px; text-align:center;">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <form class="newsletter-form" action="/newsletter" method="POST" style="justify-content:center;">
+      <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+      <input type="email" name="email" placeholder="Your email" required aria-label="Email address" style="color:var(--text-primary); background:var(--bg-primary); border:1px solid var(--border-color);">
+      <button type="submit">Subscribe</button>
+    </form>
+  </div>
+</section>

@@ -1,0 +1,19 @@
+<% if (typeof instagramPhotos !== 'undefined' && instagramPhotos.length) { %>
+<section class="section" id="instagram">
+  <div class="container">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <div class="gallery-grid">
+      <% instagramPhotos.forEach(function (p) {
+           const _href = p.link_url || settings.instagram_url || '#'; %>
+        <a class="gallery-item reveal" href="<%= _href %>" <%- _href !== '#' ? 'target="_blank" rel="noopener"' : '' %> style="display:block;" aria-label="<%= p.caption || 'Instagram photo' %>">
+          <img src="<%= cld(p.image, 'c_fill,w_500,h_500') %>" alt="<%= p.caption || 'Instagram photo' %>" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover;">
+        </a>
+      <% }) %>
+    </div>
+    <% if (settings.instagram_url) { %>
+      <p style="text-align:center; margin-top:28px;"><a class="btn btn-outline" href="<%= settings.instagram_url %>" target="_blank" rel="noopener">Follow on Instagram</a></p>
+    <% } %>
+  </div>
+</section>
+<% } %>

@@ -1,0 +1,22 @@
+<% const _why = homeConfig.getWhy(settings); %>
+<% if (_why.length) { %>
+<section class="section section-tint" id="why">
+  <div class="container">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <div class="grid grid-why">
+      <% _why.forEach(function (w) { %>
+        <div class="card why-card reveal">
+          <div class="card-body">
+            <h3>
+              <% if (w.icon && w.icon !== 'none') { %><span class="why-ic"><%- siteLayout.iconSvg(w.icon, 24, 1.8) %></span><% } %>
+              <span><%= w.title %></span>
+            </h3>
+            <% if (w.text) { %><p><%= w.text %></p><% } %>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+</section>
+<% } %>
