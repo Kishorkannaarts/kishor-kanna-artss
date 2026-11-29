@@ -1565,3 +1565,64 @@ img, video, iframe { max-width: 100%; }
   .artist-copy h1, .artist-copy h2 { text-align: center; }
   .artist-copy .about-stats { justify-content: center; }
 }
+
+
+/* =====================================================================
+   v22 — Homepage Builder + layout polish (mobile & laptop)
+   ===================================================================== */
+
+/* "Why choose us": admin can add/remove cards, so the cards wrap and stay centred for any count */
+.grid-why { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
+.grid-why .why-card { flex: 0 1 calc(33.333% - 12px); min-width: 250px; }
+.grid-why[data-count="1"] .why-card { flex-basis: min(100%, 420px); }
+.grid-why[data-count="2"] .why-card { flex-basis: calc(50% - 9px); }
+.grid-why[data-count="4"] .why-card { flex-basis: calc(25% - 14px); }
+@media (max-width: 1000px) { .grid-why .why-card, .grid-why[data-count="4"] .why-card { flex-basis: calc(50% - 9px); min-width: 0; } }
+@media (max-width: 560px) { .grid-why { gap: 12px; } .grid-why .why-card, .grid-why[data-count] .why-card { flex-basis: 100%; } }
+.grid-why .why-card h3 { display: flex; align-items: center; gap: 12px; }
+.grid-why .why-card .card-body p { margin-top: 8px; }
+
+/* Footer: admin can have 1–5 link columns between the brand block and Contact */
+.footer-grid { grid-template-columns: 1.4fr repeat(var(--fcols, 4), minmax(0, 1fr)) 1.3fr; }
+@media (max-width: 1100px) { .footer-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .footer-grid > div:first-child { grid-column: 1 / -1; } }
+@media (max-width: 760px)  { .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 18px; } }
+@media (max-width: 480px)  { .footer-grid > div:last-child { grid-column: 1 / -1; } }
+
+/* Custom sections made in Admin > Homepage Builder */
+.custom-section-inner { display: grid; gap: 32px; align-items: center; max-width: 960px; margin: 0 auto; }
+.custom-section-inner.has-image { grid-template-columns: 1fr 1fr; max-width: none; }
+.custom-section-inner.has-image.is-image-right .custom-section-media { order: 2; }
+.custom-section-media img { width: 100%; height: auto; max-height: 520px; object-fit: cover; border-radius: 16px; box-shadow: var(--shadow-soft, 0 10px 30px rgba(0,0,0,.12)); display: block; }
+.custom-section-copy { text-align: center; }
+.custom-section-inner.has-image .custom-section-copy { text-align: left; }
+.custom-section-copy h2 { text-align: inherit !important; margin-bottom: 10px; }
+.custom-section-copy .sub { text-align: inherit !important; margin: 0 0 14px !important; max-width: none !important; }
+.custom-section-text p { margin: 0 0 14px; line-height: 1.7; color: var(--text-secondary); font-size: 1.02rem; }
+.custom-section-copy .btn { margin-top: 8px; }
+@media (max-width: 760px) {
+  .custom-section-inner.has-image { grid-template-columns: 1fr; gap: 20px; }
+  .custom-section-inner.has-image.is-image-right .custom-section-media { order: 0; }
+  .custom-section-inner.has-image .custom-section-copy { text-align: center; }
+}
+
+/* Phones: comfortable side padding, no sideways scrolling, bigger tap targets */
+html, body { overflow-x: hidden; }
+img, video, iframe { max-width: 100%; }
+@media (max-width: 700px) {
+  .container, .container-wide, .hero-inner { padding-left: 18px; padding-right: 18px; }
+  .section { padding: 34px 0; }
+  .section h2 { font-size: clamp(1.45rem, 6.2vw, 1.9rem); line-height: 1.2; }
+  .section .sub { font-size: .98rem; margin-bottom: 20px; }
+  .hero h1 { font-size: clamp(1.85rem, 8vw, 2.5rem); line-height: 1.15; }
+  .hero-actions { gap: 10px; }
+  .hero-actions .btn { flex: 1 1 100%; justify-content: center; text-align: center; }
+  .btn { min-height: 44px; }
+  .cta-final .btn, .custom-section-copy .btn { width: 100%; max-width: 360px; }
+}
+/* Big laptop / desktop screens: keep text lines readable and spacing generous */
+@media (min-width: 1200px) {
+  .section { padding: 56px 0; }
+  .section .sub { max-width: 640px; }
+}
+/* No white gap between the dark bottom banner and the footer */
+main:has(> .cta-final:last-child) ~ .site-footer { margin-top: 0; }

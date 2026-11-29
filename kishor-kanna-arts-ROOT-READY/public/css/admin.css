@@ -191,3 +191,37 @@ table select { min-width: 118px; }
 .ma-radio input { width: auto !important; margin: 0; }
 .le-wrap textarea { width: 100%; padding: 10px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font-family: inherit; resize: vertical; }
 .le-wrap input[type="file"] { width: 100%; color: var(--muted); }
+
+/* ===== Homepage Builder ===== */
+.hb-row { gap: 12px; }
+.hb-row.is-hidden { opacity: .62; }
+.hb-num { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--bg); border: 1px solid var(--border); color: var(--muted); display: flex; align-items: center; justify-content: center; font-size: .78rem; }
+.hb-title { flex: 1; min-width: 0; }
+.hb-title strong { display: block; font-size: .95rem; overflow-wrap: anywhere; }
+.hb-title small { display: block; color: var(--muted); font-size: .78rem; line-height: 1.4; margin-top: 2px; }
+.hb-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; flex: none; user-select: none; }
+.hb-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.hb-slider { width: 40px; height: 22px; border-radius: 22px; background: var(--border); position: relative; transition: background .2s; flex: none; }
+.hb-slider::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.hb-switch input:checked + .hb-slider { background: var(--success); }
+.hb-switch input:checked + .hb-slider::after { transform: translateX(18px); }
+.hb-switch input:focus-visible + .hb-slider { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hb-switch-text { font-size: .8rem; color: var(--muted); min-width: 44px; }
+.hb-editbtn { white-space: nowrap; }
+.hb-panel { margin: -2px 0 10px 38px; padding: 16px; border: 1px solid var(--border); border-top: 2px solid var(--accent); border-radius: 0 0 8px 8px; background: var(--panel); }
+.hb-edit .form-group { margin-bottom: 12px; }
+.hb-edit .le-grid2, .hb-edit .le-grid3 { margin-bottom: 4px; }
+.hb-sublabel { color: var(--muted); font-size: .82rem; font-weight: 600; letter-spacing: .02em; margin: 14px 0 8px; text-transform: uppercase; }
+.hb-check { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; color: var(--text); font-size: .88rem; cursor: pointer; }
+.hb-check input { width: auto !important; margin-top: 3px; }
+.hb-upload { margin-bottom: 12px; }
+.hb-upload input[type="file"] { margin-top: 4px; }
+.hb-msg { font-size: .84rem; color: var(--muted); margin-top: 6px; min-height: 1em; }
+.hb-thumb { display: none; max-width: 220px; max-height: 150px; border-radius: 8px; border: 1px solid var(--border); margin-top: 8px; object-fit: cover; }
+.hb-edit textarea { min-height: 90px; }
+@media (max-width: 700px) {
+  .hb-row { flex-wrap: wrap; }
+  .hb-title { flex: 1 1 calc(100% - 50px); }
+  .hb-panel { margin-left: 0; padding: 12px; }
+  .hb-row .le-ctl { margin-left: auto; }
+}
