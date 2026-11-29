@@ -80,6 +80,27 @@
     <tr class="grand"><td>Total</td><td style="text-align:right;">₹<%= order.estimated_price || '—' %></td></tr>
   </table>
 
+  <% var _showCoa = order.order_type === 'original' || ['Customer Confirmed', 'Delivered'].includes(order.status); %>
+  <% if (_showCoa) { %>
+  <div class="coa" style="page-break-before:always; margin-top:48px; border:3px double #b08948; padding:36px 28px; text-align:center;">
+    <div style="letter-spacing:.2em; font-size:.8rem; color:#b08948; text-transform:uppercase;"><%= settings.site_name %></div>
+    <h2 style="font-family:Georgia,serif; font-size:1.8rem; margin:10px 0 4px;">Certificate of Authenticity</h2>
+    <p style="color:#6b6058; margin:0 0 22px;">This certifies that the artwork described below is an authentic hand-made work by the artist.</p>
+    <table style="max-width:460px; margin:0 auto; text-align:left;">
+      <tr><td><strong>Artwork</strong></td><td><%= order.artwork_title || (order.art_type + ' portrait') %></td></tr>
+      <tr><td><strong>Medium</strong></td><td><%= (artwork && artwork.materials) || order.art_type %></td></tr>
+      <tr><td><strong>Size</strong></td><td><%= order.size %></td></tr>
+      <tr><td><strong>Order ID</strong></td><td><%= order.order_code %></td></tr>
+      <tr><td><strong>Collector</strong></td><td><%= order.name %></td></tr>
+      <tr><td><strong>Date</strong></td><td><%= new Date(order.delivered_at || order.artwork_sent_at || order.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) %></td></tr>
+    </table>
+    <div style="margin-top:34px;">
+      <div style="border-top:1px solid #221a16; width:220px; margin:0 auto; padding-top:6px; font-family:Georgia,serif; font-style:italic;"><%= settings.site_name %></div>
+      <div style="font-size:.78rem; color:#6b6058;">Artist signature</div>
+    </div>
+  </div>
+  <% } %>
+
   <p class="footnote">This is a computer-generated invoice from <%= settings.site_name %>. For any questions, contact <%= settings.contact_email %>.</p>
 </body>
 </html>
