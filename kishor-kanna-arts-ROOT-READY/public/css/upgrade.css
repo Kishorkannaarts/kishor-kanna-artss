@@ -1,0 +1,53 @@
+/* upgrade.css — loaded after style.css.
+   1) Show uploaded artwork in FULL (never cropped)
+   2) Sticky mobile order bar, hero price line, trust/urgency touches */
+
+/* ---------- 1) Full images: contain instead of cover ---------- */
+.card img, .style-card img, .pd-main-img, .pd-thumb, .gallery-item img,
+.review-media-photo img, .hc img, .custom-section-media img, .about-hero-img,
+.ba-after, .ba-before {
+  object-fit: contain !important;
+  object-position: center !important;
+  background: var(--bg-secondary, #f5efe6);
+}
+/* Artwork cards: square frame fits portrait AND landscape pieces without cutting */
+.grid-arts .card img { aspect-ratio: 1 / 1; }
+.card:hover img { transform: none; }
+.card:hover { transform: translateY(-4px); }
+.style-card img { background: var(--bg-secondary, #f5efe6); }
+.pd-main-img { max-height: 80vh; }
+.review-media-photo img { height: auto; max-height: 320px; }
+.custom-section-media img { height: auto; max-height: 560px; }
+.ba-slider { background: var(--bg-secondary, #f5efe6); }
+.gallery-item { background: var(--bg-secondary, #f5efe6); }
+/* Hero banner must fill the screen, so it keeps "cover" but is centred.
+   Use a wide (landscape) hero photo for the best result. */
+.hero-photo { object-position: center center; }
+
+/* ---------- 2) Conversion touches ---------- */
+.hero-price { margin: 16px 0 0; font-size: 0.98rem; color: var(--text-secondary); }
+.hero-price strong { color: var(--color-gold); font-size: 1.15rem; }
+.hero-with-image .hero-price { color: rgba(255,255,255,0.9); }
+.occasion-note { text-align: center; margin-top: 22px; font-size: 0.95rem; color: var(--text-secondary); }
+.cta-trust { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin: 22px 0 0; padding: 0; color: #e6d5bd; font-size: 0.88rem; }
+.cta-trust li::before { content: '✓ '; color: var(--color-gold); font-weight: 700; }
+
+/* Sticky mobile order bar (browsing pages) */
+.mobile-cta-bar { display: none; }
+@media (max-width: 680px) {
+  .mobile-cta-bar {
+    display: flex; align-items: center; gap: 10px;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    background: var(--bg-primary); border-top: 1px solid var(--border-color);
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -8px 24px rgba(0,0,0,0.10);
+  }
+  .mobile-cta-text { flex: 1; min-width: 0; line-height: 1.25; }
+  .mobile-cta-text strong { display: block; font-size: 0.95rem; color: var(--text-primary); }
+  .mobile-cta-text span { display: block; font-size: 0.72rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mobile-cta-wa { flex: none; width: 44px; height: 44px; border-radius: 50%; background: #25d366; color: #fff; display: flex; align-items: center; justify-content: center; }
+  .mobile-cta-bar .btn { white-space: nowrap; padding: 12px 18px; }
+  body:has(.mobile-cta-bar) { padding-bottom: 72px; }
+  body:has(.mobile-cta-bar) .float-stack { bottom: 88px; }
+  body:has(.mobile-cta-bar) .float-wa { display: none; } /* WhatsApp is already in the bar */
+}
