@@ -1,0 +1,14 @@
+<section class="section artist-section" id="artist">
+  <div class="container">
+    <div class="artist-hero<%= settings.about_image_url ? '' : ' no-photo' %>">
+      <%- include('../artist-photo') %>
+      <div class="artist-copy">
+        <% if (settings.artist_role && !settings.about_image_url) { %><p class="artist-role"><%= settings.artist_role %></p><% } %>
+        <h2><%= sec.heading %></h2>
+        <% if (settings.artist_name && !settings.about_image_url) { %><p class="artist-name"><%= settings.artist_name %></p><% } %>
+        <% if (settings.about_text) { %><p><%= settings.about_text.length > 420 ? settings.about_text.slice(0, 420).trim() + '…' : settings.about_text %></p><% } %>
+        <p style="margin-top:16px;"><a class="btn btn-outline" href="/about">Read Our Story</a></p>
+      </div>
+    </div>
+  </div>
+</section>
