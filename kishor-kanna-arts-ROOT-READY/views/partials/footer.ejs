@@ -164,6 +164,32 @@
 /* order page has its own sticky bar on phones: lift the stack above it */
 @media (max-width: 680px) { body:has(.mobile-order-bar) .float-stack { bottom: 84px; } }
 </style>
+<%
+  // Sticky mobile "Order" bar on browsing pages (the order page has its own bar).
+  const _p = (typeof currentPath !== 'undefined') ? currentPath : '/';
+  const _showBar = _p === '/' || /^\/(portfolio|about|blog|gallery|contact)/.test(_p);
+  let _fromPrice = null;
+  (function () {
+    const nums = [];
+    if (typeof categoryPreviews !== 'undefined') categoryPreviews.forEach(function (c) { const n = parseFloat(String(c.starting_price || '').replace(/[^0-9.]/g, '')); if (n > 0) nums.push(n); });
+    if (!nums.length && typeof artwork !== 'undefined' && artwork && artwork.price) { const n = parseFloat(String(artwork.price).replace(/[^0-9.]/g, '')); if (n > 0) nums.push(n); }
+    if (nums.length) _fromPrice = Math.min.apply(null, nums);
+  })();
+%>
+<% if (_showBar) { %>
+<div class="mobile-cta-bar" role="region" aria-label="Order your portrait">
+  <div class="mobile-cta-text">
+    <% if (_fromPrice) { %><strong>From ₹<%= _fromPrice %></strong><span>100% hand-drawn · tracked delivery</span>
+    <% } else { %><strong>Custom hand-drawn portrait</strong><span>Approve before final payment</span><% } %>
+  </div>
+  <% if (settings.whatsapp_number) { %>
+  <a class="mobile-cta-wa" href="https://wa.me/<%= settings.whatsapp_number.replace(/[^0-9]/g,'') %>?text=<%= encodeURIComponent(settings.whatsapp_default_message || 'Hi! I would like to know more about custom artwork.') %>" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">
+    <svg viewBox="0 0 448 512" width="20" height="20" fill="currentColor"><path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6z"/></svg>
+  </a>
+  <% } %>
+  <a class="btn btn-gold" href="/order">Order Now</a>
+</div>
+<% } %>
 <div class="float-stack">
   <% if (settings.instagram_url) { %>
   <a class="float-btn float-ig" href="<%= settings.instagram_url %>" target="_blank" rel="noopener" aria-label="Follow us on Instagram" title="Instagram">
