@@ -17,8 +17,11 @@ const notify = require('./notify');
 const referral = require('./referral');
 const razorpay = require('./razorpay');
 const chatbot = require('./chatbot');
+const siteLayout = require('./layout-config');
 
 const app = express();
+// Icons/fonts/menu helpers used by the header, trust bar and promise strip views.
+app.locals.siteLayout = siteLayout;
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 
@@ -106,6 +109,11 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
     'sessions are signed with a public fallback value and can be forged. ***\n');
 }
 
+if (!process.env.MONGODB_URI) {
+  console.error('\n*** MONGODB_URI is not set. Add your MongoDB Atlas connection string to your .env file (local) or Environment settings (Render), then restart. ***\n');
+  process.exit(1);
+}
+
 const sessionStore = MongoStore.create({
   mongoUrl: process.env.MONGODB_URI,
   dbName: 'kishorkannaarts',
@@ -135,6 +143,9 @@ app.use(session({
 app.use(async (req, res, next) => {
   try {
     res.locals.settings = await db.getAllSettings();
+    // Admin-editable header menu + fonts (Admin > Site Layout).
+    res.locals.navItems = siteLayout.getNav(res.locals.settings);
+    res.locals.fontCfg = siteLayout.getFonts(res.locals.settings);
     res.locals.isAdmin = !!(req.session && req.session.isAdmin);
     res.locals.isCustomer = !!(req.session && req.session.customerId);
     res.locals.customerName = (req.session && req.session.customerName) || '';
@@ -2298,6 +2309,47 @@ app.post('/admin/taxonomy/sizes/delete', requireAdmin, ah(async (req, res) => {
 
 // ---- Homepage Content ----
 app.get('/admin/homepage-content', requireAdmin, (req, res) => res.render('admin/homepage-content'));
+
+// ---- Site Layout: header menu, numbers bar, promise strip, fonts ----
+function parseJsonField(v) {
+  try { return JSON.parse(v); } catch (e) { return []; }
+}
+
+app.get('/admin/site-layout', requireAdmin, (req, res) => {
+  res.render('admin/site-layout', {
+    saved: req.query.saved === '1',
+    reset: req.query.reset === '1',
+    cfg: {
+      nav: res.locals.navItems,
+      stats: siteLayout.getStats(res.locals.settings),
+      promises: siteLayout.getPromises(res.locals.settings),
+      icons: siteLayout.ICONS,
+      displayFonts: Object.keys(siteLayout.DISPLAY_FONTS),
+      bodyFonts: Object.keys(siteLayout.BODY_FONTS)
+    }
+  });
+});
+
+app.post('/admin/site-layout/save', requireAdmin, ah(async (req, res) => {
+  const b = req.body || {};
+  await db.setSetting('nav_items_json', JSON.stringify(siteLayout.sanitizeNav(parseJsonField(b.nav_json))));
+  await db.setSetting('trust_stats_json', JSON.stringify(siteLayout.sanitizeStats(parseJsonField(b.stats_json))));
+  await db.setSetting('promise_items_json', JSON.stringify(siteLayout.sanitizePromises(parseJsonField(b.promises_json))));
+  await db.setSetting('nav_cta_label', siteLayout.cleanText(b.nav_cta_label, 24));
+  await db.setSetting('nav_cta_url', siteLayout.cleanUrl(b.nav_cta_url));
+  await db.setSetting('font_display', siteLayout.DISPLAY_FONTS[b.font_display] ? b.font_display : 'Fraunces');
+  await db.setSetting('font_body', siteLayout.BODY_FONTS[b.font_body] ? b.font_body : 'Inter');
+  await db.setSetting('font_scale', siteLayout.FONT_SCALES[b.font_scale] ? b.font_scale : 'normal');
+  res.redirect('/admin/site-layout?saved=1');
+}));
+
+// Puts everything back to the original design.
+app.post('/admin/site-layout/reset', requireAdmin, ah(async (req, res) => {
+  for (const k of ['nav_items_json', 'trust_stats_json', 'promise_items_json', 'nav_cta_label', 'nav_cta_url', 'font_display', 'font_body', 'font_scale']) {
+    await db.setSetting(k, '');
+  }
+  res.redirect('/admin/site-layout?reset=1');
+}));
 
 // ---- Blog ----
 app.get('/admin/blog', requireAdmin, ah(async (req, res) => {
