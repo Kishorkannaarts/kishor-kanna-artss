@@ -1,0 +1,67 @@
+<%
+  // Optional: include('partials/page-help', { back: '/admin/orders', backLabel: 'Orders' }) on sub-pages
+  var _back = (typeof back !== 'undefined') ? back : null;
+  var _backLabel = (typeof backLabel !== 'undefined') ? backLabel : 'Back';
+  var HELP = {
+    'dashboard': { what: 'Your day at a glance: what needs you now, how money is going, and what is coming up.', tips: ['Start with "What needs you today" and clear it from top to bottom.', 'Click any number card to open that list.'] },
+    'orders': { what: 'Every customer order lives here. Each order card shows the next step to do.', tips: ['Use the status chips at the top to see only one stage (for example: only "In Progress").', 'The big gold button on each order is the next step. Open "More actions" for everything else.', 'Use "Download CSV" to get your orders in Excel.'] },
+    'messages': { what: 'Messages sent from the Contact page. New ones are marked read once you open this page.', tips: ['Use the Email or WhatsApp buttons to reply quickly.'] },
+    'customers': { what: 'People who made an account. Guest buyers appear in Orders only.', tips: ['Use "Download CSV" to save the list in Excel.', 'Click "View Orders" to see everything one customer bought.'] },
+    'calendar': { what: 'Block dates when you cannot take new orders (travel, festival, heavy workload).', tips: ['Blocked dates cannot be picked by customers as delivery dates.'] },
+    'abandoned-orders': { what: 'People who started an order but did not finish. You can send a gentle reminder.', tips: ['Reminders also go out automatically using the settings on this page.'] },
+    'gift-reminders': { what: 'Customers who asked to be reminded about a birthday or occasion. A reminder email brings them back to order.', tips: ['You can send one now or delete old ones.'] },
+    'artworks': { what: 'The artworks shown in your shop and portfolio.', tips: ['Click "+ Add Artwork" to add a new one.', 'Mark an artwork as Featured to show it on the homepage.', 'Use the filter box to find an artwork quickly.'] },
+    'taxonomy': { what: 'The list of art types (Pencil, Pen…) and sizes (A4, A3…) that customers can pick.', tips: ['After adding a new art type, set its price in Pricing.'] },
+    'services': { what: 'Set the price for each art type and size.', tips: ['Customers see these prices when they place an order.'] },
+    'coupons': { what: 'Discount codes customers can type at checkout.', tips: ['Turn a coupon off with the toggle instead of deleting it, so you keep the history.'] },
+    'offers': { what: 'Pop-up offers and update banners shown on your website.', tips: ['Only active offers are shown to visitors.'] },
+    'referrals': { what: 'Refer-a-friend rewards. Customers earn wallet money when a friend\'s order is delivered.', tips: ['Change the reward amount at the top of this page.'] },
+    'homepage-builder': { what: 'Choose which sections appear on the homepage, and in what order.', tips: ['Use the switch to show or hide a section. Use the arrows to move it up or down.', 'Click Save at the bottom when you are done.'] },
+    'homepage-content': { what: 'Shortcuts to edit the words and pictures on your homepage.', tips: [] },
+    'site-layout': { what: 'Control the top menu, announcement bars, footer links and fonts.', tips: ['Use "Reset" only if you want to go back to the original layout.'] },
+    'meet-artist': { what: 'Your photo and short introduction shown on the website.', tips: ['A clear, bright photo builds trust quickly.'] },
+    'about-content': { what: 'The About page: studio photos, awards and your journey (timeline).', tips: [] },
+    'videos': { what: 'Videos shown on your homepage.', tips: ['Paste a link and save. Delete removes it from the website.'] },
+    'blocks': { what: 'Extra blocks of text or pictures you can place on the homepage.', tips: ['Show them using the Homepage Builder.'] },
+    'faqs': { what: 'Questions and answers shown on the website. Good answers reduce messages.', tips: [] },
+    'blog': { what: 'Write articles to help people find you on Google.', tips: ['A post is only visible after you Publish it.'] },
+    'testimonials': { what: 'Customer reviews. A review only shows on the website after you approve it.', tips: ['Approve = visible to everyone. Unapprove hides it again.'] },
+    'customer-gallery': { what: 'Photos customers share of their framed portraits.', tips: ['Approved photos show on the Gallery page and homepage.'] },
+    'instagram-gallery': { what: 'Pictures from your Instagram shown on the website. No login needed — you add them here.', tips: [] },
+    'newsletter': { what: 'People who subscribed with their email. You can send them news from here.', tips: ['Use "Export" to download the list.'] },
+    'course-waitlist': { what: 'People who want to be told when art courses start.', tips: [] },
+    'email-templates': { what: 'The emails customers receive (order received, payment request, shipped…).', tips: ['Words inside {curly brackets} are filled in automatically, for example {name}.'] },
+    'seo': { what: 'The title and description Google shows for each page of your site.', tips: ['Keep titles under about 60 characters and descriptions under about 160.'] },
+    'analytics': { what: 'Sales and customer growth over time.', tips: [] },
+    'settings': { what: 'Your business name, phone, email, WhatsApp, logo and other main details.', tips: ['Click Save at the bottom after any change.'] }
+  };
+  var H = HELP[active];
+%>
+<% if (_back) { %>
+  <a class="back-link" href="<%= _back %>">← Back to <%= _backLabel %></a>
+<% } %>
+<% if (H && !_back) { %>
+  <details class="page-help" id="pageHelp-<%= active %>" open>
+    <summary><span class="ph-icon">💡</span> What is this page?</summary>
+    <div class="ph-body">
+      <p><%= H.what %></p>
+      <% if (H.tips && H.tips.length) { %>
+        <ul>
+          <% H.tips.forEach(function (t) { %><li><%= t %></li><% }) %>
+        </ul>
+      <% } %>
+      <a href="/admin/help" class="ph-more">Open the full Help &amp; Guide →</a>
+    </div>
+  </details>
+  <script>
+    (function () {
+      var el = document.getElementById('pageHelp-<%= active %>');
+      if (!el) return;
+      var k = 'kka_help_closed_<%= active %>';
+      try { if (localStorage.getItem(k) === '1') el.removeAttribute('open'); } catch (e) {}
+      el.addEventListener('toggle', function () {
+        try { localStorage.setItem(k, el.open ? '0' : '1'); } catch (e) {}
+      });
+    })();
+  </script>
+<% } %>
