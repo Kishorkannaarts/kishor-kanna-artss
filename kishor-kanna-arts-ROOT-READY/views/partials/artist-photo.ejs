@@ -1,0 +1,23 @@
+<%
+  // Artist photo used on the Home "Meet the Artist" block and the About page.
+  // Managed in Admin > Meet the Artist (photo, framing, name and title).
+  const _aImg = settings.about_image_url;
+  const _aShape = ['portrait', 'square', 'landscape'].indexOf(settings.artist_photo_shape) >= 0 ? settings.artist_photo_shape : 'portrait';
+  const _aFocus = ({ top: '15%', center: '50%', bottom: '85%' })[settings.artist_photo_focus] || '15%';
+  const _aW = _aShape === 'landscape' ? 1000 : 800;
+  const _aSrc = !_aImg ? '' : ((typeof cld === 'function') ? cld(_aImg, 'c_limit,w_' + _aW) : _aImg);
+  const _aAlt = settings.artist_name ? ('Portrait of ' + settings.artist_name + ', artist at ' + settings.site_name) : ('The artist behind ' + settings.site_name);
+%>
+<% if (_aImg) { %>
+<figure class="artist-photo artist-photo--<%= _aShape %> reveal" style="--focus: <%= _aFocus %>;">
+  <div class="artist-photo-frame">
+    <img src="<%= _aSrc %>" alt="<%= _aAlt %>" loading="lazy" decoding="async">
+  </div>
+  <% if (settings.artist_name || settings.artist_role) { %>
+    <figcaption>
+      <% if (settings.artist_name) { %><strong><%= settings.artist_name %></strong><% } %>
+      <% if (settings.artist_role) { %><span><%= settings.artist_role %></span><% } %>
+    </figcaption>
+  <% } %>
+</figure>
+<% } %>
