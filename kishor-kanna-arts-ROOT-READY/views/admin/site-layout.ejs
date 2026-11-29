@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Site Layout | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title>Site Layout | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'site-layout' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Site Layout</h1></div>
+    <%- include('partials/page-help') %>
     <p class="le-intro">Change the header menu, the numbers bar, the promise strip, the footer links and the website fonts. Use <strong>↑ ↓</strong> to reorder, <strong>✕</strong> to remove and <strong>+ Add</strong> to add new items. Nothing goes live until you press <strong>Save All Changes</strong> at the bottom.</p>
 
     <% if (saved) { %><div class="le-flash ok">✔ Saved. Open your website and refresh to see the changes.</div><% } %>

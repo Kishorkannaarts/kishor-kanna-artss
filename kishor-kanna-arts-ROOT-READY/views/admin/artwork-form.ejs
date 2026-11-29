@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title><%= artwork ? 'Edit' : 'Add' %> Artwork | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title><%= artwork ? 'Edit' : 'Add' %> Artwork | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'artworks' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
-    <div class="admin-topbar"><h1><%= artwork ? 'Edit' : 'Add' %> Artwork</h1></div>
+        <%- include('partials/page-help', { back: '/admin/artworks', backLabel: 'Artworks' }) %>
+<div class="admin-topbar"><h1><%= artwork ? 'Edit' : 'Add' %> Artwork</h1></div>
     <form class="admin-form" action="/admin/artworks/save" method="POST" enctype="multipart/form-data">
       <% if (artwork) { %><input type="hidden" name="id" value="<%= artwork.id %>"><% } %>
       <div class="form-group">

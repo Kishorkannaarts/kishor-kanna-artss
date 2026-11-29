@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Custom Content Blocks | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title>Custom Content Blocks | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'blocks' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Custom Content Blocks</h1></div>
+    <%- include('partials/page-help') %>
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">
       Add any extra text block you want — not covered by another admin page. Each one you add automatically shows as its own card in a "More From Us" section on your homepage, no code changes needed.
     </p>

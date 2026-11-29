@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Art Types & Sizes | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title>Art Types & Sizes | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'taxonomy' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Art Types & Sizes</h1></div>
+    <%- include('partials/page-help') %>
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-16px; margin-bottom:20px;">
       Whatever you add here automatically shows up in the Artwork form, the Portfolio filter,
       the Services price table, and the Order form (Art Type &amp; Size dropdowns) — no code changes needed.

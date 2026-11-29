@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Newsletter | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title>Newsletter | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'newsletter' %>
@@ -10,6 +10,7 @@
       <h1>Newsletter Subscribers (<%= subscribers.length %>)</h1>
       <a class="btn btn-primary" href="/admin/newsletter/export">Export CSV</a>
     </div>
+    <%- include('partials/page-help') %>
     <table style="margin-bottom:30px;">
       <tr><th>Email</th><th>Source</th><th>Purchased Before?</th><th>Subscribed On</th></tr>
       <% subscribers.forEach(s => { %>

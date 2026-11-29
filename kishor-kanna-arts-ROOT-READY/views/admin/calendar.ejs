@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Calendar | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title>Calendar | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'calendar' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Calendar / Availability</h1></div>
+    <%- include('partials/page-help') %>
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Block dates you can't deliver by. Customers won't be able to select these on the Order form.</p>
 
     <table style="margin-bottom:30px;">

@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Email Templates | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title>Email Templates | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'email-templates' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Email Templates</h1></div>
+    <%- include('partials/page-help') %>
     <p style="color:var(--muted); font-size:0.9rem; max-width:640px;">
       These control the wording of every automatic email the site sends. You can use these placeholders
       anywhere in the subject or message and they'll be filled in automatically:

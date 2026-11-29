@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Help &amp; Guide | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'help' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Help &amp; Guide</h1></div>
+    <p class="hello">Simple steps for the most common jobs. Nothing here changes your website.</p>
+
+    <div class="help-wrap">
+
+      <div class="help-card">
+        <h2>📦 How one order flows from start to finish</h2>
+        <p>Open <a href="/admin/orders">Orders</a>. Every order card has a gold <strong>Next step</strong> button, so you never need to remember this list. Here it is anyway:</p>
+        <ol class="flow">
+          <li><b>Order Received</b><span>A customer places an order. You get an email. Look at their photo and details.</span></li>
+          <li><b>Request Advance Payment</b><span>Click “Request Advance Payment”. A payment link is sent to the customer. The order becomes Confirmed.</span></li>
+          <li><b>Advance Paid → In Progress</b><span>When the money arrives, click “Mark Advance Paid” (online payments mark it by themselves). Start your artwork.</span></li>
+          <li><b>Send Progress Photo (optional)</b><span>Click “Send Progress Photo” or “Send making video link”. Customers love this.</span></li>
+          <li><b>Completed → Send Final Artwork</b><span>Upload a photo of the finished work. The customer is asked to approve it.</span></li>
+          <li><b>Customer Confirmed → Request Balance</b><span>After approval, click “Request Balance Payment” and wait for it to be paid.</span></li>
+          <li><b>Packing → Shipped</b><span>Click “Mark as Packing”, then “Add Tracking &amp; Ship” and enter the courier name and tracking number.</span></li>
+          <li><b>Delivered → Ask for a Review</b><span>Click “Mark Delivered”, then “Ask for a Review”. Approve the review later in <a href="/admin/testimonials">Reviews</a>.</span></li>
+        </ol>
+      </div>
+
+      <div class="help-card">
+        <h2>🗺️ What is in the menu?</h2>
+        <p>The menu on the left is grouped by the kind of job:</p>
+        <ul style="color:var(--muted); line-height:1.8; padding-left:18px; margin:0;">
+          <li><b style="color:var(--text);">Daily Work</b> — orders, messages, customers, calendar.</li>
+          <li><b style="color:var(--text);">Shop &amp; Prices</b> — artworks, art types, sizes, prices, coupons, offers.</li>
+          <li><b style="color:var(--text);">Website Content</b> — homepage, menu, about page, videos, blog.</li>
+          <li><b style="color:var(--text);">Proof &amp; Community</b> — approve reviews and customer photos.</li>
+          <li><b style="color:var(--text);">Marketing</b> — newsletter, emails, Google (SEO), analytics.</li>
+          <li><b style="color:var(--text);">Settings &amp; Help</b> — business details, this guide, and your backup.</li>
+        </ul>
+        <p style="margin-top:12px;">A red number beside a menu item means something is waiting for you (for example 3 new orders).</p>
+      </div>
+
+      <div class="help-card">
+        <h2>⚡ Handy tricks</h2>
+        <ul style="color:var(--muted); line-height:1.9; padding-left:18px; margin:0;">
+          <li>Press <span class="kbd">/</span> on your keyboard to jump to “Find a page”.</li>
+          <li>Long lists have a “Type to filter this list” box. Use it to find anything fast.</li>
+          <li>On <a href="/admin/orders">Orders</a>, click a status chip to see only that stage.</li>
+          <li>Use “Download CSV” on Orders and Customers to open your data in Excel or Google Sheets.</li>
+          <li>On a phone, tap the ☰ button at the top-left to open the menu.</li>
+          <li>Each page has a “What is this page?” box. Close it once you know the page. It stays closed.</li>
+        </ul>
+      </div>
+
+      <div class="help-card">
+        <h2>💾 Keep your data safe</h2>
+        <p>Click “Download Backup” in the menu once a week. It saves your orders, customers, artworks, reviews and settings in one file. Keep it in Google Drive. Passwords are never included.</p>
+        <a class="btn btn-primary btn-sm" href="/admin/backup" download>Download backup now</a>
+      </div>
+
+      <div class="help-card help-faq">
+        <h2>❓ Common questions</h2>
+        <details><summary>I changed something but the website still shows the old thing.</summary><p>Wait a few seconds and refresh the website. If it still looks old, press Ctrl + Shift + R (or clear the browser cache on your phone).</p></details>
+        <details><summary>A customer paid but the order still says Pending.</summary><p>Open the order and click “Mark Advance Paid” (or “Mark Balance Paid”). Payment links you pasted by hand cannot update themselves.</p></details>
+        <details><summary>Will the customer get an email when I change a status?</summary><p>Yes, if they gave an email address. You will see a question box before the change is made, so you can cancel it.</p></details>
+        <details><summary>I do not see a review on my website.</summary><p>Reviews stay hidden until you approve them in <a href="/admin/testimonials">Reviews / Comments</a>.</p></details>
+        <details><summary>How do I stop taking orders for some days?</summary><p>Go to <a href="/admin/calendar">Calendar / Availability</a> and block those dates.</p></details>
+        <details><summary>How do I give a discount?</summary><p>Create a code in <a href="/admin/coupons">Coupon Codes</a> and share it. Customers type it at checkout.</p></details>
+        <details><summary>I deleted something by mistake.</summary><p>Deleting cannot be undone. That is why a weekly backup is a good habit. Where possible, use the on/off switch or “Unapprove” instead of Delete.</p></details>
+      </div>
+
+    </div>
+  </div>
+</div>
+</body></html>

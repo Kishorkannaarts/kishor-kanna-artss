@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title><%= post ? 'Edit Post' : 'New Post' %> | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title><%= post ? 'Edit Post' : 'New Post' %> | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'blog' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
-    <div class="admin-topbar"><h1><%= post ? 'Edit Post' : 'New Post' %></h1></div>
+        <%- include('partials/page-help', { back: '/admin/blog', backLabel: 'Blog' }) %>
+<div class="admin-topbar"><h1><%= post ? 'Edit Post' : 'New Post' %></h1></div>
     <form class="admin-form" action="/admin/blog/save" method="POST" enctype="multipart/form-data">
       <% if (post) { %><input type="hidden" name="id" value="<%= post.id %>"><% } %>
       <div class="form-group"><label>Title</label><input type="text" name="title" value="<%= post ? post.title : '' %>" required></div>

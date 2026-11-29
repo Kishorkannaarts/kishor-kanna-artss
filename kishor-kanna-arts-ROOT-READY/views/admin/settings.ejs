@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Settings | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title>Settings | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'settings' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Site Settings</h1></div>
+    <%- include('partials/page-help') %>
     <form class="admin-form" action="/admin/settings/save" method="POST" enctype="multipart/form-data">
       <div class="form-group">
         <label>Logo</label>

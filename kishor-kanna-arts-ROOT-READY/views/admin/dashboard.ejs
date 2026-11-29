@@ -1,56 +1,116 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dashboard | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title>Dashboard | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'dashboard' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
+    <%
+      const hr = new Date().getHours();
+      const greet = hr < 12 ? 'Good morning' : (hr < 17 ? 'Good afternoon' : 'Good evening');
+      const rupee = (n) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
+      const todayText = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const todoItems = [
+        { n: todo.toConfirm,        t: 'New orders to confirm',        s: 'Check the photo and ask for advance', href: '/admin/orders?status=Received' },
+        { n: todo.advancePending,   t: 'Advance payments pending',     s: 'Waiting for the customer to pay',    href: '/admin/orders?status=Confirmed' },
+        { n: todo.inProgress,       t: 'Artworks in progress',         s: 'Send a progress photo or video',      href: '/admin/orders?status=In%20Progress' },
+        { n: todo.awaitingCustomer, t: 'Waiting for customer approval', s: 'Final artwork has been sent',         href: '/admin/orders?status=Artwork%20Sent%20-%20Awaiting%20Confirmation' },
+        { n: todo.balancePending,   t: 'Balance payments pending',     s: 'Collect before sending',              href: '/admin/orders' },
+        { n: todo.toShip,           t: 'Ready to pack / send',         s: 'Customer approved — pack and ship',   href: '/admin/orders?status=Customer%20Confirmed' },
+        { n: counts.messages,       t: 'Unread messages',              s: 'Visitors are waiting for a reply',    href: '/admin/messages' },
+        { n: counts.testimonials,   t: 'Reviews to approve',           s: 'Show them on your website',           href: '/admin/testimonials' },
+        { n: todo.toReview,         t: 'Delivered — ask for a review', s: 'Send a review request',               href: '/admin/orders?status=Delivered' }
+      ];
+      const busy = todoItems.filter(i => i.n > 0).length;
+      const delta = (a, b) => b === 0 ? (a > 0 ? 'New this month' : '') : ((a - b) >= 0 ? '▲ ' : '▼ ') + Math.abs(Math.round(((a - b) / b) * 100)) + '% vs last month';
+      const deltaClass = (a, b) => (b === 0 && a === 0) ? '' : (a >= b ? 'up' : 'down');
+    %>
+
     <div class="admin-topbar"><h1>Dashboard</h1></div>
+    <p class="hello"><strong><%= greet %>!</strong> Today is <%= todayText %>.</p>
 
-    <div class="top-actions actions-row">
-      <a class="btn btn-primary btn-sm" href="/admin/artworks/new">+ Add Artwork</a>
-      <a class="btn btn-ghost btn-sm" href="/admin/offers">+ New Offer</a>
-      <a class="btn btn-ghost btn-sm" href="/admin/orders">View All Orders</a>
-      <a class="btn btn-ghost btn-sm" href="/admin/messages">Contact Messages<% if (counts.messages > 0) { %> (<%= counts.messages %>)<% } %></a>
-    </div>
-
-    <div class="stat-grid">
-      <div class="stat-card"><div class="num">₹<%= finance.totalReceived.toFixed(0) %></div><div class="label">Total Received</div></div>
-      <div class="stat-card"><div class="num">₹<%= finance.totalPending.toFixed(0) %></div><div class="label">Pending Payments</div></div>
-      <div class="stat-card"><div class="num">₹<%= finance.totalExpenses.toFixed(0) %></div><div class="label">Total Expenses</div></div>
-      <div class="stat-card"><div class="num">₹<%= finance.totalProfit.toFixed(0) %></div><div class="label">Net Profit</div></div>
-    </div>
-    <p style="color:var(--muted); font-size:0.85rem; margin-top:-14px;">Add expenses per order on the Orders page — profit here is Total Received minus Total Expenses across all orders.</p>
-
-    <div class="stat-grid">
-      <div class="stat-card"><div class="num"><%= counts.artworks %></div><div class="label">Artworks</div></div>
-      <div class="stat-card"><div class="num"><%= counts.orders %></div><div class="label">Total Orders</div></div>
-      <div class="stat-card"><div class="num"><%= counts.newOrders %></div><div class="label">New Orders</div></div>
-      <div class="stat-card"><div class="num"><%= counts.messages %></div><div class="label">Unread Messages</div></div>
-      <div class="stat-card"><div class="num"><%= counts.testimonials %></div><div class="label">Reviews Pending</div></div>
-      <div class="stat-card"><div class="num"><%= counts.subscribers %></div><div class="label">Newsletter Subscribers</div></div>
-    </div>
-
-    <% if (needsAttention.length > 0) { %>
-      <h2 style="font-size:1.1rem;">Needs Attention</h2>
-      <table>
-        <tr><th>Order ID</th><th>Customer</th><th>Reason</th><th>Delivery Date</th><th></th></tr>
-        <% needsAttention.forEach(o => { %>
-          <tr>
-            <td><%= o.order_code %></td>
-            <td><%= o.name %><br><small style="color:var(--muted);"><%= o.phone %></small></td>
-            <td><span class="badge badge-new"><%= o.reason %></span></td>
-            <td><%= o.delivery_date || '—' %></td>
-            <td><a class="btn btn-ghost btn-sm" href="/admin/orders">View</a></td>
-          </tr>
-        <% }) %>
-      </table>
+    <div class="section-head" style="margin-top:0;"><h2>What needs you today</h2><small>Click a card to open that list</small></div>
+    <% if (busy === 0) { %>
+      <div class="allclear">✅ All clear — nothing is waiting for you right now. A good time to add a new artwork or post on Instagram.</div>
     <% } %>
+    <div class="todo-grid">
+      <% todoItems.forEach(i => { %>
+        <a class="todo-card <%= i.n > 0 ? 'hot' : 'zero' %>" href="<%= i.href %>">
+          <div class="todo-num"><%= i.n %></div>
+          <div><div class="todo-title"><%= i.t %></div><div class="todo-sub"><%= i.s %></div></div>
+        </a>
+      <% }) %>
+    </div>
+
+    <div class="section-head"><h2>Quick actions</h2></div>
+    <div class="qa-grid">
+      <a class="qa" href="/admin/artworks/new"><span class="qa-ico">🖼️</span>Add Artwork</a>
+      <a class="qa" href="/admin/orders"><span class="qa-ico">📦</span>All Orders</a>
+      <a class="qa" href="/admin/offers"><span class="qa-ico">📣</span>New Offer</a>
+      <a class="qa" href="/admin/coupons"><span class="qa-ico">🎟️</span>New Coupon</a>
+      <a class="qa" href="/admin/blog/new"><span class="qa-ico">✍️</span>Write Blog Post</a>
+      <a class="qa" href="/admin/calendar"><span class="qa-ico">📅</span>Block Dates</a>
+      <a class="qa" href="/admin/homepage-builder"><span class="qa-ico">🧩</span>Edit Homepage</a>
+      <a class="qa" href="/" target="_blank" rel="noopener"><span class="qa-ico">↗</span>View Website</a>
+    </div>
+
+    <div class="section-head"><h2>Money</h2><small>Counted from your orders. Add expenses on each order to see real profit.</small></div>
+    <div class="stat-grid tight">
+      <div class="stat-card"><div class="num"><%= rupee(finance.totalReceived) %></div><div class="label">Total Received</div><div class="sub">Advance + balance already paid</div></div>
+      <div class="stat-card"><div class="num"><%= rupee(finance.totalPending) %></div><div class="label">Pending Payments</div><div class="sub">Requested but not paid yet</div></div>
+      <div class="stat-card"><div class="num"><%= rupee(finance.totalExpenses) %></div><div class="label">Total Expenses</div><div class="sub">Colours, paper, frames, courier…</div></div>
+      <div class="stat-card"><div class="num"><%= rupee(finance.totalProfit) %></div><div class="label">Net Profit</div><div class="sub">Received minus expenses</div></div>
+    </div>
+    <div class="stat-grid tight">
+      <div class="stat-card"><div class="num"><%= thisMonth.orders %></div><div class="label">Orders this month</div><div class="sub <%= deltaClass(thisMonth.orders, lastMonth.orders) %>"><%= delta(thisMonth.orders, lastMonth.orders) %> (<%= lastMonth.orders %> last month)</div></div>
+      <div class="stat-card"><div class="num"><%= rupee(thisMonth.received) %></div><div class="label">Received this month</div><div class="sub <%= deltaClass(thisMonth.received, lastMonth.received) %>"><%= delta(thisMonth.received, lastMonth.received) %> (<%= rupee(lastMonth.received) %> last month)</div></div>
+    </div>
+
+    <div class="section-head"><h2>Business numbers</h2></div>
+    <div class="stat-grid">
+      <a class="stat-card" href="/admin/artworks"><div class="num"><%= counts.artworks %></div><div class="label">Artworks in shop</div></a>
+      <a class="stat-card" href="/admin/orders"><div class="num"><%= counts.orders %></div><div class="label">Total orders</div></a>
+      <a class="stat-card" href="/admin/orders?status=Received"><div class="num"><%= counts.newOrders %></div><div class="label">New orders</div></a>
+      <a class="stat-card" href="/admin/messages"><div class="num"><%= counts.messages %></div><div class="label">Unread messages</div></a>
+      <a class="stat-card" href="/admin/testimonials"><div class="num"><%= counts.testimonials %></div><div class="label">Reviews to approve</div></a>
+      <a class="stat-card" href="/admin/newsletter"><div class="num"><%= counts.subscribers %></div><div class="label">Newsletter subscribers</div></a>
+    </div>
+
+    <div class="two-col">
+      <div>
+        <div class="section-head" style="margin-top:6px;"><h2>Coming up — delivery dates</h2><a href="/admin/calendar">Calendar →</a></div>
+        <div class="mini-list">
+          <% upcoming.forEach(o => { %>
+            <div class="mini-row">
+              <div><strong><%= o.order_code %></strong> · <%= o.name %><small><%= o.art_type %> · <span class="badge <%= statusBadgeClass(o.status) %>"><%= o.status %></span></small></div>
+              <div style="text-align:right;"><strong><%= o.delivery_date %></strong></div>
+            </div>
+          <% }) %>
+          <% if (upcoming.length === 0) { %><div class="mini-row"><span class="muted">No open orders have a delivery date.</span></div><% } %>
+        </div>
+      </div>
+      <div>
+        <% if (needsAttention.length > 0) { %>
+          <div class="section-head" style="margin-top:6px;"><h2>Orders that need follow-up</h2></div>
+          <div class="mini-list">
+            <% needsAttention.forEach(o => { %>
+              <div class="mini-row">
+                <div><strong><%= o.order_code %></strong> · <%= o.name %><small><%= o.phone %></small></div>
+                <div style="text-align:right;"><span class="badge badge-new"><%= o.reason %></span><br><a href="/admin/orders?q=<%= encodeURIComponent(o.order_code) %>" style="font-size:.82rem;">Open →</a></div>
+              </div>
+            <% }) %>
+          </div>
+        <% } else { %>
+          <div class="section-head" style="margin-top:6px;"><h2>Orders that need follow-up</h2></div>
+          <div class="mini-list"><div class="mini-row"><span class="muted">Nothing to follow up. 🎉</span></div></div>
+        <% } %>
+      </div>
+    </div>
 
     <div class="chart-row">
       <div class="chart-card">
-        <h2 style="font-size:1.1rem;">Orders — Last 14 Days</h2>
+        <h2 style="font-size:1.1rem; margin:0;">Orders — last 14 days</h2>
         <div class="chart-bars">
           <% days.forEach(d => { %>
             <div class="chart-bar" title="<%= d.label %>: <%= d.count %> orders">
@@ -61,32 +121,34 @@
         </div>
       </div>
       <div class="chart-card">
-        <h2 style="font-size:1.1rem;">Orders by Status</h2>
+        <h2 style="font-size:1.1rem; margin:0;">Orders by status</h2>
         <div class="chart-hbars">
           <% statusCounts.forEach(s => { %>
-            <div class="chart-hbar-row">
+            <a class="chart-hbar-row" href="/admin/orders?status=<%= encodeURIComponent(s.status) %>" style="color:inherit;">
               <div class="chart-hbar-label"><%= s.status %></div>
               <div class="chart-hbar-track"><div class="chart-hbar-fill" style="width:<%= Math.round((s.count / maxStatusCount) * 100) %>%;"></div></div>
               <div class="chart-hbar-value"><%= s.count %></div>
-            </div>
+            </a>
           <% }) %>
+          <% if (statusCounts.length === 0) { %><span class="muted" style="font-size:.85rem;">No orders yet.</span><% } %>
         </div>
       </div>
     </div>
 
-    <h2 style="font-size:1.1rem;">Recent Orders</h2>
-    <table>
-      <tr><th>Order ID</th><th>Name</th><th>Art Type</th><th>Status</th><th>Placed</th></tr>
+    <div class="section-head"><h2>Recent orders</h2><a href="/admin/orders">See all orders →</a></div>
+    <table class="no-filter">
+      <tr><th>Order ID</th><th>Name</th><th>Art Type</th><th>Status</th><th>Placed</th><th></th></tr>
       <% recentOrders.forEach(o => { %>
         <tr>
-          <td><%= o.order_code %></td>
+          <td><strong><%= o.order_code %></strong></td>
           <td><%= o.name %></td>
           <td><%= o.art_type %></td>
           <td><span class="badge <%= statusBadgeClass(o.status) %>"><%= o.status %></span></td>
           <td><%= o.created_at %></td>
+          <td><a class="btn btn-ghost btn-sm" href="/admin/orders?q=<%= encodeURIComponent(o.order_code) %>">Open</a></td>
         </tr>
       <% }) %>
-      <% if (recentOrders.length === 0) { %><tr><td colspan="5">No orders yet.</td></tr><% } %>
+      <% if (recentOrders.length === 0) { %><tr><td colspan="6">No orders yet. Share your website link on Instagram and WhatsApp to get the first one!</td></tr><% } %>
     </table>
   </div>
 </div>

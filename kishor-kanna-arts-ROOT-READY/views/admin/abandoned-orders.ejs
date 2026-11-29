@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Abandoned Orders | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title>Abandoned Orders | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'abandoned-orders' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Abandoned Orders</h1></div>
+    <%- include('partials/page-help') %>
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Customers who started the order form and gave an email but never finished. They're saved automatically as they type, and get one reminder email once they've gone quiet past the delay below.</p>
 
     <form class="admin-form" action="/admin/abandoned-orders/settings" method="POST" style="display:flex; gap:16px; align-items:flex-end; flex-wrap:wrap; margin-bottom:24px;">

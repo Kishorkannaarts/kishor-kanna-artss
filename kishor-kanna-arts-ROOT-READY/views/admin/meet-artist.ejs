@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Meet the Artist | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title>Meet the Artist | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'meet-artist' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Meet the Artist</h1></div>
+    <%- include('partials/page-help') %>
     <p class="le-intro">Add your photo and story. They appear in the <strong>"Meet the Artist"</strong> block on the Home page and at the top of the About page — on both phone and laptop.</p>
 
     <% if (saved) { %><div class="le-flash ok">✔ Saved. Refresh your website to see the changes.</div><% } %>

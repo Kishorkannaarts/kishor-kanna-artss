@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Homepage Builder | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title>Homepage Builder | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'homepage-builder' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Homepage Builder</h1></div>
+    <%- include('partials/page-help') %>
     <p class="le-intro">Control your whole homepage from here. Use <strong>↑ ↓</strong> to move a section up or down, the <strong>Show</strong> switch to put a section on (or take it off) the website, and <strong>Edit</strong> to change its words. <strong>+ Add Custom Section</strong> makes a brand-new section (text, picture and button) that you can delete any time. Nothing goes live until you press <strong>Save All Changes</strong>.</p>
 
     <% if (saved) { %><div class="le-flash ok">✔ Saved. Open your website and refresh to see the changes.</div><% } %>

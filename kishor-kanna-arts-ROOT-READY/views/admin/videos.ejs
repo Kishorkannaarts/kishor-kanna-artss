@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Videos | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<title>Videos | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'videos' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Videos</h1></div>
+    <%- include('partials/page-help') %>
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Paste a YouTube / Instagram / Google Drive video link — no need to upload large video files.</p>
 
     <table style="margin-bottom:30px;">
