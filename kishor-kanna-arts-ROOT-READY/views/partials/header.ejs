@@ -56,7 +56,7 @@
   // Apply saved dark/light theme before first paint (prevents a white flash).
   try { var t = localStorage.getItem('kka-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}
 </script>
-<link rel="stylesheet" href="/public/css/style.css?v=21">
+<link rel="stylesheet" href="/public/css/style.css?v=22">
 <% if (_fonts) { %><style>:root{--font-display:<%- _fonts.displayStack %>;--font-body:<%- _fonts.bodyStack %>}html{font-size:<%= _fonts.scalePct %>%}body{font-size:1rem}</style><% } %>
 
 <% if (!_isAdminPath && settings.ga_measurement_id) { %>

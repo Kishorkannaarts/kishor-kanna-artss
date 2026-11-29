@@ -32,10 +32,11 @@
 </style>
 
 <footer class="site-footer">
-  <div class="container footer-grid">
+  <div class="container footer-grid" style="--fcols:<%= homeConfig.getFooter(settings).columns.filter(function (c) { return c.type === 'shop' || c.links.length; }).length || 1 %>">
     <div>
       <h4><%= settings.site_name %></h4>
-      <p style="color:#cfc3b5; font-size:0.9rem;">Custom hand-made art, crafted with love and shipped anywhere.</p>
+      <% const _footer = homeConfig.getFooter(settings); %>
+      <% if (_footer.tagline) { %><p style="color:#cfc3b5; font-size:0.9rem;"><%= _footer.tagline %></p><% } %>
 
       <div class="social-icons">
         <% if (settings.instagram_url) { %>
@@ -64,40 +65,25 @@
       </div>
     </div>
 
+    <% _footer.columns.forEach(function (col) { if (col.type === 'links' && !col.links.length) return; %>
     <div>
-      <h4>Company</h4>
-      <a href="/about">About Us</a>
-      <a href="/portfolio">Portfolio</a>
-      <a href="/blog">Blog</a>
-      <a href="/contact">Contact</a>
-    </div>
-    <div>
-      <h4>Shop</h4>
-      <% (artTypes || []).slice(0, 6).forEach(function(cat) { %>
-        <a href="/portfolio?category=<%= encodeURIComponent(cat) %>"><%= cat %></a>
-      <% }) %>
-      <% if (!artTypes || !artTypes.length) { %>
-        <a href="/portfolio?category=Pencil%20Portraits">Pencil Portraits</a>
-        <a href="/portfolio?category=Color%20Portraits">Color Portraits</a>
-        <a href="/portfolio?category=Canvas%20Paintings">Canvas Paintings</a>
-        <a href="/portfolio?category=Digital%20Portraits">Digital Portraits</a>
-        <a href="/portfolio?category=Blood%20Portraits">Blood Portraits</a>
+      <h4><%= col.title %></h4>
+      <% if (col.type === 'shop') { %>
+        <% (artTypes || []).slice(0, 6).forEach(function(cat) { %>
+          <a href="/portfolio?category=<%= encodeURIComponent(cat) %>"><%= cat %></a>
+        <% }) %>
+        <% if (!artTypes || !artTypes.length) { %>
+          <a href="/portfolio?category=Pencil%20Portraits">Pencil Portraits</a>
+          <a href="/portfolio?category=Color%20Portraits">Color Portraits</a>
+          <a href="/portfolio?category=Canvas%20Paintings">Canvas Paintings</a>
+          <a href="/portfolio?category=Digital%20Portraits">Digital Portraits</a>
+          <a href="/portfolio?category=Blood%20Portraits">Blood Portraits</a>
+        <% } %>
+      <% } else { %>
+        <% col.links.forEach(function (l) { %><a href="<%= l.url %>"><%= l.label %></a><% }) %>
       <% } %>
     </div>
-    <div>
-      <h4>Customer Support</h4>
-      <a href="/track-order">Track Order</a>
-      <a href="/about#faq">FAQ</a>
-      <a href="/#reviewsTrack">Reviews</a>
-    </div>
-    <div>
-      <h4>Legal</h4>
-      <a href="/privacy-policy">Privacy Policy</a>
-      <a href="/shipping-policy">Shipping Policy</a>
-      <a href="/refund-policy">Refund Policy</a>
-      <a href="/cancellation-policy">Cancellation Policy</a>
-      <a href="/terms">Terms &amp; Conditions</a>
-    </div>
+    <% }) %>
     <div>
       <h4>Contact</h4>
       <a href="tel:<%= settings.contact_phone %>"><%= settings.contact_phone %></a>
