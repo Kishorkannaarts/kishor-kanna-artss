@@ -39,7 +39,14 @@
           </ul>
         <% } %>
 
-        <% if (matchedService) { %>
+        <% var isOriginal = artwork.artwork_mode === 'original'; %>
+        <% if (isOriginal) { %>
+          <div class="pd-price-box">
+            <span class="pd-price">₹<%= String(artwork.price || '').replace(/[^0-9.]/g,'') %></span>
+            <% if (artwork.sold) { %><span style="margin-left:10px; color:#a2231d; font-weight:600;">● Sold</span><% } else { %><span style="margin-left:10px; color:#2f7a4a; font-weight:600;">● Available original</span><% } %>
+          </div>
+          <p><strong>Size:</strong> <%= artwork.size || '—' %> · Signed original · one of a kind</p>
+        <% } else if (matchedService) { %>
           <!-- Real size/price table from Services -->
           <div class="pd-size-picker">
             <h4>Size</h4>
@@ -64,15 +71,68 @@
           <h4>Frame</h4>
           <div class="pd-size-options" id="pdFrameOptions">
             <button type="button" class="pd-size-btn active" data-frame="No Frame">No Frame</button>
-            <button type="button" class="pd-size-btn" data-frame="Wooden Frame">Wooden Frame</button>
-            <button type="button" class="pd-size-btn" data-frame="Premium Frame">Premium Frame</button>
+            <button type="button" class="pd-size-btn" data-frame="Wooden Frame">Wooden Frame (+₹<%= FRAME_PRICES['Wooden Frame'] %>)</button>
+            <button type="button" class="pd-size-btn" data-frame="Premium Frame">Premium Frame (+₹<%= FRAME_PRICES['Premium Frame'] %>)</button>
           </div>
         </div>
 
-        <p class="sub" style="margin:10px 0 -4px;">🚚 Delivery in 5–7 working days · you'll choose your photo on the next step.</p>
+        <p class="sub" style="margin:10px 0 -4px;">🚚 Delivery in 5–7 working days · <%= isOriginal ? 'ready-made original, shipped securely.' : "you'll choose your photo on the next step." %></p>
+
+        <%
+          // Real dimensions in cm for the wall preview (standard sizes, or "30x40 cm" / "12x16 in" style text).
+          var _std = { a5:[14.8,21], a4:[21,29.7], a3:[29.7,42], a2:[42,59.4], a1:[59.4,84.1] };
+          var _dims = null, _sz = String(artwork.size || '').toLowerCase().trim();
+          if (_std[_sz]) _dims = _std[_sz];
+          else { var _m = _sz.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(cm|in|inch|inches|")?/);
+                 if (_m) { var _k = (_m[3] && _m[3] !== 'cm') ? 2.54 : 1; _dims = [parseFloat(_m[1]) * _k, parseFloat(_m[2]) * _k]; } }
+          var _waDigits = String(settings.whatsapp_number || '').replace(/\D/g, '');
+        %>
+        <% if (_dims && artwork.image) { %>
+        <div class="pd-wall" style="margin:16px 0;">
+          <button type="button" class="btn btn-outline" id="pdWallToggle" aria-expanded="false">🖼 View on Wall</button>
+          <div id="pdWallBox" style="display:none; margin-top:12px;">
+            <div id="pdWallScene" style="position:relative; background:#ece6dc; border-radius:10px; overflow:hidden; height:260px;">
+              <div id="pdWallArt" style="position:absolute; left:50%; transform:translateX(-50%); background:#fff url('<%= cld(artwork.image, 'w_800') %>') center/cover; box-shadow:0 6px 18px rgba(0,0,0,.35); border:3px solid #1a1614;"></div>
+              <div style="position:absolute; left:50%; transform:translateX(-50%); bottom:0; width:90%; height:34%; background:#6b5d4f; border-radius:14px 14px 0 0;"></div>
+            </div>
+            <small style="color:var(--text-secondary);">Shown to scale above a 2 m sofa. Actual size: <%= Math.round(_dims[0]) %> × <%= Math.round(_dims[1]) %> cm.</small>
+          </div>
+        </div>
+        <script>
+          (function () {
+            var btn = document.getElementById('pdWallToggle'), box = document.getElementById('pdWallBox'), art = document.getElementById('pdWallArt'), scene = document.getElementById('pdWallScene');
+            if (!btn) return;
+            var w = <%= _dims[0] %>, h = <%= _dims[1] %>;
+            function draw() {
+              var sceneW = scene.clientWidth, pxPerCm = (sceneW * 0.9) / 200; // sofa = 200 cm
+              var aw = w * pxPerCm, ah = h * pxPerCm, maxH = scene.clientHeight * 0.62;
+              if (ah > maxH) { var k = maxH / ah; aw *= k; ah *= k; }
+              art.style.width = aw + 'px'; art.style.height = ah + 'px';
+              art.style.bottom = (scene.clientHeight * 0.34 + 16) + 'px';
+            }
+            btn.addEventListener('click', function () {
+              var open = box.style.display === 'none';
+              box.style.display = open ? 'block' : 'none';
+              btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+              if (open) draw();
+            });
+            window.addEventListener('resize', function () { if (box.style.display !== 'none') draw(); });
+          })();
+        </script>
+        <% } %>
+        <% if (isOriginal && !artwork.sold && _waDigits) { %>
+          <p style="margin:0 0 12px;"><a class="btn btn-outline" target="_blank" rel="noopener" href="https://wa.me/<%= _waDigits %>?text=<%= encodeURIComponent('Hi, I\'d love a quick live video view of "' + artwork.title + '"') %>">📹 Request a live video view on WhatsApp</a></p>
+        <% } %>
 
         <div class="pd-actions">
+          <% if (isOriginal && artwork.sold) { %>
+            <span class="btn btn-outline" style="pointer-events:none; opacity:.6;">Sold</span>
+            <a class="btn btn-gold" href="/order?art_type=<%= encodeURIComponent(artwork.category) %>">Commission something similar</a>
+          <% } else if (isOriginal) { %>
+            <a class="btn btn-gold" id="pdOrderBtn" href="/order?artwork_id=<%= artwork.id %>&frame=<%= encodeURIComponent('No Frame') %>">Buy This Original</a>
+          <% } else { %>
           <a class="btn btn-gold" id="pdOrderBtn" href="/order?art_type=<%= encodeURIComponent(artwork.category) %>&size=<%= encodeURIComponent(artwork.size || '') %>&price=<%= encodeURIComponent(artwork.price || '') %>&frame=<%= encodeURIComponent('No Frame') %>">Order Now</a>
+          <% } %>
           <% if (isCustomer) { %>
             <form action="/wishlist/<%= artwork.id %>/toggle" method="POST">
               <input type="hidden" name="redirect_to" value="/portfolio/<%= artwork.id %>">

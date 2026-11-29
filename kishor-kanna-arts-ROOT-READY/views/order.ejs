@@ -33,11 +33,14 @@
 
             <!-- STEP 1: Art type + size + contact -->
             <div class="wizard-panel active" data-panel="1">
-              <div class="form-row">
-                <div class="form-group"><label>Full Name</label><input type="text" name="name" value="<%= old.name || '' %>" required></div>
-                <div class="form-group"><label>Phone Number</label><input type="tel" name="phone" id="phoneInput" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10-digit mobile number" value="<%= old.phone || '' %>" required></div>
-              </div>
-              <div class="form-group"><label>Email</label><input type="email" name="email" value="<%= old.email || '' %>"></div>
+              <% const _orig = (typeof originalArtwork !== 'undefined' && originalArtwork) ? originalArtwork : null; %>
+              <% if (_orig) { %>
+                <input type="hidden" name="artwork_id" value="<%= _orig.id %>">
+                <div class="form-group" style="background:#faf6f0; border:1px solid #e6dcc8; border-radius:8px; padding:12px 16px; display:flex; gap:12px; align-items:center;">
+                  <% if (_orig.image) { %><img src="<%= _orig.image %>" alt="" style="width:64px; height:64px; object-fit:cover; border-radius:6px;"><% } %>
+                  <div><strong>Original artwork: <%= _orig.title %></strong><br><small>One-of-a-kind piece · fixed price · no photo needed</small></div>
+                </div>
+              <% } %>
               <div class="form-row">
                 <div class="form-group">
                   <label>Art Type</label>
@@ -59,11 +62,21 @@
                 </div>
               </div>
 
+              <% if (!_orig) { %>
+              <div class="form-group">
+                <label>Number of people in the portrait</label>
+                <select name="faces_count" id="facesSelect">
+                  <% [['1','1 person'],['2','2 people / couple'],['3','3+ people / family']].forEach(f => { %>
+                    <option value="<%= f[0] %>" <%= String(old.faces_count || '1') === f[0] ? 'selected' : '' %>><%= f[1] %></option>
+                  <% }) %>
+                </select>
+              </div>
+              <% } %>
               <div class="form-group">
                 <label>Frame</label>
-                <select name="frame">
-                  <% ['No Frame', 'Wooden Frame', 'Premium Frame'].forEach(fr => { %>
-                    <option value="<%= fr %>" <%= old.frame === fr ? 'selected' : '' %>><%= fr %></option>
+                <select name="frame" id="frameSelect">
+                  <% [['No Frame', 0], ['Wooden Frame', FRAME_PRICES['Wooden Frame']], ['Premium Frame', FRAME_PRICES['Premium Frame']]].forEach(fr => { %>
+                    <option value="<%= fr[0] %>" <%= old.frame === fr[0] ? 'selected' : '' %>><%= fr[0] %><%= fr[1] ? ' (+₹' + fr[1] + ')' : '' %></option>
                   <% }) %>
                 </select>
               </div>
@@ -93,6 +106,12 @@
               <div class="form-group" id="customNote" style="background:#fff2cc; border:1px solid #e6cf87; border-radius:8px; padding:12px 16px; display:none;">
                 Picked Custom? Tell us the size or idea in the notes below — we'll confirm the price with you before your order is final.
               </div>
+              <h3 style="margin:18px 0 8px; font-size:1.05rem;">Your details</h3>
+              <div class="form-row">
+                <div class="form-group"><label>Full Name</label><input type="text" name="name" value="<%= old.name || '' %>" required></div>
+                <div class="form-group"><label>Phone Number</label><input type="tel" name="phone" id="phoneInput" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10-digit mobile number" value="<%= old.phone || '' %>" required></div>
+              </div>
+              <div class="form-group"><label>Email</label><input type="email" name="email" value="<%= old.email || '' %>"></div>
               <input type="hidden" name="estimated_price" id="estimatedPriceInput">
               <input type="hidden" name="discount_percent_applied" id="discountAppliedInput">
               <input type="hidden" name="preset_price" id="presetPriceInput" value="<%= typeof presetPrice !== 'undefined' ? presetPrice : '' %>">
@@ -105,7 +124,8 @@
 
             <!-- STEP 2: Upload photo -->
             <div class="wizard-panel" data-panel="2">
-              <div class="form-group">
+              <% if (_orig) { %><p class="sub">This is a finished original, so there's no photo to upload. Add any delivery or gifting notes below.</p><% } %>
+              <div class="form-group" <%- _orig ? 'style="display:none;"' : '' %>>
                 <label>Upload Reference Photo</label>
                 <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload a reference photo">
                   <div class="dropzone-empty" id="dropzoneEmpty">
@@ -127,6 +147,9 @@
                 <input type="file" name="reference_image" accept="image/*" id="refImageInput" style="display:none;">
                 <small class="quality-msg" id="qualityMsg" style="display:none;"></small>
                 <small class="upload-error" id="uploadError" style="display:none; color:#a2231d;"></small>
+                <% if (!_orig && settings.whatsapp_number) { %>
+                <small style="display:block; margin-top:8px;">Unsure about your photo? <a href="https://wa.me/<%= String(settings.whatsapp_number).replace(/\D/g,'') %>?text=<%= encodeURIComponent('Hi, can you check if my photo is good for a portrait?') %>" target="_blank" rel="noopener">Send it on WhatsApp for a free quick check</a>.</small>
+                <% } %>
               </div>
               <div class="form-group"><label>Notes / Special Instructions</label><textarea name="notes"><%= old.notes || '' %></textarea></div>
               <div class="wizard-nav">
@@ -147,6 +170,14 @@
               <div class="form-group"><label>Pincode</label>
                 <input type="text" name="pincode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" value="<%= old.pincode || '' %>" required>
               </div>
+              <% if (!_orig) { %>
+              <div class="form-group" style="background:#fff8ec; border:1px solid #f0dcae; border-radius:8px; padding:12px 16px;">
+                <label style="display:flex; align-items:flex-start; gap:8px; font-weight:normal; cursor:pointer;">
+                  <input type="checkbox" name="express" id="expressCheck" value="1" style="width:auto; margin-top:4px;" <%= old.express === '1' ? 'checked' : '' %>>
+                  <span><strong>Express 4-day priority (+₹<%= EXPRESS_FEE %>)</strong><br><small>Need it for a birthday or anniversary? We'll move your portrait to the front of the queue.</small></span>
+                </label>
+              </div>
+              <% } %>
               <div class="form-group">
                 <label>Preferred Delivery Date</label>
                 <input type="date" name="delivery_date" id="deliveryDate" value="<%= old.delivery_date || '' %>">
@@ -171,6 +202,9 @@
                 <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Phone</td><td id="pv_phone" style="padding:6px 0;"></td></tr>
                 <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Email</td><td id="pv_email" style="padding:6px 0;"></td></tr>
                 <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Art Type / Size</td><td id="pv_art" style="padding:6px 0;"></td></tr>
+                <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Frame</td><td id="pv_frame" style="padding:6px 0;"></td></tr>
+                <tr id="pv_express_row" style="display:none;"><td style="padding:6px 0; color:var(--text-secondary,#777);">Delivery</td><td style="padding:6px 0;">Express 4-day priority</td></tr>
+                <tr id="pv_faces_row"><td style="padding:6px 0; color:var(--text-secondary,#777);">People in portrait</td><td id="pv_faces" style="padding:6px 0;"></td></tr>
                 <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Estimated Price</td><td id="pv_price" style="padding:6px 0;"></td></tr>
                 <tr id="pv_coupon_row" style="display:none;"><td style="padding:6px 0; color:var(--text-secondary,#777);">Coupon</td><td id="pv_coupon" style="padding:6px 0;"></td></tr>
                 <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Delivery Address</td><td id="pv_address" style="padding:6px 0;"></td></tr>
@@ -242,20 +276,34 @@
     return '';
   }
 
+  // Mirrors the server (FRAME_PRICES / FACE_MULTIPLIERS in server.js). The
+  // server recalculates everything — this is only the live preview.
+  const FRAME_PRICES = <%- safeJson(FRAME_PRICES) %>;
+  const FACE_MULTIPLIERS = <%- safeJson(FACE_MULTIPLIERS) %>;
+  const IS_ORIGINAL = <%- (typeof originalArtwork !== 'undefined' && originalArtwork) ? 'true' : 'false' %>;
   const presetPrice = <%- safeJson(typeof presetPrice !== 'undefined' ? presetPrice : '') %>;
+  const facesSelect = document.getElementById('facesSelect');
+  if (IS_ORIGINAL) { artTypeSelect.disabled = true; sizeSelect.disabled = true; }
+  const frameSelect = document.getElementById('frameSelect');
+  const expressCheck = document.getElementById('expressCheck');
+  const EXPRESS_FEE = <%- Number(EXPRESS_FEE) || 0 %>;
 
   function getBasePrice() {
-    if (presetPrice) {
-      const p = parseFloat(String(presetPrice).replace(/[^0-9.]/g, ''));
-      if (p) return p;
+    let base;
+    if (IS_ORIGINAL && presetPrice) {
+      base = parseFloat(String(presetPrice).replace(/[^0-9.]/g, ''));
+    } else {
+      const service = servicesData.find(s => s.title === artTypeSelect.value);
+      const rawPrice = priceForSize(service, sizeSelect.value);
+      base = parseFloat(String(rawPrice || '').replace(/[^0-9.]/g, ''));
+      if (base && facesSelect) base = Math.round(base * (FACE_MULTIPLIERS[facesSelect.value] || 1));
     }
-    const service = servicesData.find(s => s.title === artTypeSelect.value);
-    const rawPrice = priceForSize(service, sizeSelect.value);
-    return parseFloat(String(rawPrice || '').replace(/[^0-9.]/g, ''));
+    if (!base) return NaN;
+    return base + (frameSelect ? (FRAME_PRICES[frameSelect.value] || 0) : 0) + (expressCheck && expressCheck.checked ? EXPRESS_FEE : 0);
   }
 
   function updatePrice() {
-    if (sizeSelect.value.toLowerCase() === 'custom') {
+    if (sizeSelect.value.toLowerCase() === 'custom' && !IS_ORIGINAL) {
       priceBox.style.display = 'none';
       customNote.style.display = 'block';
       estimatedPriceInput.value = '';
@@ -281,6 +329,9 @@
   if (artTypeSelect) {
     artTypeSelect.addEventListener('change', function () { updatePrice(); syncMobileBar(); });
     sizeSelect.addEventListener('change', function () { updatePrice(); syncMobileBar(); });
+    if (facesSelect) facesSelect.addEventListener('change', function () { updatePrice(); syncMobileBar(); });
+    if (frameSelect) frameSelect.addEventListener('change', function () { updatePrice(); syncMobileBar(); });
+    if (expressCheck) expressCheck.addEventListener('change', function () { updatePrice(); syncMobileBar(); });
     updatePrice();
   }
 
@@ -608,6 +659,10 @@
     document.getElementById('pv_phone').textContent = orderForm.phone.value;
     document.getElementById('pv_email').textContent = orderForm.email.value || '—';
     document.getElementById('pv_art').textContent = artTypeSelect.value + ' / ' + sizeSelect.value;
+    document.getElementById('pv_frame').textContent = frameSelect ? frameSelect.value + (FRAME_PRICES[frameSelect.value] ? ' (+₹' + FRAME_PRICES[frameSelect.value] + ')' : '') : 'No Frame';
+    document.getElementById('pv_express_row').style.display = (expressCheck && expressCheck.checked) ? '' : 'none';
+    const pvFacesRow = document.getElementById('pv_faces_row');
+    if (facesSelect) { pvFacesRow.style.display = ''; document.getElementById('pv_faces').textContent = facesSelect.options[facesSelect.selectedIndex].text; } else { pvFacesRow.style.display = 'none'; }
     document.getElementById('pv_price').textContent = priceDisplay.textContent || 'To be confirmed';
 
     // A known, server-verifiable price (not "Custom") is the only case where
@@ -618,7 +673,7 @@
     const confirmBtnEl = document.getElementById('confirmOrderBtn');
     if (priceKnown) {
       confirmBtnEl.textContent = 'Pay Now & Confirm Order';
-      payLaterBtn.style.display = '';
+      payLaterBtn.style.display = IS_ORIGINAL ? 'none' : '';
       paymentNote.style.display = 'block';
     } else {
       confirmBtnEl.textContent = 'Confirm & Place Order';
@@ -699,6 +754,23 @@
       f.addEventListener('input', saveDraft);
       f.addEventListener('change', saveDraft);
     });
+
+    // ---- Abandoned-order recovery: debounced background save once an email exists ----
+    let progressTimer = null;
+    function sendProgress() {
+      const emailField = orderForm.elements['email'];
+      if (!emailField || !/^\S+@\S+\.\S+$/.test(emailField.value.trim())) return;
+      const payload = {};
+      ['name','phone','email','art_type','size','frame','faces_count','delivery_date','notes','address_line','city','state','pincode'].forEach(k => {
+        const f = orderForm.elements[k]; if (f) payload[k] = f.value;
+      });
+      payload.estimated_price = estimatedPriceInput.value || '';
+      try {
+        fetch('/order/save-progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), keepalive: true }).catch(function () {});
+      } catch (e) {}
+    }
+    function queueProgress() { clearTimeout(progressTimer); progressTimer = setTimeout(sendProgress, 2500); }
+    autosaveFields.forEach(f => { f.addEventListener('change', queueProgress); f.addEventListener('blur', queueProgress); });
 
     const hadOldValues = <%- safeJson(!!(old && Object.keys(old).length)) %>;
     if (!hadOldValues) {
