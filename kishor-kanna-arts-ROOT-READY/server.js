@@ -18,10 +18,12 @@ const referral = require('./referral');
 const razorpay = require('./razorpay');
 const chatbot = require('./chatbot');
 const siteLayout = require('./layout-config');
+const homeConfig = require('./home-config');
 
 const app = express();
 // Icons/fonts/menu helpers used by the header, trust bar and promise strip views.
 app.locals.siteLayout = siteLayout;
+app.locals.homeConfig = homeConfig;
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 
@@ -2355,6 +2357,7 @@ app.get('/admin/site-layout', requireAdmin, (req, res) => {
       nav: res.locals.navItems,
       stats: siteLayout.getStats(res.locals.settings),
       promises: siteLayout.getPromises(res.locals.settings),
+      footer: homeConfig.getFooter(res.locals.settings),
       icons: siteLayout.ICONS,
       displayFonts: Object.keys(siteLayout.DISPLAY_FONTS),
       bodyFonts: Object.keys(siteLayout.BODY_FONTS)
@@ -2367,6 +2370,7 @@ app.post('/admin/site-layout/save', requireAdmin, ah(async (req, res) => {
   await db.setSetting('nav_items_json', JSON.stringify(siteLayout.sanitizeNav(parseJsonField(b.nav_json))));
   await db.setSetting('trust_stats_json', JSON.stringify(siteLayout.sanitizeStats(parseJsonField(b.stats_json))));
   await db.setSetting('promise_items_json', JSON.stringify(siteLayout.sanitizePromises(parseJsonField(b.promises_json))));
+  await db.setSetting('footer_json', JSON.stringify(homeConfig.sanitizeFooter(parseJsonField(b.footer_json))));
   await db.setSetting('nav_cta_label', siteLayout.cleanText(b.nav_cta_label, 24));
   await db.setSetting('nav_cta_url', siteLayout.cleanUrl(b.nav_cta_url));
   await db.setSetting('font_display', siteLayout.DISPLAY_FONTS[b.font_display] ? b.font_display : 'Fraunces');
@@ -2377,10 +2381,56 @@ app.post('/admin/site-layout/save', requireAdmin, ah(async (req, res) => {
 
 // Puts everything back to the original design.
 app.post('/admin/site-layout/reset', requireAdmin, ah(async (req, res) => {
-  for (const k of ['nav_items_json', 'trust_stats_json', 'promise_items_json', 'nav_cta_label', 'nav_cta_url', 'font_display', 'font_body', 'font_scale']) {
+  for (const k of ['nav_items_json', 'trust_stats_json', 'promise_items_json', 'footer_json', 'nav_cta_label', 'nav_cta_url', 'font_display', 'font_body', 'font_scale']) {
     await db.setSetting(k, '');
   }
   res.redirect('/admin/site-layout?reset=1');
+}));
+
+// ---- Homepage Builder: section order / show-hide / wording, hero, why-cards ----
+app.get('/admin/homepage-builder', requireAdmin, (req, res) => {
+  const st = res.locals.settings;
+  res.render('admin/homepage-builder', {
+    saved: req.query.saved === '1',
+    reset: req.query.reset === '1',
+    cfg: {
+      sections: homeConfig.getSections(st),
+      defs: homeConfig.SECTION_DEFS.reduce((o, d) => { o[d.key] = { label: d.label, info: d.info, hasHead: !!d.hasHead, hasSub: !!d.hasSub, hasBtn: !!d.hasBtn }; return o; }, {}),
+      hero: homeConfig.getHero(st),
+      why: homeConfig.getWhy(st),
+      icons: siteLayout.ICONS,
+      cloudinaryReady: !!process.env.CLOUDINARY_CLOUD_NAME
+    }
+  });
+});
+
+app.post('/admin/homepage-builder/save', requireAdmin, ah(async (req, res) => {
+  const b = req.body || {};
+  const st = res.locals.settings;
+  await db.setSetting('home_sections_json', JSON.stringify(homeConfig.sanitizeSections(parseJsonField(b.sections_json), st)));
+  await db.setSetting('home_hero_json', JSON.stringify(homeConfig.sanitizeHero(parseJsonField(b.hero_json), st)));
+  await db.setSetting('why_items_json', JSON.stringify(homeConfig.sanitizeWhy(parseJsonField(b.why_json))));
+  res.redirect('/admin/homepage-builder?saved=1');
+}));
+
+app.post('/admin/homepage-builder/reset', requireAdmin, ah(async (req, res) => {
+  for (const k of ['home_sections_json', 'home_hero_json', 'why_items_json']) await db.setSetting(k, '');
+  res.redirect('/admin/homepage-builder?reset=1');
+}));
+
+// Small image uploader used by the Homepage Builder (custom sections). Answers
+// with JSON so the page can show the picture without reloading.
+app.post('/admin/upload-image', requireAdmin, (req, res, next) => {
+  memoryUpload.single('image')(req, res, (err) => {
+    if (err) return res.status(400).json({ error: 'Please choose an image file (JPG or PNG, up to 15 MB).' });
+    next();
+  });
+}, csrfCheck, ah(async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No image was selected.' });
+  if (!process.env.CLOUDINARY_CLOUD_NAME) return res.status(400).json({ error: 'Image uploads are not set up yet (Cloudinary). You can paste an image link instead.' });
+  const url = await uploadImage(req.file, 'homepage');
+  if (!url) return res.status(500).json({ error: 'Upload failed. Please try again.' });
+  res.json({ url });
 }));
 
 // ---- Blog ----
