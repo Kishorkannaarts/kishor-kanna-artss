@@ -169,6 +169,14 @@
   "description": artwork.description || undefined,
   "image": artwork.image || undefined,
   "category": artwork.category || undefined,
+  "aggregateRating": (artworkReviews && artworkReviews.length) ? {
+    "@type": "AggregateRating",
+    "ratingValue": (artworkReviews.reduce(function (a, r) { return a + (Number(r.rating) || 0); }, 0) / artworkReviews.length).toFixed(1),
+    "reviewCount": artworkReviews.length
+  } : undefined,
+  "review": (artworkReviews && artworkReviews.length) ? artworkReviews.slice(0, 5).map(function (r) {
+    return { "@type": "Review", "author": { "@type": "Person", "name": r.name }, "reviewRating": { "@type": "Rating", "ratingValue": String(r.rating || 5) }, "reviewBody": r.message };
+  }) : undefined,
   "offers": artwork.price ? {
     "@type": "Offer",
     "priceCurrency": "INR",
