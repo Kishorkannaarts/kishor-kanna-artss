@@ -46,50 +46,11 @@
   <% } %>
 </section>
 
-<!-- 2. TRUST SECTION — Trusted by Art Lovers Across India -->
-<section class="trust-bar reveal">
-  <div class="container trust-bar-inner">
-    <div class="trust-stat">
-      <svg class="trust-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      <strong class="count-up" data-count-to="<%= parseFloat(_stat('stat_portraits', '1000')) || 1000 %>" data-suffix="+">0</strong><span>Portraits Created</span>
-    </div>
-    <div class="trust-stat">
-      <svg class="trust-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      <strong class="count-up" data-count-to="<%= parseFloat(_stat('stat_customers', '500')) || 500 %>" data-suffix="+">0</strong><span>Happy Customers</span>
-    </div>
-    <div class="trust-stat">
-      <svg class="trust-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 9 22 9.5 17 14.5 18.5 22 12 18 5.5 22 7 14.5 2 9.5 9 9 12 2"/></svg>
-      <strong class="count-up" data-count-to="<%= parseFloat(_stat('stat_rating', '4.9')) || 4.9 %>" data-decimals="1" data-suffix="★">0</strong><span>Customer Rating</span>
-    </div>
-    <div class="trust-stat">
-      <svg class="trust-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 15l-3-3 3-3m8 6l-3-3 3-3"/><path d="M2 12h20"/></svg>
-      <strong>Pan India</strong><span>Delivery</span>
-    </div>
-  </div>
-</section>
+<!-- 2. TRUST SECTION (admin-editable: Admin > Site Layout) -->
+<%- include('partials/trust-bar') %>
 
-
-<!-- 2.5 PROMISE / SECURE CHECKOUT -->
-<section class="promise-strip reveal" aria-label="Our promise">
-  <div class="container promise-grid">
-    <div class="promise-item">
-      <span class="promise-ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
-      <div><strong>100% Handmade</strong><span>Drawn or painted by hand from your photo</span></div>
-    </div>
-    <div class="promise-item">
-      <span class="promise-ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-      <div><strong>Approve Before You Pay</strong><span>See the finished artwork before the balance payment</span></div>
-    </div>
-    <div class="promise-item">
-      <span class="promise-ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
-      <div><strong>Secure Payments</strong><span>UPI, cards &amp; net banking via Razorpay</span></div>
-    </div>
-    <div class="promise-item">
-      <span class="promise-ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg></span>
-      <div><strong>Safe Delivery Across India</strong><span>Carefully packed, with tracking details shared</span></div>
-    </div>
-  </div>
-</section>
+<!-- 2.5 PROMISE STRIP (admin-editable) -->
+<%- include('partials/promise-strip') %>
 
 <% if (offers.length) { %>
 <div class="container" style="margin-bottom:10px;">
