@@ -1471,3 +1471,49 @@ a, button, summary { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .float-wa { animation: none; } }
 /* order page has its own sticky bar on phones: lift the stack above it */
 @media (max-width: 680px) { body:has(.mobile-order-bar) .float-stack { bottom: 84px; } }
+
+/* ============================================
+   v20 — dynamic numbers bar / promise strip + mobile polish
+   (the items themselves are edited in Admin > Site Layout)
+   ============================================ */
+html { -webkit-text-size-adjust: 100%; }
+img, video, iframe { max-width: 100%; }
+
+/* Numbers bar: fits any number of boxes (1–8) */
+.trust-bar-inner { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.trust-icon { display: inline-flex; color: var(--color-gold); flex-shrink: 0; }
+.trust-stat { background: var(--bg-primary); transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+.trust-stat:hover { transform: translateY(-2px); box-shadow: var(--shadow-soft); border-color: var(--color-gold-light); }
+
+/* Promise strip: fits any number of items (1–8) */
+.promise-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.promise-item > div { min-width: 0; overflow-wrap: anywhere; }
+.promise-ic { transition: transform .2s ease; }
+.promise-item:hover .promise-ic { transform: scale(1.08); }
+
+/* Tablets */
+@media (max-width: 900px) {
+  .trust-bar-inner { grid-template-columns: repeat(2, 1fr); }
+  .promise-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Phones */
+@media (max-width: 600px) {
+  .trust-bar { padding: 18px 0; }
+  .trust-bar-inner { gap: 10px; }
+  .trust-stat { flex-direction: column; text-align: center; gap: 4px; padding: 12px 8px; }
+  .trust-stat strong { font-size: 1.1rem; }
+  .trust-stat span { display: block; font-size: 0.74rem; line-height: 1.25; }
+  /* an odd last box spans the full width instead of leaving a gap */
+  .trust-bar-inner > .trust-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+  .promise-strip { padding: 18px 0; }
+  .promise-grid { grid-template-columns: 1fr; gap: 10px; }
+  .promise-item { background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 14px; padding: 12px 14px; align-items: center; }
+  .promise-ic { width: 42px; height: 42px; }
+
+  /* floating chat / WhatsApp / Instagram buttons: smaller so they don't cover content */
+  .float-btn { width: 44px; height: 44px; }
+  .float-btn svg { width: 22px; height: 22px; }
+  .float-stack { right: 10px; bottom: 12px; gap: 8px; }
+}

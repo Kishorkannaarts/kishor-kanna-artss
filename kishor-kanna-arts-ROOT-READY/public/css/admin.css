@@ -134,3 +134,46 @@ table select { min-width: 118px; }
   .admin-sidebar .brand { padding-left: 74px; min-height: 58px; }
   .admin-form [style*="grid-template-columns:1fr 1fr"] { grid-template-columns: 1fr !important; }
 }
+
+/* ---------- Site Layout editor ---------- */
+.le-intro { color: var(--muted); font-size: 0.92rem; margin-top: -10px; max-width: 820px; line-height: 1.55; }
+.le-flash { padding: 12px 16px; border-radius: 8px; margin: 14px 0; max-width: 980px; font-size: 0.92rem; }
+.le-flash.ok { background: rgba(63,181,111,0.14); border: 1px solid var(--success); color: #bfeccf; }
+.le-wrap { max-width: 980px; }
+.le-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 22px; margin-bottom: 22px; }
+.le-card h2 { font-size: 1.1rem; margin: 0 0 6px; }
+.le-sub { color: var(--muted); font-weight: 400; font-size: 0.82rem; }
+.le-help { color: var(--muted); font-size: 0.86rem; line-height: 1.5; margin: 0 0 16px; }
+.le-help code { background: var(--panel-2); padding: 1px 6px; border-radius: 4px; }
+.le-block { margin-bottom: 10px; }
+.le-row { display: flex; align-items: center; gap: 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+.le-fields { display: flex; gap: 8px; flex: 1; min-width: 0; flex-wrap: wrap; align-items: center; }
+.le-fields input, .le-fields select { flex: 1 1 160px; min-width: 0; padding: 9px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem; }
+.le-fields .le-type { flex: 0 0 150px; }
+.le-fields input.le-short { flex: 0 1 140px; }
+.le-fields input.le-mid { flex: 1 1 200px; }
+.le-icon { display: flex; align-items: center; gap: 6px; flex: 0 0 150px; }
+.le-icon select { flex: 1; }
+.le-icon-prev { width: 34px; height: 34px; border-radius: 50%; background: var(--bg); border: 1px solid var(--border); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; }
+.le-ctl { display: flex; gap: 4px; flex: none; }
+.le-btn { width: 34px; height: 34px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; font-size: 0.95rem; }
+.le-btn:hover { border-color: var(--accent); color: var(--accent); }
+.le-del:hover { border-color: var(--danger); color: var(--danger); }
+.le-sub-list { margin: 0 0 4px 26px; padding-left: 14px; border-left: 2px solid var(--border); }
+.le-subrow { background: transparent; }
+.le-empty { color: var(--muted); font-size: 0.85rem; padding: 10px 4px; }
+.le-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.le-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.le-fontprev { border: 1px dashed var(--border); border-radius: 8px; padding: 18px; margin-top: 6px; }
+.le-fontprev .fp-h { font-size: 1.6rem; margin-bottom: 8px; }
+.le-fontprev .fp-b { color: var(--muted); line-height: 1.6; }
+.le-savebar { position: sticky; bottom: 0; background: var(--bg); padding: 14px 0; display: flex; gap: 10px; border-top: 1px solid var(--border); z-index: 5; }
+.le-wrap .form-group label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 0.88rem; }
+.le-wrap .form-group input, .le-wrap .form-group select { width: 100%; padding: 10px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
+@media (max-width: 700px) {
+  .le-row { flex-direction: column; align-items: stretch; }
+  .le-ctl { justify-content: flex-end; }
+  .le-fields .le-type, .le-icon { flex: 1 1 100%; }
+  .le-grid2, .le-grid3 { grid-template-columns: 1fr; }
+  .le-sub-list { margin-left: 8px; }
+}
