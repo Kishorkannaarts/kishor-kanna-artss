@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meet the Artist | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'meet-artist' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Meet the Artist</h1></div>
+    <p class="le-intro">Add your photo and story. They appear in the <strong>"Meet the Artist"</strong> block on the Home page and at the top of the About page — on both phone and laptop.</p>
+
+    <% if (saved) { %><div class="le-flash ok">✔ Saved. Refresh your website to see the changes.</div><% } %>
+    <% if (uploadFailed) { %><div class="le-flash warn">⚠ Your text was saved, but the photo could not be uploaded. Image uploads need Cloudinary (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in your environment settings).</div><% } %>
+    <% if (!cloudinaryReady) { %><div class="le-flash warn">⚠ Cloudinary is not set up yet, so photo uploads won't be saved. Add the three CLOUDINARY_* values to your environment settings first.</div><% } %>
+
+    <form class="le-wrap" action="/admin/meet-artist/save" method="POST" enctype="multipart/form-data" id="artistForm">
+
+      <section class="le-card">
+        <h2>Photo</h2>
+        <p class="le-help">Best results: a clear photo of you, at least 800 pixels wide (JPG or PNG). A portrait (upright) photo works best on phones.</p>
+        <div class="ma-photo-row">
+          <div class="ma-preview-wrap">
+            <div class="ma-preview ma-portrait" id="maPreview" style="--pos: <%= ({top:'15%',center:'50%',bottom:'85%'})[settings.artist_photo_focus] || '15%' %>;">
+              <% if (settings.about_image_url) { %>
+                <img id="maImg" src="<%= settings.about_image_url %>" alt="Current artist photo">
+              <% } else { %>
+                <img id="maImg" alt="" style="display:none;">
+                <span id="maEmpty">No photo yet</span>
+              <% } %>
+            </div>
+          </div>
+          <div class="ma-photo-fields">
+            <div class="form-group"><label>Upload new photo</label>
+              <input type="file" name="about_image" id="maFile" accept="image/*"></div>
+
+            <div class="form-group"><label>Photo shape</label>
+              <div class="ma-radios">
+                <% [['portrait','Portrait (tall)'],['square','Square'],['landscape','Landscape (wide)']].forEach(function (o) { %>
+                  <label class="ma-radio"><input type="radio" name="artist_photo_shape" value="<%= o[0] %>" <%= (settings.artist_photo_shape || 'portrait') === o[0] ? 'checked' : '' %>> <%= o[1] %></label>
+                <% }) %>
+              </div></div>
+
+            <div class="form-group"><label>Keep this part of the photo visible (so your face is never cut off)</label>
+              <div class="ma-radios">
+                <% [['top','Top (faces)'],['center','Middle'],['bottom','Bottom']].forEach(function (o) { %>
+                  <label class="ma-radio"><input type="radio" name="artist_photo_focus" value="<%= o[0] %>" <%= (settings.artist_photo_focus || 'top') === o[0] ? 'checked' : '' %>> <%= o[1] %></label>
+                <% }) %>
+              </div></div>
+
+            <% if (settings.about_image_url) { %>
+              <label class="ma-radio"><input type="checkbox" name="remove_photo" value="on"> Remove current photo</label>
+            <% } %>
+          </div>
+        </div>
+      </section>
+
+      <section class="le-card">
+        <h2>Text</h2>
+        <div class="le-grid2">
+          <div class="form-group"><label>Your name (shown under the photo)</label>
+            <input type="text" name="artist_name" maxlength="60" value="<%= settings.artist_name || '' %>" placeholder="e.g. Kishor Kanna"></div>
+          <div class="form-group"><label>Your title</label>
+            <input type="text" name="artist_role" maxlength="80" value="<%= settings.artist_role || '' %>" placeholder="e.g. Founder &amp; Portrait Artist"></div>
+        </div>
+        <div class="le-grid2">
+          <div class="form-group"><label>Home page heading</label>
+            <input type="text" name="artist_heading" maxlength="60" value="<%= settings.artist_heading || '' %>" placeholder="Meet the Artist"></div>
+          <div class="form-group"><label>Years of experience (leave blank to hide)</label>
+            <input type="text" name="about_years_experience" maxlength="4" value="<%= settings.about_years_experience || '' %>" placeholder="e.g. 8"></div>
+        </div>
+        <div class="form-group"><label>Short intro for the Home page (optional — leave blank to use the start of your full story)</label>
+          <textarea name="artist_bio_home" maxlength="400" rows="3" placeholder="2–3 friendly lines about you and your art."><%= settings.artist_bio_home || '' %></textarea></div>
+        <div class="form-group"><label>Full story (About page)</label>
+          <textarea name="about_text" maxlength="3000" rows="7" placeholder="Tell customers who you are, how you started and why every portrait is special."><%= settings.about_text || '' %></textarea></div>
+        <label class="ma-radio"><input type="checkbox" name="artist_show_home" value="on" <%= settings.artist_show_home !== 'off' ? 'checked' : '' %>> Show the "Meet the Artist" block on the Home page</label>
+      </section>
+
+      <div class="le-savebar">
+        <button type="submit" class="btn btn-primary">Save</button>
+        <a href="/" target="_blank" class="btn btn-ghost">View Home</a>
+        <a href="/about" target="_blank" class="btn btn-ghost">View About</a>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(function () {
+  var prev = document.getElementById('maPreview'), img = document.getElementById('maImg'), empty = document.getElementById('maEmpty');
+  var file = document.getElementById('maFile');
+  var POS = { top: '15%', center: '50%', bottom: '85%' };
+  file.addEventListener('change', function () {
+    var f = file.files && file.files[0];
+    if (!f) return;
+    if (f.size > 15 * 1024 * 1024) { alert('That photo is larger than 15 MB. Please choose a smaller one.'); file.value = ''; return; }
+    img.src = URL.createObjectURL(f); img.style.display = 'block'; if (empty) empty.style.display = 'none';
+  });
+  document.querySelectorAll('input[name="artist_photo_shape"]').forEach(function (r) {
+    r.addEventListener('change', function () { prev.className = 'ma-preview ma-' + r.value; });
+  });
+  document.querySelectorAll('input[name="artist_photo_focus"]').forEach(function (r) {
+    r.addEventListener('change', function () { prev.style.setProperty('--pos', POS[r.value]); });
+  });
+  var cur = document.querySelector('input[name="artist_photo_shape"]:checked');
+  if (cur) prev.className = 'ma-preview ma-' + cur.value;
+})();
+</script>
+</body></html>
