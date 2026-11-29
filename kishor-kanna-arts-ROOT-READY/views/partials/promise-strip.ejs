@@ -1,0 +1,20 @@
+<%
+  const _promises = (typeof siteLayout !== 'undefined')
+    ? siteLayout.getPromises(locals.settings || {})
+    : [];
+%>
+<% if (_promises.length) { %>
+<section class="promise-strip reveal" aria-label="Our promise">
+  <div class="container promise-grid" data-count="<%= _promises.length %>">
+    <% _promises.forEach(function (p) { %>
+      <div class="promise-item">
+        <% if (p.icon && p.icon !== 'none') { %><span class="promise-ic"><%- siteLayout.iconSvg(p.icon, 22, 1.8) %></span><% } %>
+        <div>
+          <% if (p.title) { %><strong><%= p.title %></strong><% } %>
+          <% if (p.text) { %><span><%= p.text %></span><% } %>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+</section>
+<% } %>

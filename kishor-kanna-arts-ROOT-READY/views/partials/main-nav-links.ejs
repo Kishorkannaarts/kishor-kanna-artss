@@ -1,0 +1,30 @@
+<%
+  const _navItems = locals.navItems || (typeof siteLayout !== 'undefined' ? siteLayout.getNav({}) : []);
+  const _cats = (typeof artTypes !== 'undefined' && artTypes) ? artTypes : [];
+%>
+<% _navItems.forEach(function (item) { %>
+  <% if (item.type === 'shop') { %>
+    <details class="nav-more nav-mega">
+      <summary><%= item.label %></summary>
+      <div class="nav-mega-menu">
+        <% _cats.slice(0, 6).forEach(function (cat) { %>
+          <a href="/portfolio?category=<%= encodeURIComponent(cat) %>"><strong><%= cat %></strong></a>
+        <% }) %>
+        <a href="<%= item.url || '/portfolio' %>" class="nav-mega-viewall">View All Portraits →</a>
+      </div>
+    </details>
+  <% } else if (item.type === 'dropdown') { %>
+    <% if (item.children && item.children.length) { %>
+    <details class="nav-more">
+      <summary><%= item.label %></summary>
+      <div class="nav-more-menu">
+        <% item.children.forEach(function (c) { %>
+          <a href="<%= c.url %>"><%= c.label %></a>
+        <% }) %>
+      </div>
+    </details>
+    <% } %>
+  <% } else { %>
+    <a href="<%= item.url %>"><%= item.label %></a>
+  <% } %>
+<% }) %>

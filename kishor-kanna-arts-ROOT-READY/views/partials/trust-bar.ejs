@@ -1,0 +1,25 @@
+<%
+  const _stats = (typeof siteLayout !== 'undefined')
+    ? siteLayout.getStats(locals.settings || {})
+    : [];
+%>
+<% if (_stats.length) { %>
+<section class="trust-bar reveal" aria-label="Our numbers">
+  <div class="container trust-bar-inner" data-count="<%= _stats.length %>">
+    <% _stats.forEach(function (st) {
+         const c = siteLayout.parseCountable(st.value); %>
+      <div class="trust-stat">
+        <% if (st.icon && st.icon !== 'none') { %><span class="trust-icon"><%- siteLayout.iconSvg(st.icon, 22) %></span><% } %>
+        <% if (st.value) { %>
+          <% if (c) { %>
+            <strong class="count-up" data-count-to="<%= c.to %>" data-decimals="<%= c.decimals %>" data-suffix="<%= c.suffix %>"><%= st.value %></strong>
+          <% } else { %>
+            <strong><%= st.value %></strong>
+          <% } %>
+        <% } %>
+        <% if (st.label) { %><span><%= st.label %></span><% } %>
+      </div>
+    <% }) %>
+  </div>
+</section>
+<% } %>
