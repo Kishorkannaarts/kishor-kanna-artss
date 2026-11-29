@@ -1,0 +1,188 @@
+// Admin: artworks, services, videos, taxonomy
+const cloudinaryTransform = require('../../cloudinary-transform');
+const db = require('../../db');
+const { ah, csrfCheck, extractPrices, getAllServices, memoryUpload, requireAdmin, uploadImage } = require('../../services/helpers');
+
+module.exports = function registerAdminCatalogRoutes(app) {
+
+
+  // ---- Artworks ----
+  app.get('/admin/artworks', requireAdmin, ah(async (req, res) => {
+    res.render('admin/artworks', { artworks: db.normalize(await db.find('artworks', {}, { created_at: -1 })) });
+  }));
+
+  app.get('/admin/artworks/new', requireAdmin, (req, res) => res.render('admin/artwork-form', { artwork: null, ai: null }));
+
+  app.get('/admin/artworks/:id/edit', requireAdmin, ah(async (req, res) => {
+    const artwork = db.normalize(await db.findById('artworks', req.params.id));
+    if (!artwork) return res.redirect('/admin/artworks');
+    res.render('admin/artwork-form', { artwork, ai: req.query.ai || null });
+  }));
+
+  // AI image tools (Cloudinary add-ons) — background removal for artwork
+  // photos, and AI upscale for blurry reference photos. Both replace the
+  // artwork's live image with the transformed result and keep the very first
+  // original around (image_original) so it can be reverted.
+  app.post('/admin/artworks/:id/remove-bg', requireAdmin, ah(async (req, res) => {
+    const artwork = await db.findById('artworks', req.params.id);
+    if (!artwork || !artwork.image) return res.redirect('/admin/artworks');
+    try {
+      const newUrl = await cloudinaryTransform.removeBackground(artwork.image, 'artworks');
+      await db.updateById('artworks', req.params.id, {
+        image: newUrl,
+        image_original: artwork.image_original || artwork.image
+      });
+      res.redirect(`/admin/artworks/${req.params.id}/edit?ai=bg_ok`);
+    } catch (err) {
+      console.error('[cloudinary-transform] background removal failed:', err.message);
+      res.redirect(`/admin/artworks/${req.params.id}/edit?ai=bg_error`);
+    }
+  }));
+
+  app.post('/admin/artworks/:id/upscale', requireAdmin, ah(async (req, res) => {
+    const artwork = await db.findById('artworks', req.params.id);
+    if (!artwork || !artwork.image) return res.redirect('/admin/artworks');
+    try {
+      const newUrl = await cloudinaryTransform.upscaleImage(artwork.image, 'artworks');
+      await db.updateById('artworks', req.params.id, {
+        image: newUrl,
+        image_original: artwork.image_original || artwork.image
+      });
+      res.redirect(`/admin/artworks/${req.params.id}/edit?ai=upscale_ok`);
+    } catch (err) {
+      console.error('[cloudinary-transform] upscale failed:', err.message);
+      res.redirect(`/admin/artworks/${req.params.id}/edit?ai=upscale_error`);
+    }
+  }));
+
+  app.post('/admin/artworks/:id/revert-image', requireAdmin, ah(async (req, res) => {
+    const artwork = await db.findById('artworks', req.params.id);
+    if (!artwork || !artwork.image_original) return res.redirect('/admin/artworks');
+    await db.updateById('artworks', req.params.id, { image: artwork.image_original });
+    res.redirect(`/admin/artworks/${req.params.id}/edit?ai=revert_ok`);
+  }));
+
+  app.post('/admin/artworks/save', requireAdmin, memoryUpload.fields([{ name: 'image', maxCount: 1 }, { name: 'before_image', maxCount: 1 }]), csrfCheck, ah(async (req, res) => {
+    const { id, title, category, description, story, size, price, featured, materials, estimated_creation_time } = req.body;
+    const artwork_mode = req.body.artwork_mode === 'original' ? 'original' : 'commission';
+    const sold = !!req.body.sold;
+    const imageFile = req.files && req.files.image && req.files.image[0];
+    const beforeFile = req.files && req.files.before_image && req.files.before_image[0];
+    const uploadedUrl = await uploadImage(imageFile, 'artworks');
+    const uploadedBeforeUrl = await uploadImage(beforeFile, 'artworks');
+    const featuredVal = !!featured;
+    if (id) {
+      const existing = await db.findById('artworks', id);
+      const image = uploadedUrl || (existing ? existing.image : null);
+      const before_image = uploadedBeforeUrl || (existing ? existing.before_image : null);
+      await db.updateById('artworks', id, { title, category, description, story, size, price, image, before_image, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold });
+    } else {
+      await db.insertOne('artworks', { title, category, description, story, size, price, image: uploadedUrl, before_image: uploadedBeforeUrl || null, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold });
+    }
+    res.redirect('/admin/artworks');
+  }));
+
+  app.post('/admin/artworks/:id/delete', requireAdmin, ah(async (req, res) => {
+    await db.deleteById('artworks', req.params.id);
+    res.redirect('/admin/artworks');
+  }));
+
+  // ---- Services ----
+  app.get('/admin/services', requireAdmin, ah(async (req, res) => {
+    res.render('admin/services', { services: await getAllServices() });
+  }));
+
+  app.post('/admin/services/save', requireAdmin, memoryUpload.single('image'), csrfCheck, ah(async (req, res) => {
+    const { id, title, description } = req.body;
+    const prices = extractPrices(req.body);
+    const uploadedUrl = await uploadImage(req.file, 'services');
+    if (id) {
+      const existing = await db.findById('services', id);
+      const image = uploadedUrl || (existing ? existing.image : null);
+      await db.updateById('services', id, { title, description, image, prices });
+    } else {
+      await db.insertOne('services', { title, description, image: uploadedUrl, prices });
+    }
+    res.redirect('/admin/services');
+  }));
+
+  app.post('/admin/services/:id/delete', requireAdmin, ah(async (req, res) => {
+    await db.deleteById('services', req.params.id);
+    res.redirect('/admin/services');
+  }));
+
+  // ---- Videos ----
+  app.get('/admin/videos', requireAdmin, ah(async (req, res) => {
+    res.render('admin/videos', { videos: db.normalize(await db.find('videos', {}, { created_at: -1 })) });
+  }));
+
+  app.post('/admin/videos/save', requireAdmin, ah(async (req, res) => {
+    await db.insertOne('videos', { title: req.body.title, video_url: req.body.video_url });
+    res.redirect('/admin/videos');
+  }));
+
+  app.post('/admin/videos/:id/delete', requireAdmin, ah(async (req, res) => {
+    await db.deleteById('videos', req.params.id);
+    res.redirect('/admin/videos');
+  }));
+
+  // ---- Art Types & Sizes (drives Portfolio categories, the Artwork form,
+  //      Services pricing, and the Order form) ----
+  app.get('/admin/taxonomy', requireAdmin, ah(async (req, res) => {
+    const artTypesList = await db.getArtTypes();
+    const sizesList = await db.getSizes();
+    const categoryCardsList = db.normalize(await db.find('category_cards', {}));
+    const categoryCardMap = {};
+    categoryCardsList.forEach(function (c) { categoryCardMap[c.art_type] = c; });
+    res.render('admin/taxonomy', { artTypesList, sizesList, categoryCardMap });
+  }));
+
+  // Homepage "Choose Your Perfect Art Style" cards — one admin-editable record
+  // per art type (image, description, starting price, button). Lives on the
+  // same Taxonomy page since it's keyed off the same art-type list.
+  app.post('/admin/taxonomy/category-card/save', requireAdmin, memoryUpload.single('image'), csrfCheck, ah(async (req, res) => {
+    const art_type = (req.body.art_type || '').trim();
+    if (!art_type) return res.redirect('/admin/taxonomy');
+    const description = req.body.description || '';
+    const starting_price = req.body.starting_price || '';
+    const button_text = req.body.button_text || '';
+    const button_link = req.body.button_link || '';
+    const uploadedUrl = await uploadImage(req.file, 'category-cards');
+    const existing = db.normalize(await db.findOne('category_cards', { art_type }));
+    const image = uploadedUrl || (existing ? existing.image : null);
+    const data = { art_type, image, description, starting_price, button_text, button_link };
+    if (existing) {
+      await db.updateById('category_cards', existing.id, data);
+    } else {
+      await db.insertOne('category_cards', data);
+    }
+    res.redirect('/admin/taxonomy');
+  }));
+
+  app.post('/admin/taxonomy/art-types/add', requireAdmin, ah(async (req, res) => {
+    const list = await db.getArtTypes();
+    const val = (req.body.name || '').trim();
+    if (val && !list.includes(val)) list.push(val);
+    await db.saveArtTypes(list);
+    res.redirect('/admin/taxonomy');
+  }));
+
+  app.post('/admin/taxonomy/art-types/delete', requireAdmin, ah(async (req, res) => {
+    const list = (await db.getArtTypes()).filter(v => v !== req.body.value);
+    await db.saveArtTypes(list);
+    res.redirect('/admin/taxonomy');
+  }));
+
+  app.post('/admin/taxonomy/sizes/add', requireAdmin, ah(async (req, res) => {
+    const list = await db.getSizes();
+    const val = (req.body.name || '').trim();
+    if (val && !list.includes(val)) list.push(val);
+    await db.saveSizes(list);
+    res.redirect('/admin/taxonomy');
+  }));
+
+  app.post('/admin/taxonomy/sizes/delete', requireAdmin, ah(async (req, res) => {
+    const list = (await db.getSizes()).filter(v => v !== req.body.value);
+    await db.saveSizes(list);
+    res.redirect('/admin/taxonomy');
+  }));};

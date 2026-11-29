@@ -1,1 +1,465 @@
+// Admin: orders, payments, shipping, customers, abandoned orders, gift reminders
+const db = require('../../db');
+const mailer = require('../../mailer');
+const notify = require('../../notify');
+const razorpay = require('../../razorpay');
+const referral = require('../../referral');
+const { ORDER_STATUSES, ah, csrfCheck, memoryUpload, renderTemplate, requireAdmin, toCsv, uploadImage } = require('../../services/helpers');
+const { sendAbandonedReminder, sendGiftReminder } = require('../../services/cron');
 
+module.exports = function registerAdminOrdersRoutes(app) {
+
+
+  // ---- Orders ----
+  app.get('/admin/orders', requireAdmin, ah(async (req, res) => {
+    const q = (req.query.q || '').trim();
+    const status = req.query.status || '';
+    const sort = req.query.sort || 'newest';
+    const filter = {};
+    if (status) filter.status = status;
+    if (q) {
+      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ order_code: re }, { name: re }, { phone: re }, { email: re }];
+    }
+    const sortOpt = sort === 'oldest' ? { created_at: 1 } : { created_at: -1 };
+    const allMatching = db.normalize(await db.find('orders', filter, sortOpt));
+    const perPage = 20;
+    const totalMatching = allMatching.length;
+    const pages = Math.max(1, Math.ceil(totalMatching / perPage));
+    const page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
+    const orders = allMatching.slice((page - 1) * perPage, page * perPage);
+    const everyOrder = db.normalize(await db.find('orders', {}, { created_at: -1 }, 0, { status: 1 }));
+    const statusTotals = { all: everyOrder.length };
+    ORDER_STATUSES.forEach(st => { statusTotals[st] = everyOrder.filter(o => o.status === st).length; });
+    res.render('admin/orders', { orders, q, status, sort, statuses: ORDER_STATUSES, statusTotals, page, pages, totalMatching });
+  }));
+
+  // Download orders as a spreadsheet-friendly CSV (honours the same search/status filter)
+  app.get('/admin/orders/export', requireAdmin, ah(async (req, res) => {
+    const q = (req.query.q || '').trim();
+    const status = req.query.status || '';
+    const filter = {};
+    if (status) filter.status = status;
+    if (q) {
+      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ order_code: re }, { name: re }, { phone: re }, { email: re }];
+    }
+    const orders = db.normalize(await db.find('orders', filter, { created_at: -1 }));
+    const rows = orders.map(o => [o.order_code, o.created_at, o.name, o.phone, o.email, o.art_type, o.size, o.status, o.estimated_price,
+      o.advance_amount, o.advance_paid ? 'Yes' : 'No', o.balance_amount, o.balance_paid ? 'Yes' : 'No', o.expenses, o.delivery_date,
+      [o.address_line, o.city, o.state, o.pincode].filter(Boolean).join(', '), o.courier_name, o.tracking_number]);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename=orders-' + new Date().toISOString().slice(0, 10) + '.csv');
+    res.send(toCsv(['Order ID','Placed','Customer','Phone','Email','Art type','Size','Status','Price','Advance','Advance paid','Balance','Balance paid','Expenses','Delivery date','Address','Courier','Tracking no.'], rows));
+  }));
+
+  // ---- Customers (registered accounts, not guest checkouts) ----
+  app.get('/admin/customers', requireAdmin, ah(async (req, res) => {
+    const q = (req.query.q || '').trim();
+    const filter = {};
+    if (q) {
+      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ name: re }, { email: re }, { phone: re }];
+    }
+    const customers = db.normalize(await db.find('customers', filter, { created_at: -1 }));
+
+    // Pull every order placed by any of these customers in one query, then
+    // group counts/totals in JS — same lightweight approach used elsewhere in
+    // this app rather than a Mongo aggregation pipeline.
+    const emails = customers.map(c => (c.email || '').toLowerCase()).filter(Boolean);
+    const orders = emails.length ? await db.find('orders', { email: { $in: emails } }, { created_at: -1 }) : [];
+    const statsByEmail = {};
+    orders.forEach(o => {
+      const key = (o.email || '').toLowerCase();
+      if (!key) return;
+      if (!statsByEmail[key]) statsByEmail[key] = { count: 0, total: 0, lastOrderAt: o.created_at };
+      statsByEmail[key].count += 1;
+      statsByEmail[key].total += parseFloat(o.estimated_price) || 0;
+      // orders were fetched newest-first, so the first one seen per email is the latest
+    });
+
+    const customersWithStats = customers.map(c => {
+      const stats = statsByEmail[(c.email || '').toLowerCase()] || { count: 0, total: 0, lastOrderAt: null };
+      return { ...c, order_count: stats.count, total_spent: stats.total, last_order_at: stats.lastOrderAt };
+    });
+
+    res.render('admin/customers', { customers: customersWithStats, q });
+  }));
+
+  app.get('/admin/customers/export', requireAdmin, ah(async (req, res) => {
+    const customers = db.normalize(await db.find('customers', {}, { created_at: -1 }));
+    const rows = customers.map(c => [c.name, c.email, c.phone, c.wallet_balance || 0, c.referral_code, c.created_at]);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename=customers-' + new Date().toISOString().slice(0, 10) + '.csv');
+    res.send(toCsv(['Name','Email','Phone','Wallet balance','Referral code','Joined'], rows));
+  }));
+
+  app.post('/admin/orders/:id/status', requireAdmin, ah(async (req, res) => {
+    await db.updateById('orders', req.params.id, { status: req.body.status });
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (order) {
+      const s = res.locals.settings;
+      const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+      const data = { name: order.name, order_code: order.order_code, status: order.status, track_url: trackUrl, site_name: s.site_name };
+      if (order.email) {
+        mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_status_update_subject, data), html: renderTemplate(s.tmpl_status_update_body, data).replace(/\n/g, '<br>') });
+      }
+      notify.notifyOrder('status_update', order, data);
+      // Referral reward: pays out the referrer's wallet credit the first time
+      // the referred friend's order reaches "Delivered".
+      if (order.status === 'Delivered' && order.customer_id) {
+        referral.rewardIfEligible(order.customer_id).catch(err => console.error('[referral] reward failed:', err.message));
+      }
+    }
+    res.redirect('/admin/orders');
+  }));
+
+  app.get('/admin/orders/:id/advance', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    const est = parseFloat(order.estimated_price);
+    const suggestedAmount = est ? (est * 0.5).toFixed(0) : null;
+    res.render('admin/order-action', { order, actionType: 'advance', title: 'Request Advance Payment', actionUrl: `/admin/orders/${order.id}/advance`, defaultLink: res.locals.settings.default_payment_link, suggestedAmount, error: null });
+  }));
+
+  app.post('/admin/orders/:id/advance', requireAdmin, ah(async (req, res) => {
+    const { amount } = req.body;
+    let payment_link = (req.body.payment_link || '').trim();
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+
+    // If the admin left the link blank, auto-generate one via Razorpay instead
+    // of requiring a manual paste every time.
+    let advance_payment_link_id = null;
+    if (!payment_link && razorpay.isConfigured()) {
+      const link = await razorpay.createPaymentLink({
+        amount,
+        description: `Advance payment - ${order.order_code}`,
+        name: order.name, phone: order.phone, email: order.email,
+        referenceId: `${order.order_code}-advance-${Date.now()}`,
+        callbackUrl: `${res.locals.siteUrl}/track-order?order_code=${encodeURIComponent(order.order_code)}`
+      });
+      if (link) { payment_link = link.short_url; advance_payment_link_id = link.id; }
+    }
+    if (!payment_link) {
+      return res.render('admin/order-action', { order, actionType: 'advance', title: 'Request Advance Payment', actionUrl: `/admin/orders/${order.id}/advance`, defaultLink: res.locals.settings.default_payment_link, suggestedAmount: null, error: 'Enter a payment link, or configure Razorpay (see README) so one is generated automatically.' });
+    }
+
+    await db.updateById('orders', req.params.id, { status: 'Confirmed', advance_amount: amount, advance_payment_link: payment_link, advance_payment_link_id, advance_paid: false });
+    const s = res.locals.settings;
+    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, amount, payment_link, track_url: trackUrl, site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_advance_subject, data), html: renderTemplate(s.tmpl_advance_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('advance_requested', order, data);
+    res.redirect('/admin/orders');
+  }));
+
+  app.post('/admin/orders/:id/advance-paid', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    await db.updateById('orders', req.params.id, { advance_paid: true, status: 'In Progress' });
+    if (order.order_type === 'original' && order.artwork_id) await db.updateById('artworks', order.artwork_id, { sold: true });
+    const s = res.locals.settings;
+    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const data = { name: order.name, order_code: order.order_code, status: 'In Progress', amount: order.advance_amount, track_url: trackUrl, site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_status_update_subject, data), html: renderTemplate(s.tmpl_status_update_body, data).replace(/\n/g, '<br>') });
+    }
+    if (process.env.NOTIFY_EMAIL) {
+      mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: renderTemplate(s.tmpl_advance_paid_admin_subject, data), html: renderTemplate(s.tmpl_advance_paid_admin_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('advance_paid', order, data);
+    res.redirect('/admin/orders');
+  }));
+
+  app.get('/admin/orders/:id/reject', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    res.render('admin/order-action', { order, actionType: 'reject', title: 'Reject & Ask For a New Date', actionUrl: `/admin/orders/${order.id}/reject`, defaultLink: '', suggestedAmount: null, error: null });
+  }));
+
+  app.post('/admin/orders/:id/reject', requireAdmin, ah(async (req, res) => {
+    const { reason } = req.body;
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    await db.updateById('orders', req.params.id, { status: 'Date Rejected - Awaiting Reply' });
+    const s = res.locals.settings;
+    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const data = { name: order.name, order_code: order.order_code, reason: reason || 'Requested date unavailable', track_url: trackUrl, site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_reject_subject, data), html: renderTemplate(s.tmpl_reject_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('rejected', order, data);
+    res.redirect('/admin/orders');
+  }));
+
+  app.get('/admin/orders/:id/balance', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    let suggestedAmount = null;
+    const est = parseFloat(order.estimated_price);
+    const adv = parseFloat(order.advance_amount);
+    if (est && adv) suggestedAmount = (est - adv).toFixed(0);
+    res.render('admin/order-action', { order, actionType: 'balance', title: 'Request Balance (Final) Payment', actionUrl: `/admin/orders/${order.id}/balance`, defaultLink: res.locals.settings.default_payment_link, suggestedAmount, error: null });
+  }));
+
+  app.post('/admin/orders/:id/balance', requireAdmin, ah(async (req, res) => {
+    const { amount } = req.body;
+    let payment_link = (req.body.payment_link || '').trim();
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+
+    let balance_payment_link_id = null;
+    if (!payment_link && razorpay.isConfigured()) {
+      const link = await razorpay.createPaymentLink({
+        amount,
+        description: `Balance payment - ${order.order_code}`,
+        name: order.name, phone: order.phone, email: order.email,
+        referenceId: `${order.order_code}-balance-${Date.now()}`,
+        callbackUrl: `${res.locals.siteUrl}/track-order?order_code=${encodeURIComponent(order.order_code)}`
+      });
+      if (link) { payment_link = link.short_url; balance_payment_link_id = link.id; }
+    }
+    if (!payment_link) {
+      const est = parseFloat(order.estimated_price);
+      const adv = parseFloat(order.advance_amount);
+      const suggestedAmount = (est && adv) ? (est - adv).toFixed(0) : null;
+      return res.render('admin/order-action', { order, actionType: 'balance', title: 'Request Balance (Final) Payment', actionUrl: `/admin/orders/${order.id}/balance`, defaultLink: res.locals.settings.default_payment_link, suggestedAmount, error: 'Enter a payment link, or configure Razorpay (see README) so one is generated automatically.' });
+    }
+
+    await db.updateById('orders', req.params.id, { status: 'Completed', balance_amount: amount, balance_payment_link: payment_link, balance_payment_link_id, balance_paid: false });
+    const s = res.locals.settings;
+    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const data = { name: order.name, order_code: order.order_code, amount, payment_link, track_url: trackUrl, site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_balance_subject, data), html: renderTemplate(s.tmpl_balance_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('balance_requested', order, data);
+    res.redirect('/admin/orders');
+  }));
+
+  app.post('/admin/orders/:id/balance-paid', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    await db.updateById('orders', req.params.id, { balance_paid: true });
+    if (order) {
+      const s = res.locals.settings;
+      const data = { name: order.name, order_code: order.order_code, amount: order.balance_amount, site_name: s.site_name };
+      if (process.env.NOTIFY_EMAIL) {
+        mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: renderTemplate(s.tmpl_balance_paid_admin_subject, data), html: renderTemplate(s.tmpl_balance_paid_admin_body, data).replace(/\n/g, '<br>') });
+      }
+      notify.notifyOrder('balance_paid', order, data);
+    }
+    res.redirect('/admin/orders');
+  }));
+
+  app.post('/admin/orders/:id/expenses', requireAdmin, ah(async (req, res) => {
+    await db.updateById('orders', req.params.id, { expenses: req.body.expenses || 0 });
+    res.redirect('/admin/orders');
+  }));
+
+  // ---- Packing ----
+  app.post('/admin/orders/:id/packing', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    await db.updateById('orders', req.params.id, { status: 'Packing' });
+    const s = res.locals.settings;
+    const data = { name: order.name, order_code: order.order_code, site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_packing_subject, data), html: renderTemplate(s.tmpl_packing_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('packing', order, data);
+    res.redirect('/admin/orders');
+  }));
+
+  // ---- Shipped (quick, no tracking details) ----
+  app.post('/admin/orders/:id/shipped', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    await db.updateById('orders', req.params.id, { status: 'Shipped' });
+    const s = res.locals.settings;
+    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const data = { name: order.name, order_code: order.order_code, track_url: trackUrl, site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_shipped_subject, data), html: renderTemplate(s.tmpl_shipped_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('shipped', order, data);
+    res.redirect('/admin/orders');
+  }));
+
+  // ---- Tracking (adds courier + tracking number, use instead of/after "Mark as Sent") ----
+  app.get('/admin/orders/:id/tracking', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    res.render('admin/tracking', { order, error: null });
+  }));
+
+  app.post('/admin/orders/:id/tracking', requireAdmin, ah(async (req, res) => {
+    const { courier_name, tracking_number, tracking_url } = req.body;
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    if (!tracking_number && !tracking_url) {
+      return res.render('admin/tracking', { order, error: 'Enter a tracking number or a tracking link.' });
+    }
+    await db.updateById('orders', req.params.id, { status: 'Shipped', courier_name, tracking_number, tracking_url });
+    const s = res.locals.settings;
+    const data = { name: order.name, order_code: order.order_code, courier_name, tracking_number, tracking_url, site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_tracking_subject, data), html: renderTemplate(s.tmpl_tracking_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('tracking', order, data);
+    res.redirect('/admin/orders');
+  }));
+
+  // ---- Delivered (the true final step — separate from "Mark as Sent") ----
+  app.post('/admin/orders/:id/delivered', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    await db.updateById('orders', req.params.id, { status: 'Delivered', delivered_at: new Date().toISOString() });
+    const s = res.locals.settings;
+    const data = { name: order.name, order_code: order.order_code, site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_delivered_subject, data), html: renderTemplate(s.tmpl_delivered_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('delivered', order, data);
+    if (order.customer_id) {
+      referral.rewardIfEligible(order.customer_id).catch(err => console.error('[referral] reward failed:', err.message));
+    }
+    res.redirect('/admin/orders');
+  }));
+
+  // ---- Progress Update (work-in-progress photo) ----
+  app.get('/admin/orders/:id/progress', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    res.render('admin/progress-update', { order });
+  }));
+
+  app.post('/admin/orders/:id/progress', requireAdmin, memoryUpload.single('progress_image'), csrfCheck, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    const uploadedUrl = await uploadImage(req.file, 'progress');
+    const progress_image = uploadedUrl || order.progress_image || null;
+    await db.updateById('orders', req.params.id, { progress_image, progress_note: req.body.note || '', progress_sent_at: new Date().toISOString() });
+    const s = res.locals.settings;
+    const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, progress_image, progress_note: req.body.note || '', site_name: s.site_name };
+    if (order.email && progress_image) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_progress_update_subject, data), html: renderTemplate(s.tmpl_progress_update_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('progress_update', order, data);
+    res.redirect('/admin/orders');
+  }));
+
+  // ---- Making Video (link to a short process video) ----
+  app.get('/admin/orders/:id/making-video', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    res.render('admin/making-video', { order, error: null });
+  }));
+
+  app.post('/admin/orders/:id/making-video', requireAdmin, ah(async (req, res) => {
+    const { video_url } = req.body;
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    if (!video_url || !video_url.trim()) {
+      return res.render('admin/making-video', { order, error: 'Paste a video link (YouTube, Instagram, or Google Drive).' });
+    }
+    await db.updateById('orders', req.params.id, { making_video_url: video_url.trim() });
+    const s = res.locals.settings;
+    const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, video_url: video_url.trim(), site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_making_video_subject, data), html: renderTemplate(s.tmpl_making_video_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('making_video', order, data);
+    res.redirect('/admin/orders');
+  }));
+
+  // ---- Review Request (send after delivery) ----
+  app.post('/admin/orders/:id/review-request', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    const s = res.locals.settings;
+    const reviewUrl = `${res.locals.siteUrl}/about#leave-review`;
+    const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, review_url: reviewUrl, site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_review_request_subject, data), html: renderTemplate(s.tmpl_review_request_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('review_request', order, data);
+    await db.updateById('orders', req.params.id, { review_requested: true });
+    res.redirect('/admin/orders');
+  }));
+
+  // ---- Send Finished Artwork for Customer Confirmation ----
+  app.get('/admin/orders/:id/send-artwork', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    res.render('admin/send-artwork', { order });
+  }));
+
+  app.post('/admin/orders/:id/send-artwork', requireAdmin, memoryUpload.single('artwork_image'), csrfCheck, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    const uploadedUrl = await uploadImage(req.file, 'final-artwork');
+    const final_artwork_image = uploadedUrl || order.final_artwork_image || null;
+    const update = {
+      final_artwork_image,
+      final_artwork_note: req.body.note || '',
+      status: 'Artwork Sent - Awaiting Confirmation',
+      artwork_sent_at: new Date().toISOString(),
+      customer_confirmed: false,
+      customer_confirmed_at: null,
+      revision_pending: false
+    };
+    await db.updateById('orders', req.params.id, update);
+    const s = res.locals.settings;
+    const trackUrl = `${req.protocol}://${req.get('host')}/track-order?order_code=${encodeURIComponent(order.order_code)}`;
+    const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, artwork_image: final_artwork_image, artwork_note: req.body.note || '', track_url: trackUrl, site_name: s.site_name };
+    if (order.email && final_artwork_image) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_artwork_ready_subject, data), html: renderTemplate(s.tmpl_artwork_ready_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('artwork_ready', order, data);
+    res.redirect('/admin/orders');
+  }));
+  // ---- Abandoned Order Recovery ----
+  app.get('/admin/abandoned-orders', requireAdmin, ah(async (req, res) => {
+    const mdb = await db.getDB();
+    const rows = await mdb.collection('order_progress').find({ converted: false }).sort({ updated_at: -1 }).limit(200).toArray();
+    res.render('admin/abandoned-orders', { rows: db.normalize(rows) });
+  }));
+
+  app.post('/admin/abandoned-orders/settings', requireAdmin, ah(async (req, res) => {
+    await db.setSetting('abandoned_recovery_enabled', req.body.enabled === '1' ? '1' : '0');
+    await db.setSetting('abandoned_recovery_delay_hours', String(parseFloat(req.body.delay_hours) || 2));
+    res.redirect('/admin/abandoned-orders');
+  }));
+
+  app.post('/admin/abandoned-orders/:id/send-now', requireAdmin, ah(async (req, res) => {
+    const mdb = await db.getDB();
+    const p = await mdb.collection('order_progress').findOne({ _id: new db.ObjectId(req.params.id) });
+    if (p) {
+      const settings = await db.getAllSettings();
+      await sendAbandonedReminder(p, settings);
+    }
+    res.redirect('/admin/abandoned-orders');
+  }));
+
+  // ---- Gift Reminders ----
+  app.get('/admin/gift-reminders', requireAdmin, ah(async (req, res) => {
+    const rows = db.normalize(await db.find('gift_reminders', {}, { event_date: 1 }));
+    res.render('admin/gift-reminders-admin', { rows });
+  }));
+
+  app.post('/admin/gift-reminders/:id/send-now', requireAdmin, ah(async (req, res) => {
+    const r = await db.findById('gift_reminders', req.params.id);
+    if (r) {
+      const settings = await db.getAllSettings();
+      await sendGiftReminder(r, settings);
+    }
+    res.redirect('/admin/gift-reminders');
+  }));
+
+  app.post('/admin/gift-reminders/:id/delete', requireAdmin, ah(async (req, res) => {
+    await db.deleteById('gift_reminders', req.params.id);
+    res.redirect('/admin/gift-reminders');
+  }));};
