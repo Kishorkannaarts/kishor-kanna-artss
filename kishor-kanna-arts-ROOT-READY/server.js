@@ -1409,6 +1409,38 @@ app.get('/terms', (req, res) => res.render('terms'));
 // ADMIN ROUTES
 // =========================================================
 
+// Live counters for the admin sidebar badges + dashboard to-do list.
+// Only runs for logged-in admins on /admin pages. Failures never block a page.
+app.use('/admin', async (req, res, next) => {
+  if (!(req.session && req.session.isAdmin)) return next();
+  try {
+    const [newOrders, unreadMessages, pendingReviews, pendingGallery, waitlist] = await Promise.all([
+      db.count('orders', { status: 'Received' }),
+      db.count('messages', { read: false }),
+      db.count('testimonials', { approved: false }),
+      db.count('gallery_photos', { approved: false }),
+      db.count('course_waitlist')
+    ]);
+    res.locals.adminBadges = { newOrders, unreadMessages, pendingReviews, pendingGallery, waitlist };
+  } catch (e) {
+    res.locals.adminBadges = {};
+  }
+  next();
+});
+
+// Every order status the panel knows about, in the order work normally flows.
+const ORDER_STATUSES = ['Received','Confirmed','In Progress','Completed','Artwork Sent - Awaiting Confirmation','Customer Confirmed','Packing','Shipped','Delivered','Cancelled'];
+
+// Small CSV helper (quotes every cell, protects against spreadsheet formula injection).
+function csvCell(v) {
+  let t = v === null || v === undefined ? '' : String(v);
+  if (/^[=+\-@]/.test(t)) t = "'" + t;
+  return '"' + t.replace(/"/g, '""') + '"';
+}
+function toCsv(headers, rows) {
+  return '\ufeff' + [headers.map(csvCell).join(',')].concat(rows.map(r => r.map(csvCell).join(','))).join('\r\n');
+}
+
 app.get('/admin/login', (req, res) => {
   if (req.session && req.session.isAdmin) return res.redirect('/admin/dashboard');
   res.render('admin/login', { error: null });
@@ -1478,7 +1510,7 @@ app.get('/admin/dashboard', requireAdmin, ah(async (req, res) => {
   const finance = { totalReceived, totalPending, totalExpenses, totalProfit: totalReceived - totalExpenses };
 
   // Order status breakdown (for the dashboard bar chart)
-  const statusList = ['Received','Confirmed','In Progress','Completed','Artwork Sent - Awaiting Confirmation','Customer Confirmed','Delivered','Cancelled'];
+  const statusList = ORDER_STATUSES;
   const statusCounts = statusList
     .map(s => ({ status: s, count: allOrders.filter(o => o.status === s).length }))
     .filter(s => s.count > 0);
@@ -1513,7 +1545,39 @@ app.get('/admin/dashboard', requireAdmin, ah(async (req, res) => {
     return { ...o, reason };
   });
 
-  res.render('admin/dashboard', { counts, recentOrders, finance, statusCounts, maxStatusCount, days, maxDayCount, needsAttention });
+  // This month vs last month (orders placed + money received on those orders)
+  const ym = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const thisKey = ym(new Date());
+  const lastD = new Date(); lastD.setDate(1); lastD.setMonth(lastD.getMonth() - 1);
+  const lastKey = ym(lastD);
+  const monthStats = (key) => {
+    const list = allOrders.filter(o => String(o.created_at || '').slice(0, 7) === key);
+    let received = 0;
+    list.forEach(o => {
+      if (o.advance_amount && o.advance_paid) received += parseFloat(o.advance_amount) || 0;
+      if (o.balance_amount && o.balance_paid) received += parseFloat(o.balance_amount) || 0;
+    });
+    return { orders: list.length, received };
+  };
+  const thisMonth = monthStats(thisKey), lastMonth = monthStats(lastKey);
+
+  // Work that is open right now, grouped the way an artist thinks about it
+  const open = allOrders.filter(o => o.status !== 'Delivered' && o.status !== 'Cancelled');
+  const todo = {
+    toConfirm:       allOrders.filter(o => o.status === 'Received').length,
+    advancePending:  open.filter(o => o.advance_amount && !o.advance_paid).length,
+    inProgress:      allOrders.filter(o => o.status === 'In Progress').length,
+    awaitingCustomer: open.filter(o => o.final_artwork_image && !o.customer_confirmed).length,
+    balancePending:  open.filter(o => o.balance_amount && !o.balance_paid).length,
+    toShip:          allOrders.filter(o => o.status === 'Customer Confirmed' || o.status === 'Packing').length,
+    toReview:        allOrders.filter(o => o.status === 'Delivered' && !o.review_requested).length
+  };
+  const upcoming = open
+    .filter(o => o.delivery_date)
+    .sort((a, b) => new Date(a.delivery_date) - new Date(b.delivery_date))
+    .slice(0, 5);
+
+  res.render('admin/dashboard', { counts, recentOrders, finance, statusCounts, maxStatusCount, days, maxDayCount, needsAttention, thisMonth, lastMonth, todo, upcoming });
 }));
 
 // ---- Analytics ----
@@ -1712,8 +1776,35 @@ app.get('/admin/orders', requireAdmin, ah(async (req, res) => {
     filter.$or = [{ order_code: re }, { name: re }, { phone: re }, { email: re }];
   }
   const sortOpt = sort === 'oldest' ? { created_at: 1 } : { created_at: -1 };
-  const orders = db.normalize(await db.find('orders', filter, sortOpt));
-  res.render('admin/orders', { orders, q, status, sort });
+  const allMatching = db.normalize(await db.find('orders', filter, sortOpt));
+  const perPage = 20;
+  const totalMatching = allMatching.length;
+  const pages = Math.max(1, Math.ceil(totalMatching / perPage));
+  const page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
+  const orders = allMatching.slice((page - 1) * perPage, page * perPage);
+  const everyOrder = db.normalize(await db.find('orders', {}, { created_at: -1 }, 0, { status: 1 }));
+  const statusTotals = { all: everyOrder.length };
+  ORDER_STATUSES.forEach(st => { statusTotals[st] = everyOrder.filter(o => o.status === st).length; });
+  res.render('admin/orders', { orders, q, status, sort, statuses: ORDER_STATUSES, statusTotals, page, pages, totalMatching });
+}));
+
+// Download orders as a spreadsheet-friendly CSV (honours the same search/status filter)
+app.get('/admin/orders/export', requireAdmin, ah(async (req, res) => {
+  const q = (req.query.q || '').trim();
+  const status = req.query.status || '';
+  const filter = {};
+  if (status) filter.status = status;
+  if (q) {
+    const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = [{ order_code: re }, { name: re }, { phone: re }, { email: re }];
+  }
+  const orders = db.normalize(await db.find('orders', filter, { created_at: -1 }));
+  const rows = orders.map(o => [o.order_code, o.created_at, o.name, o.phone, o.email, o.art_type, o.size, o.status, o.estimated_price,
+    o.advance_amount, o.advance_paid ? 'Yes' : 'No', o.balance_amount, o.balance_paid ? 'Yes' : 'No', o.expenses, o.delivery_date,
+    [o.address_line, o.city, o.state, o.pincode].filter(Boolean).join(', '), o.courier_name, o.tracking_number]);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename=orders-' + new Date().toISOString().slice(0, 10) + '.csv');
+  res.send(toCsv(['Order ID','Placed','Customer','Phone','Email','Art type','Size','Status','Price','Advance','Advance paid','Balance','Balance paid','Expenses','Delivery date','Address','Courier','Tracking no.'], rows));
 }));
 
 // ---- Customers (registered accounts, not guest checkouts) ----
@@ -1747,6 +1838,32 @@ app.get('/admin/customers', requireAdmin, ah(async (req, res) => {
   });
 
   res.render('admin/customers', { customers: customersWithStats, q });
+}));
+
+app.get('/admin/customers/export', requireAdmin, ah(async (req, res) => {
+  const customers = db.normalize(await db.find('customers', {}, { created_at: -1 }));
+  const rows = customers.map(c => [c.name, c.email, c.phone, c.wallet_balance || 0, c.referral_code, c.created_at]);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename=customers-' + new Date().toISOString().slice(0, 10) + '.csv');
+  res.send(toCsv(['Name','Email','Phone','Wallet balance','Referral code','Joined'], rows));
+}));
+
+// Step-by-step help page for the admin panel
+app.get('/admin/help', requireAdmin, (req, res) => res.render('admin/help', {}));
+
+// One-click backup of the important business data (JSON). Password hashes are never included.
+app.get('/admin/backup', requireAdmin, ah(async (req, res) => {
+  const cols = ['orders','customers','artworks','services','videos','testimonials','messages','newsletter','coupons','offers','faqs','blocks','posts','gallery_photos','instagram_gallery','blocked_dates','awards','timeline_milestones','studio_photos','category_cards','referrals'];
+  const out = { exported_at: new Date().toISOString(), site: res.locals.settings.site_name || '', data: {} };
+  for (const c of cols) {
+    try {
+      out.data[c] = db.normalize(await db.find(c, {}, { created_at: -1 })).map(d => { const x = { ...d }; delete x.password_hash; return x; });
+    } catch (e) { out.data[c] = []; }
+  }
+  out.data.settings = res.locals.settings;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename=kishor-kanna-arts-backup-' + new Date().toISOString().slice(0, 10) + '.json');
+  res.send(JSON.stringify(out, null, 2));
 }));
 
 app.post('/admin/orders/:id/status', requireAdmin, ah(async (req, res) => {
@@ -2040,6 +2157,7 @@ app.post('/admin/orders/:id/review-request', requireAdmin, ah(async (req, res) =
     await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_review_request_subject, data), html: renderTemplate(s.tmpl_review_request_body, data).replace(/\n/g, '<br>') });
   }
   notify.notifyOrder('review_request', order, data);
+  await db.updateById('orders', req.params.id, { review_requested: true });
   res.redirect('/admin/orders');
 }));
 
