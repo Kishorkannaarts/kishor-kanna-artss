@@ -4,6 +4,10 @@
   const _heroImg = settings.hero_image_url;
   const _collage = (typeof featured !== 'undefined' ? featured : []).filter(function (a) { return a.image; }).slice(0, 3);
   const _useCollage = !_heroImg && _collage.length >= 2;
+  const _nums = [];
+  (typeof categoryPreviews !== 'undefined' ? categoryPreviews : []).forEach(function (c) { const n = parseFloat(String(c.starting_price || '').replace(/[^0-9.]/g, '')); if (n > 0) _nums.push(n); });
+  if (!_nums.length) _collage.concat(typeof featured !== 'undefined' ? featured : []).forEach(function (a) { const n = parseFloat(String(a.price || '').replace(/[^0-9.]/g, '')); if (n > 0) _nums.push(n); });
+  const _from = _nums.length ? Math.min.apply(null, _nums) : null;
 %>
 <section class="hero <%= _heroImg ? 'hero-with-image' : (_useCollage ? 'hero-split' : '') %>">
   <% if (_heroImg) { %>
@@ -19,6 +23,7 @@
         <% if (_h.btn1Label) { %><a class="btn btn-gold btn-lg" href="<%= _h.btn1Url %>"><%= _h.btn1Label %></a><% } %>
         <% if (_h.btn2Label) { %><a class="btn btn-outline btn-lg <%= _heroImg ? 'btn-outline-onimage' : '' %>" href="<%= _h.btn2Url %>"><%= _h.btn2Label %></a><% } %>
       </div>
+      <% if (_from) { %><p class="hero-price">Portraits from <strong>₹<%= _from %></strong> &middot; free preview before final payment</p><% } %>
       <% if (_h.checks && _h.checks.length) { %>
         <ul class="hero-checks">
           <% _h.checks.forEach(function (c) { %><li><%= c %></li><% }) %>
@@ -42,7 +47,7 @@
       <div class="hero-collage hero-anim" aria-hidden="true">
         <% _collage.forEach(function (a, i) { %>
           <a class="hc hc-<%= i + 1 %>" href="/portfolio/<%= a.id %>" tabindex="-1">
-            <img src="<%= cld(a.image, 'c_fill,w_500,h_500') %>" alt="" loading="<%= i === 0 ? 'eager' : 'lazy' %>" decoding="async">
+            <img src="<%= cld(a.image, 'c_limit,w_500,h_500') %>" alt="" loading="<%= i === 0 ? 'eager' : 'lazy' %>" decoding="async">
           </a>
         <% }) %>
         <div class="hc-badge">100%<br>Hand-<br>drawn</div>

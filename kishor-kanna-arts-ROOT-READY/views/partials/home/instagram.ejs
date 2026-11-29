@@ -7,7 +7,7 @@
       <% instagramPhotos.forEach(function (p) {
            const _href = p.link_url || settings.instagram_url || '#'; %>
         <a class="gallery-item reveal" href="<%= _href %>" <%- _href !== '#' ? 'target="_blank" rel="noopener"' : '' %> style="display:block;" aria-label="<%= p.caption || 'Instagram photo' %>">
-          <img src="<%= cld(p.image, 'c_fill,w_500,h_500') %>" alt="<%= p.caption || 'Instagram photo' %>" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover;">
+          <img src="<%= cld(p.image, 'c_limit,w_500,h_500') %>" alt="<%= p.caption || 'Instagram photo' %>" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:contain;">
         </a>
       <% }) %>
     </div>

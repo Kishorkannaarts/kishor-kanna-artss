@@ -8,7 +8,7 @@
       <div class="style-grid" data-slider-track>
         <% categoryPreviews.forEach(function (c) { %>
           <a class="style-card reveal" href="<%= c.button_link %>">
-            <img src="<%= c.image ? cld(c.image, 'c_fill,w_500,h_500') : 'https://placehold.co/500x500?text=' + encodeURIComponent(c.name) %>" alt="<%= c.name %>" loading="lazy" decoding="async">
+            <img src="<%= c.image ? cld(c.image, 'c_limit,w_500,h_500') : 'https://placehold.co/500x500?text=' + encodeURIComponent(c.name) %>" alt="<%= c.name %>" loading="lazy" decoding="async">
             <span class="style-card-name"><%= c.name %></span>
             <% if (c.starting_price) { %><span class="style-card-price">From ₹<%= c.starting_price %></span><% } %>
             <% if (c.description) { %><span class="style-card-desc"><%= c.description %></span><% } %>
