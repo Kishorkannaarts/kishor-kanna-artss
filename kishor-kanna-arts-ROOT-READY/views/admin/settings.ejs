@@ -22,9 +22,8 @@
       <div class="form-group"><label>Home Banner Title</label><input type="text" name="hero_title" value="<%= settings.hero_title %>"></div>
       <div class="form-group"><label>Home Banner Subtitle</label><input type="text" name="hero_subtitle" value="<%= settings.hero_subtitle %>"></div>
       <div class="form-group">
-  <label>About Us Photo</label>
-  <% if (settings.about_image_url) { %><img src="<%= settings.about_image_url %>" style="max-width:260px; margin-bottom:10px; display:block; border-radius:8px;"><% } %>
-  <input type="file" name="about_image" accept="image/*">
+  <label>About / Artist Photo</label>
+  <p style="color:var(--muted); font-size:0.88rem; margin:0;">The artist photo, name and framing are now managed in <a href="/admin/meet-artist"><strong>Meet the Artist</strong></a>.</p>
 </div>
 <div class="form-group"><label>About Us Text</label><textarea name="about_text"><%= settings.about_text %></textarea></div>
 <div class="form-group"><label>Mission Statement</label><textarea name="about_mission" placeholder="e.g. To transform people's most meaningful memories into handcrafted artworks that last forever."><%= settings.about_mission %></textarea></div>
