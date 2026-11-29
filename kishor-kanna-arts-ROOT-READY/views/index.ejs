@@ -180,16 +180,18 @@
   </div>
 </section>
 
-<!-- 6.5 MEET THE ARTIST -->
-<% if (settings.about_image_url || settings.about_text) { %>
-<section class="section">
-  <div class="container about-hero">
-    <% if (settings.about_image_url) { %>
-      <img src="<%= cld ? cld(settings.about_image_url, 'w_800') : settings.about_image_url %>" alt="The artist behind <%= settings.site_name %>" class="about-hero-img reveal" loading="lazy" decoding="async">
-    <% } %>
-    <div class="reveal">
-      <h2>Meet the Artist</h2>
-      <p><%= (settings.about_text || '').length > 260 ? settings.about_text.slice(0, 260).trim() + '…' : settings.about_text %></p>
+<!-- 6.5 MEET THE ARTIST (admin: Meet the Artist) -->
+<% if (settings.artist_show_home !== 'off' && (settings.about_image_url || settings.about_text || settings.artist_bio_home)) {
+     const _bio = settings.artist_bio_home || ((settings.about_text || '').length > 260 ? settings.about_text.slice(0, 260).trim() + '…' : (settings.about_text || ''));
+%>
+<section class="section artist-section">
+  <div class="container artist-hero<%= settings.about_image_url ? '' : ' no-photo' %>">
+    <%- include('partials/artist-photo') %>
+    <div class="artist-copy reveal">
+      <% if (settings.artist_role && !settings.about_image_url) { %><p class="artist-role"><%= settings.artist_role %></p><% } %>
+      <h2><%= settings.artist_heading || 'Meet the Artist' %></h2>
+      <% if (settings.artist_name && !settings.about_image_url) { %><p class="artist-name"><%= settings.artist_name %></p><% } %>
+      <p><%= _bio %></p>
       <% if (settings.about_years_experience) { %>
         <div class="about-stats" style="border-top:none; padding-top:0; margin-top:10px;">
           <div class="about-stat"><strong><%= settings.about_years_experience %>+</strong><span>Years Experience</span></div>
