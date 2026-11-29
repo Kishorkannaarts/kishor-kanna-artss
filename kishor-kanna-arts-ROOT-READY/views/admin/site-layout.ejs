@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Site Layout | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'site-layout' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Site Layout</h1></div>
+    <p class="le-intro">Change the header menu, the numbers bar, the promise strip and the website fonts. Use <strong>↑ ↓</strong> to reorder, <strong>✕</strong> to remove and <strong>+ Add</strong> to add new items. Nothing goes live until you press <strong>Save All Changes</strong> at the bottom.</p>
+
+    <% if (saved) { %><div class="le-flash ok">✔ Saved. Open your website and refresh to see the changes.</div><% } %>
+    <% if (reset) { %><div class="le-flash ok">✔ Everything was reset to the original design.</div><% } %>
+
+    <form id="layoutForm" action="/admin/site-layout/save" method="POST" class="le-wrap">
+      <input type="hidden" name="nav_json" id="nav_json">
+      <input type="hidden" name="stats_json" id="stats_json">
+      <input type="hidden" name="promises_json" id="promises_json">
+
+      <!-- ===== 1. HEADER MENU ===== -->
+      <section class="le-card">
+        <h2>1. Header Menu</h2>
+        <p class="le-help">The links at the top of your website. Rename, reorder, remove or add. A <em>Dropdown</em> shows a small list of links under one name. <em>Shop (auto)</em> automatically lists your art categories.</p>
+        <div id="navEditor"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="addNav">+ Add Menu Item</button>
+
+        <div class="le-grid2" style="margin-top:20px;">
+          <div class="form-group"><label>Orange/Gold Button Text (top right)</label>
+            <input type="text" name="nav_cta_label" maxlength="24" value="<%= settings.nav_cta_label || 'Order Now' %>"></div>
+          <div class="form-group"><label>Button Link</label>
+            <input type="text" name="nav_cta_url" maxlength="300" value="<%= settings.nav_cta_url || '/order' %>" placeholder="/order"></div>
+        </div>
+      </section>
+
+      <!-- ===== 2. NUMBERS BAR ===== -->
+      <section class="le-card">
+        <h2>2. Numbers Bar <span class="le-sub">(30000+ Portraits Created, 5.0★ Customer Rating …)</span></h2>
+        <p class="le-help">Type the big text in <strong>Value</strong> (e.g. <code>30000+</code>, <code>5.0★</code>, <code>Pan India</code>) and the small text in <strong>Label</strong>. Values that start with a number count up when visitors scroll to them. Add up to 8 boxes. <strong>Only enter numbers that are true.</strong></p>
+        <div id="statsEditor"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="addStat">+ Add Box</button>
+      </section>
+
+      <!-- ===== 3. PROMISE STRIP ===== -->
+      <section class="le-card">
+        <h2>3. Promise Strip <span class="le-sub">(100% Handmade, Approve Before You Pay …)</span></h2>
+        <p class="le-help">The row of promises under the numbers bar. Each has an icon, a bold title and one short line of text. Add up to 8.</p>
+        <div id="promisesEditor"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="addPromise">+ Add Promise</button>
+      </section>
+
+      <!-- ===== 4. FONTS ===== -->
+      <section class="le-card">
+        <h2>4. Fonts</h2>
+        <p class="le-help">Pick how your website text looks. Headings use the "Heading font", everything else uses the "Text font".</p>
+        <div class="le-grid3">
+          <div class="form-group"><label>Heading font</label>
+            <select name="font_display" id="fontDisplay">
+              <% cfg.displayFonts.forEach(function (f) { %><option value="<%= f %>" <%= (settings.font_display || 'Fraunces') === f ? 'selected' : '' %>><%= f %></option><% }) %>
+            </select></div>
+          <div class="form-group"><label>Text font</label>
+            <select name="font_body" id="fontBody">
+              <% cfg.bodyFonts.forEach(function (f) { %><option value="<%= f %>" <%= (settings.font_body || 'Inter') === f ? 'selected' : '' %>><%= f %></option><% }) %>
+            </select></div>
+          <div class="form-group"><label>Text size</label>
+            <select name="font_scale">
+              <% [['small','Small'],['normal','Normal (recommended)'],['large','Large']].forEach(function (o) { %>
+                <option value="<%= o[0] %>" <%= (settings.font_scale || 'normal') === o[0] ? 'selected' : '' %>><%= o[1] %></option>
+              <% }) %>
+            </select></div>
+        </div>
+        <div class="le-fontprev" id="fontPrev">
+          <div class="fp-h" id="fpH">Choose Your Perfect Art Style</div>
+          <div class="fp-b" id="fpB">Pencil Portraits, Color Portraits, Pen Sketches, Digital Portraits and Canvas Paintings — handmade from your photo.</div>
+        </div>
+      </section>
+
+      <div class="le-savebar">
+        <button type="submit" class="btn btn-primary">Save All Changes</button>
+        <a href="/" target="_blank" class="btn btn-ghost">View Live Site</a>
+      </div>
+    </form>
+
+    <form action="/admin/site-layout/reset" method="POST" onsubmit="return confirm('Reset the menu, numbers bar, promise strip and fonts to the original design? Your custom items will be lost.');" style="margin-top:14px;">
+      <button type="submit" class="btn btn-danger btn-sm">Reset Everything To Original Design</button>
+    </form>
+  </div>
+</div>
+
+<link id="previewFontLink" rel="stylesheet" href="">
+<script>
+(function () {
+  var CFG = <%- safeJson(cfg) %>;
+  var nav = CFG.nav, stats = CFG.stats, promises = CFG.promises;
+  var ICON_NAMES = Object.keys(CFG.icons);
+
+  function iconSvg(name) {
+    var inner = CFG.icons[name] || '';
+    return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
+  }
+  function h(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'class') e.className = attrs[k];
+      else if (k === 'text') e.textContent = attrs[k];
+      else if (k === 'html') e.innerHTML = attrs[k];
+      else if (k.indexOf('on') === 0) e.addEventListener(k.slice(2), attrs[k]);
+      else e.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) e.appendChild(c); });
+    return e;
+  }
+  function move(arr, i, d) {
+    var j = i + d;
+    if (j < 0 || j >= arr.length) return;
+    var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+  }
+  function textInput(value, ph, max, onInput, cls) {
+    var i = h('input', { type: 'text', placeholder: ph, maxlength: String(max), 'class': cls || '' });
+    i.value = value || '';
+    i.addEventListener('input', function () { onInput(i.value); });
+    return i;
+  }
+  function iconPicker(value, onChange) {
+    var wrap = h('div', { 'class': 'le-icon' });
+    var prev = h('span', { 'class': 'le-icon-prev', html: iconSvg(value) });
+    var sel = h('select');
+    ICON_NAMES.forEach(function (n) {
+      var o = h('option', { value: n, text: n === 'none' ? 'No icon' : n.replace('-', ' ') });
+      if (n === value) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.addEventListener('change', function () { prev.innerHTML = iconSvg(sel.value); onChange(sel.value); });
+    wrap.appendChild(prev); wrap.appendChild(sel);
+    return wrap;
+  }
+  function controls(arr, i, rerender) {
+    return h('div', { 'class': 'le-ctl' }, [
+      h('button', { type: 'button', title: 'Move up', text: '↑', 'class': 'le-btn', onclick: function () { move(arr, i, -1); rerender(); } }),
+      h('button', { type: 'button', title: 'Move down', text: '↓', 'class': 'le-btn', onclick: function () { move(arr, i, 1); rerender(); } }),
+      h('button', { type: 'button', title: 'Remove', text: '✕', 'class': 'le-btn le-del', onclick: function () { arr.splice(i, 1); rerender(); } })
+    ]);
+  }
+  function empty(msg) { return h('div', { 'class': 'le-empty', text: msg }); }
+
+  // ---------- Header menu ----------
+  var navBox = document.getElementById('navEditor');
+  function renderNav() {
+    navBox.innerHTML = '';
+    if (!nav.length) navBox.appendChild(empty('No menu items. Click "+ Add Menu Item".'));
+    nav.forEach(function (item, i) {
+      var typeSel = h('select', { 'class': 'le-type' });
+      [['link', 'Link'], ['dropdown', 'Dropdown'], ['shop', 'Shop (auto categories)']].forEach(function (o) {
+        var op = h('option', { value: o[0], text: o[1] }); if (item.type === o[0]) op.selected = true; typeSel.appendChild(op);
+      });
+      typeSel.addEventListener('change', function () {
+        item.type = typeSel.value;
+        if (item.type === 'dropdown' && !item.children) item.children = [];
+        renderNav();
+      });
+      var row = h('div', { 'class': 'le-row' }, [
+        h('div', { 'class': 'le-fields' }, [
+          typeSel,
+          textInput(item.label, 'Menu name', 30, function (v) { item.label = v; }),
+          item.type !== 'dropdown' ? textInput(item.url, item.type === 'shop' ? '/portfolio' : '/about', 300, function (v) { item.url = v; }) : null
+        ]),
+        controls(nav, i, renderNav)
+      ]);
+      var block = h('div', { 'class': 'le-block' }, [row]);
+      if (item.type === 'dropdown') {
+        item.children = item.children || [];
+        var sub = h('div', { 'class': 'le-sub-list' });
+        if (!item.children.length) sub.appendChild(empty('Empty dropdown (hidden on the website until you add a link).'));
+        item.children.forEach(function (c, j) {
+          sub.appendChild(h('div', { 'class': 'le-row le-subrow' }, [
+            h('div', { 'class': 'le-fields' }, [
+              textInput(c.label, 'Link name', 40, function (v) { c.label = v; }),
+              textInput(c.url, '/contact', 300, function (v) { c.url = v; })
+            ]),
+            controls(item.children, j, renderNav)
+          ]));
+        });
+        sub.appendChild(h('button', { type: 'button', 'class': 'btn btn-ghost btn-sm', text: '+ Add link to "' + (item.label || 'dropdown') + '"', onclick: function () { item.children.push({ label: '', url: '/' }); renderNav(); } }));
+        block.appendChild(sub);
+      }
+      navBox.appendChild(block);
+    });
+  }
+  document.getElementById('addNav').onclick = function () {
+    if (nav.length >= 12) return alert('You can have up to 12 menu items.');
+    nav.push({ type: 'link', label: 'New Link', url: '/', children: [] }); renderNav();
+  };
+
+  // ---------- Numbers bar ----------
+  var statsBox = document.getElementById('statsEditor');
+  function renderStats() {
+    statsBox.innerHTML = '';
+    if (!stats.length) statsBox.appendChild(empty('No boxes — the numbers bar is hidden on the website.'));
+    stats.forEach(function (s, i) {
+      statsBox.appendChild(h('div', { 'class': 'le-row' }, [
+        h('div', { 'class': 'le-fields' }, [
+          iconPicker(s.icon || 'none', function (v) { s.icon = v; }),
+          textInput(s.value, 'Value e.g. 30000+', 20, function (v) { s.value = v; }, 'le-short'),
+          textInput(s.label, 'Label e.g. Portraits Created', 40, function (v) { s.label = v; })
+        ]),
+        controls(stats, i, renderStats)
+      ]));
+    });
+  }
+  document.getElementById('addStat').onclick = function () {
+    if (stats.length >= 8) return alert('You can have up to 8 boxes.');
+    stats.push({ icon: 'star', value: '100+', label: 'New Stat' }); renderStats();
+  };
+
+  // ---------- Promise strip ----------
+  var promBox = document.getElementById('promisesEditor');
+  function renderPromises() {
+    promBox.innerHTML = '';
+    if (!promises.length) promBox.appendChild(empty('No promises — the strip is hidden on the website.'));
+    promises.forEach(function (p, i) {
+      promBox.appendChild(h('div', { 'class': 'le-row' }, [
+        h('div', { 'class': 'le-fields' }, [
+          iconPicker(p.icon || 'none', function (v) { p.icon = v; }),
+          textInput(p.title, 'Title e.g. 100% Handmade', 60, function (v) { p.title = v; }, 'le-mid'),
+          textInput(p.text, 'One short line of text', 140, function (v) { p.text = v; })
+        ]),
+        controls(promises, i, renderPromises)
+      ]));
+    });
+  }
+  document.getElementById('addPromise').onclick = function () {
+    if (promises.length >= 8) return alert('You can have up to 8 promises.');
+    promises.push({ icon: 'heart', title: 'New Promise', text: 'Short description' }); renderPromises();
+  };
+
+  // ---------- Font preview ----------
+  var fd = document.getElementById('fontDisplay'), fb = document.getElementById('fontBody');
+  function fam(n) { return n.replace(/ /g, '+'); }
+  function updateFontPreview() {
+    document.getElementById('previewFontLink').href = 'https://fonts.googleapis.com/css2?family=' + fam(fd.value) + '&family=' + fam(fb.value) + '&display=swap';
+    document.getElementById('fpH').style.fontFamily = "'" + fd.value + "', serif";
+    document.getElementById('fpB').style.fontFamily = "'" + fb.value + "', sans-serif";
+  }
+  fd.addEventListener('change', updateFontPreview); fb.addEventListener('change', updateFontPreview);
+
+  // ---------- Save ----------
+  document.getElementById('layoutForm').addEventListener('submit', function () {
+    document.getElementById('nav_json').value = JSON.stringify(nav);
+    document.getElementById('stats_json').value = JSON.stringify(stats);
+    document.getElementById('promises_json').value = JSON.stringify(promises);
+  });
+
+  renderNav(); renderStats(); renderPromises(); updateFontPreview();
+})();
+</script>
+</body></html>
