@@ -9,9 +9,10 @@
   if (!_nums.length) _collage.concat(typeof featured !== 'undefined' ? featured : []).forEach(function (a) { const n = parseFloat(String(a.price || '').replace(/[^0-9.]/g, '')); if (n > 0) _nums.push(n); });
   const _from = _nums.length ? Math.min.apply(null, _nums) : null;
 %>
-<section class="hero <%= _heroImg ? 'hero-with-image' : (_useCollage ? 'hero-split' : '') %>">
+<section class="hero <%= _heroImg ? 'hero-with-image hero-showcase' : (_useCollage ? 'hero-split' : '') %>">
   <% if (_heroImg) { %>
-    <img class="hero-photo" src="<%= cld(_heroImg, 'c_limit,w_1800') %>" alt="" fetchpriority="high" decoding="async">
+    <%# blurred copy of the photo fills the background; the full photo is shown sharp in the frame on the right %>
+    <img class="hero-photo" src="<%= cld(_heroImg, 'c_limit,w_900') %>" alt="" aria-hidden="true" decoding="async">
     <div class="hero-overlay"></div>
   <% } %>
   <div class="container hero-inner">
@@ -43,6 +44,11 @@
         </div>
       <% } %>
     </div>
+    <% if (_heroImg) { %>
+      <figure class="hero-art hero-anim">
+        <img src="<%= cld(_heroImg, 'c_limit,w_1100') %>" alt="Handmade portrait by <%= settings.site_name %>" fetchpriority="high" decoding="async">
+      </figure>
+    <% } %>
     <% if (_useCollage) { %>
       <div class="hero-collage hero-anim" aria-hidden="true">
         <% _collage.forEach(function (a, i) { %>
@@ -54,5 +60,7 @@
       </div>
     <% } %>
   </div>
-  <% if (_heroImg) { %><div class="hero-scroll-cue" aria-hidden="true"><span></span></div><% } %>
+  <% if (_heroImg) { %>
+  <a class="hero-scroll-cue" href="#styles" aria-label="Scroll down to see more" onclick="var n=this.closest('section').nextElementSibling; if(n){event.preventDefault(); n.scrollIntoView({behavior:'smooth'});}"><span></span></a>
+<% } %>
 </section>
