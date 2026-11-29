@@ -4,17 +4,20 @@
 
 <section class="section">
   <div class="container">
-    <div class="about-hero">
-      <% if (settings.about_image_url) { %>
-        <img src="<%= settings.about_image_url %>" alt="<%= settings.site_name %>" class="about-hero-img" loading="lazy" decoding="async">
-      <% } %>
-      <div>
+    <%
+      const _pick = function (k, d) { return (settings[k] && String(settings[k]).trim()) || d; };
+    %>
+    <div class="artist-hero<%= settings.about_image_url ? '' : ' no-photo' %>">
+      <%- include('partials/artist-photo') %>
+      <div class="artist-copy">
+        <% if (settings.artist_role && !settings.about_image_url) { %><p class="artist-role"><%= settings.artist_role %></p><% } %>
         <h1>About <%= settings.site_name %></h1>
+        <% if (settings.artist_name && !settings.about_image_url) { %><p class="artist-name"><%= settings.artist_name %></p><% } %>
         <p><%= settings.about_text %></p>
         <div class="about-stats">
           <% if (settings.about_years_experience) { %><div class="about-stat"><strong><%= settings.about_years_experience %>+</strong><span>Years Experience</span></div><% } %>
-          <div class="about-stat"><strong>1000+</strong><span>Portraits Completed</span></div>
-          <div class="about-stat"><strong>500+</strong><span>Happy Customers</span></div>
+          <div class="about-stat"><strong><%= _pick('stat_portraits', '1000') %>+</strong><span>Portraits Completed</span></div>
+          <div class="about-stat"><strong><%= _pick('stat_customers', '500') %>+</strong><span>Happy Customers</span></div>
           <div class="about-stat"><strong>100%</strong><span>Handmade</span></div>
         </div>
       </div>
