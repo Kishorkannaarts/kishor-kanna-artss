@@ -7,7 +7,7 @@
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Site Layout</h1></div>
-    <p class="le-intro">Change the header menu, the numbers bar, the promise strip and the website fonts. Use <strong>↑ ↓</strong> to reorder, <strong>✕</strong> to remove and <strong>+ Add</strong> to add new items. Nothing goes live until you press <strong>Save All Changes</strong> at the bottom.</p>
+    <p class="le-intro">Change the header menu, the numbers bar, the promise strip, the footer links and the website fonts. Use <strong>↑ ↓</strong> to reorder, <strong>✕</strong> to remove and <strong>+ Add</strong> to add new items. Nothing goes live until you press <strong>Save All Changes</strong> at the bottom.</p>
 
     <% if (saved) { %><div class="le-flash ok">✔ Saved. Open your website and refresh to see the changes.</div><% } %>
     <% if (reset) { %><div class="le-flash ok">✔ Everything was reset to the original design.</div><% } %>
@@ -16,6 +16,7 @@
       <input type="hidden" name="nav_json" id="nav_json">
       <input type="hidden" name="stats_json" id="stats_json">
       <input type="hidden" name="promises_json" id="promises_json">
+      <input type="hidden" name="footer_json" id="footer_json">
 
       <!-- ===== 1. HEADER MENU ===== -->
       <section class="le-card">
@@ -48,9 +49,19 @@
         <button type="button" class="btn btn-ghost btn-sm" id="addPromise">+ Add Promise</button>
       </section>
 
-      <!-- ===== 4. FONTS ===== -->
+      <!-- ===== 4. FOOTER ===== -->
       <section class="le-card">
-        <h2>4. Fonts</h2>
+        <h2>4. Footer <span class="le-sub">(links at the bottom of every page)</span></h2>
+        <p class="le-help">The columns of links in the footer. Rename a column, add or remove links, reorder with ↑ ↓. A <em>Shop (auto)</em> column lists your art categories by itself. Phone, email and address come from Site Settings.</p>
+        <div class="form-group"><label>Short text under the shop name</label>
+          <input type="text" id="footerTagline" maxlength="200" placeholder="Custom hand-made art, crafted with love and shipped anywhere."></div>
+        <div id="footerEditor"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="addFooterCol">+ Add Footer Column</button>
+      </section>
+
+      <!-- ===== 5. FONTS ===== -->
+      <section class="le-card">
+        <h2>5. Fonts</h2>
         <p class="le-help">Pick how your website text looks. Headings use the "Heading font", everything else uses the "Text font".</p>
         <div class="le-grid3">
           <div class="form-group"><label>Heading font</label>
@@ -80,7 +91,7 @@
       </div>
     </form>
 
-    <form action="/admin/site-layout/reset" method="POST" onsubmit="return confirm('Reset the menu, numbers bar, promise strip and fonts to the original design? Your custom items will be lost.');" style="margin-top:14px;">
+    <form action="/admin/site-layout/reset" method="POST" onsubmit="return confirm('Reset the menu, numbers bar, promise strip, footer and fonts to the original design? Your custom items will be lost.');" style="margin-top:14px;">
       <button type="submit" class="btn btn-danger btn-sm">Reset Everything To Original Design</button>
     </form>
   </div>
@@ -90,7 +101,7 @@
 <script>
 (function () {
   var CFG = <%- safeJson(cfg) %>;
-  var nav = CFG.nav, stats = CFG.stats, promises = CFG.promises;
+  var nav = CFG.nav, stats = CFG.stats, promises = CFG.promises, footer = CFG.footer;
   var ICON_NAMES = Object.keys(CFG.icons);
 
   function iconSvg(name) {
@@ -232,6 +243,56 @@
     promises.push({ icon: 'heart', title: 'New Promise', text: 'Short description' }); renderPromises();
   };
 
+  // ---------- Footer ----------
+  var footBox = document.getElementById('footerEditor');
+  var tagInput = document.getElementById('footerTagline');
+  tagInput.value = footer.tagline || '';
+  tagInput.addEventListener('input', function () { footer.tagline = tagInput.value; });
+  function renderFooter() {
+    footBox.innerHTML = '';
+    if (!footer.columns.length) footBox.appendChild(empty('No footer columns. Click "+ Add Footer Column".'));
+    footer.columns.forEach(function (col, i) {
+      var typeSel = h('select', { 'class': 'le-type' });
+      [['links', 'Links'], ['shop', 'Shop (auto categories)']].forEach(function (o) {
+        var op = h('option', { value: o[0], text: o[1] }); if (col.type === o[0]) op.selected = true; typeSel.appendChild(op);
+      });
+      typeSel.addEventListener('change', function () { col.type = typeSel.value; if (!col.links) col.links = []; renderFooter(); });
+      var block = h('div', { 'class': 'le-block' }, [
+        h('div', { 'class': 'le-row' }, [
+          h('div', { 'class': 'le-fields' }, [
+            typeSel,
+            textInput(col.title, 'Column title e.g. Company', 40, function (v) { col.title = v; })
+          ]),
+          controls(footer.columns, i, renderFooter)
+        ])
+      ]);
+      if (col.type === 'links') {
+        col.links = col.links || [];
+        var sub = h('div', { 'class': 'le-sub-list' });
+        if (!col.links.length) sub.appendChild(empty('No links in this column yet.'));
+        col.links.forEach(function (l, j) {
+          sub.appendChild(h('div', { 'class': 'le-row le-subrow' }, [
+            h('div', { 'class': 'le-fields' }, [
+              textInput(l.label, 'Link name', 50, function (v) { l.label = v; }),
+              textInput(l.url, '/contact', 300, function (v) { l.url = v; })
+            ]),
+            controls(col.links, j, renderFooter)
+          ]));
+        });
+        sub.appendChild(h('button', { type: 'button', 'class': 'btn btn-ghost btn-sm', text: '+ Add link to "' + (col.title || 'column') + '"', onclick: function () {
+          if (col.links.length >= 12) return alert('Up to 12 links per column.');
+          col.links.push({ label: '', url: '/' }); renderFooter();
+        } }));
+        block.appendChild(sub);
+      }
+      footBox.appendChild(block);
+    });
+  }
+  document.getElementById('addFooterCol').onclick = function () {
+    if (footer.columns.length >= 5) return alert('You can have up to 5 footer columns.');
+    footer.columns.push({ title: 'New Column', type: 'links', links: [] }); renderFooter();
+  };
+
   // ---------- Font preview ----------
   var fd = document.getElementById('fontDisplay'), fb = document.getElementById('fontBody');
   function fam(n) { return n.replace(/ /g, '+'); }
@@ -247,9 +308,10 @@
     document.getElementById('nav_json').value = JSON.stringify(nav);
     document.getElementById('stats_json').value = JSON.stringify(stats);
     document.getElementById('promises_json').value = JSON.stringify(promises);
+    document.getElementById('footer_json').value = JSON.stringify(footer);
   });
 
-  renderNav(); renderStats(); renderPromises(); updateFontPreview();
+  renderNav(); renderStats(); renderPromises(); renderFooter(); updateFontPreview();
 })();
 </script>
 </body></html>
