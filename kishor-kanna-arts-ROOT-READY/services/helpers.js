@@ -1,0 +1,266 @@
+// Shared helpers: uploads, pricing, templates, auth guards, CSV, coupons
+const cloudinary = require('cloudinary').v2;
+const crypto = require('crypto');
+const db = require('../db');
+const multer = require('multer');
+
+
+// ---------- Spam protection (honeypot) ----------
+// A hidden field named "website" that's invisible to real visitors (and
+// meaningless to autofill) but that bots reliably fill in because they
+// blindly complete every field on a form. No CAPTCHA, no external API keys,
+// no friction for real customers.
+function isSpamBot(req) {
+  return !!(req.body && req.body.website);
+}
+
+function csrfCheck(req, res, next) {
+  const sent = (req.body && req.body._csrf) || req.headers['x-csrf-token'];
+  if (!sent || sent !== req.session.csrfToken) {
+    return res.status(403).send('Your session expired or the form was submitted incorrectly. Please go back, refresh the page, and try again.');
+  }
+  next();
+}
+
+// ---------- Image uploads via Cloudinary ----------
+// fileFilter keeps this to real images only — the order form's client-side
+// compression already downsizes photos before they reach the server, so this
+// limit is a safety net, not something customers should normally hit.
+const memoryUpload = multer({
+  storage: multer.memoryStorage(),
+  // fieldSize covers the base64 "compressed_image_data" hidden field (order
+  // form's fallback for when the raw file upload goes stale) — multer's
+  // 1MB default is too small for a base64-encoded photo.
+  limits: { fileSize: 15 * 1024 * 1024, fieldSize: 20 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype && file.mimetype.startsWith('image/')) return cb(null, true);
+    cb(new Error('INVALID_FILE_TYPE'));
+  }
+});
+
+async function uploadImage(file, folder) {
+  if (!file) return null;
+  if (!process.env.CLOUDINARY_CLOUD_NAME) {
+    console.log('[uploads] Cloudinary not configured - image not saved. See README.');
+    return null;
+  }
+  const b64 = file.buffer.toString('base64');
+  const dataURI = `data:${file.mimetype};base64,${b64}`;
+  const result = await cloudinary.uploader.upload(dataURI, { folder: `kishor-kanna-arts/${folder}` });
+  return result.secure_url;
+}
+
+// Same as uploadImage, but for when the browser already sent a ready-made
+// base64 data URI (the order form's fallback for when the raw <input
+// type=file> handle goes stale — see ERR_UPLOAD_FILE_CHANGED on some
+// Android Chrome versions with camera-captured photos).
+async function uploadImageDataUri(dataUri, folder) {
+  if (!dataUri || !dataUri.startsWith('data:image/')) return null;
+  if (!process.env.CLOUDINARY_CLOUD_NAME) {
+    console.log('[uploads] Cloudinary not configured - image not saved. See README.');
+    return null;
+  }
+  const result = await cloudinary.uploader.upload(dataUri, { folder: `kishor-kanna-arts/${folder}` });
+  return result.secure_url;
+}
+
+// ---------- Helpers ----------
+// Turns a pasted YouTube or Google Drive link into an embeddable iframe URL.
+// Used for both the homepage "Video Showcase" section and video reviews —
+// factored out so both stay consistent instead of duplicating the same regex.
+function videoEmbedUrl(url) {
+  if (!url) return null;
+  let m = url.match(/youtu\.be\/([A-Za-z0-9_-]+)/) || url.match(/[?&]v=([A-Za-z0-9_-]+)/) || url.match(/youtube\.com\/shorts\/([A-Za-z0-9_-]+)/);
+  if (m) return `https://www.youtube.com/embed/${m[1]}?loop=1&playlist=${m[1]}`;
+  m = url.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/);
+  if (m) return `https://drive.google.com/file/d/${m[1]}/preview`;
+  return null;
+}
+
+function genOrderCode() {
+  const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
+  return 'KKA-' + Date.now().toString().slice(-6) + '-' + rand;
+}
+
+// Map a size name to the old fixed column name, so services saved before
+// the dynamic sizes/art-types feature still display correctly.
+function legacyPriceKey(size) {
+  const s = String(size || '').toLowerCase();
+  if (s === 'a5') return 'price_a5';
+  if (s === 'a4') return 'price_a4';
+  if (s === 'a3') return 'price_a3';
+  if (s === 'a2') return 'price_a2';
+  if (s === 'custom') return 'price_custom';
+  return null;
+}
+
+function priceForSize(service, size) {
+  if (!service) return '';
+  if (service.prices && service.prices[size]) return service.prices[size];
+  const lk = legacyPriceKey(size);
+  if (lk && service[lk]) return service[lk];
+  return '';
+}
+
+// ---- Add-on pricing (server is the source of truth; order.ejs mirrors these) ----
+// Frame price is a flat add-on. Face count multiplies the base portrait price
+// (more faces = more hours). Edit the numbers here to change pricing.
+const FRAME_PRICES = { 'No Frame': 0, 'Wooden Frame': 499, 'Premium Frame': 999 };
+const FACE_MULTIPLIERS = { '1': 1, '2': 1.35, '3': 1.65 };
+// Optional rush delivery add-on (commissions only).
+const EXPRESS_FEE = 499;
+const FACE_LABELS = { '1': '1 person', '2': '2 people / couple', '3': '3+ people / family' };
+
+// Returns the artwork if it can be bought directly as a ready-made original.
+async function getBuyableOriginal(artworkId) {
+  if (!artworkId || !/^[a-f0-9]{24}$/i.test(String(artworkId))) return null;
+  const artwork = db.normalize(await db.findById('artworks', artworkId));
+  if (!artwork || artwork.artwork_mode !== 'original' || artwork.sold) return null;
+  return artwork;
+}
+
+// Shared fetch for the full services/art-types list, used across the
+// homepage, portfolio, order form, chatbot, and admin services page —
+// previously duplicated inline as db.find('services', ...) 7 times.
+async function getAllServices() {
+  return db.normalize(await db.find('services', {}, { created_at: -1 }));
+}
+
+// Multipart form bodies (parsed by multer) don't auto-nest bracket-style
+// field names the way express.urlencoded (qs) does, so pull `prices[X]`
+// fields out of req.body manually.
+function extractPrices(body) {
+  if (body.prices && typeof body.prices === 'object') return body.prices; // already nested (non-multipart submit)
+  const prices = {};
+  for (const key of Object.keys(body)) {
+    const m = key.match(/^prices\[(.+)\]$/);
+    if (m) prices[m[1]] = body[key];
+  }
+  return prices;
+}
+
+function slugify(str) {
+  const base = String(str || '').toLowerCase().trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return base || 'post';
+}
+
+// Escapes text before it's dropped into an HTML email body. Every {{field}}
+// substituted by renderTemplate ultimately comes from customer-submitted
+// input (order name/notes, contact form message, review text, etc.) — without
+// this, a customer could put HTML/script markup in their name or notes and
+// have it render as live markup inside the confirmation email sent to them,
+// or inside the notification email sent to NOTIFY_EMAIL.
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderTemplate(str, data) {
+  return (str || '').replace(/{{\s*(\w+)\s*}}/g, (m, key) =>
+    (data[key] !== undefined && data[key] !== null) ? escapeHtml(data[key]) : '');
+}
+
+function requireAdmin(req, res, next) {
+  if (req.session && req.session.isAdmin) return next();
+  return res.redirect('/admin/login');
+}
+
+function requireCustomer(req, res, next) {
+  if (req.session && req.session.customerId) return next();
+  return res.redirect('/account/login?next=' + encodeURIComponent(req.originalUrl));
+}
+
+function ah(fn) {
+  return (req, res, next) => fn(req, res, next).catch(next);
+}
+
+const COURSE_TRACKS = ['Self-Paced Foundations', 'Live Portrait Intensive', 'Hyderabad In-Person Studio', '1-on-1 Mentorship'];
+
+// ---------- Customer Gallery ----------
+// Distinct from Reviews above: this is a pure photo wall of buyers' framed
+// portraits in their homes — no rating or review text required, just proof
+// the finished piece looks great in real life. Same moderation pattern
+// (submit unapproved, admin approves before it goes public).
+const GALLERY_PAGE_SIZE = 24;
+
+// Every order status the panel knows about, in the order work normally flows.
+const ORDER_STATUSES = ['Received','Confirmed','In Progress','Completed','Artwork Sent - Awaiting Confirmation','Customer Confirmed','Packing','Shipped','Delivered','Cancelled'];
+
+// Small CSV helper (quotes every cell, protects against spreadsheet formula injection).
+function csvCell(v) {
+  let t = v === null || v === undefined ? '' : String(v);
+  if (/^[=+\-@]/.test(t)) t = "'" + t;
+  return '"' + t.replace(/"/g, '""') + '"';
+}
+function toCsv(headers, rows) {
+  return '\ufeff' + [headers.map(csvCell).join(',')].concat(rows.map(r => r.map(csvCell).join(','))).join('\r\n');
+}
+
+// Compares two strings without leaking (through timing) how many leading
+// characters matched.
+function safeEqual(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+// ---- Site Layout: header menu, numbers bar, promise strip, fonts ----
+function parseJsonField(v) {
+  try { return JSON.parse(v); } catch (e) { return []; }
+}
+
+// Shared validity check used by both the live AJAX check and the final
+// server-side re-check on order submission — so a customer can never bypass
+// the rules by tampering with the client-side request.
+async function checkCoupon(codeRaw) {
+  const code = String(codeRaw || '').trim().toUpperCase();
+  if (!code) return { valid: false, message: 'Enter a coupon code.' };
+  const coupon = await db.findOne('coupons', { code });
+  if (!coupon || !coupon.active) return { valid: false, message: 'That coupon code is not valid.' };
+  if (coupon.expires_at && new Date(coupon.expires_at) < new Date(new Date().toDateString())) {
+    return { valid: false, message: 'That coupon code has expired.' };
+  }
+  if (coupon.max_uses && (coupon.used_count || 0) >= coupon.max_uses) {
+    return { valid: false, message: 'That coupon code has reached its usage limit.' };
+  }
+  return { valid: true, coupon };
+}
+
+module.exports = {
+  isSpamBot,
+  csrfCheck,
+  memoryUpload,
+  uploadImage,
+  uploadImageDataUri,
+  videoEmbedUrl,
+  genOrderCode,
+  legacyPriceKey,
+  priceForSize,
+  FRAME_PRICES,
+  FACE_MULTIPLIERS,
+  FACE_LABELS,
+  EXPRESS_FEE,
+  getBuyableOriginal,
+  getAllServices,
+  extractPrices,
+  slugify,
+  escapeHtml,
+  renderTemplate,
+  requireAdmin,
+  requireCustomer,
+  ah,
+  COURSE_TRACKS,
+  GALLERY_PAGE_SIZE,
+  ORDER_STATUSES,
+  csvCell,
+  toCsv,
+  safeEqual,
+  parseJsonField,
+  checkCoupon
+};
