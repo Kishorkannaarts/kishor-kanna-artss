@@ -2310,6 +2310,38 @@ app.post('/admin/taxonomy/sizes/delete', requireAdmin, ah(async (req, res) => {
 // ---- Homepage Content ----
 app.get('/admin/homepage-content', requireAdmin, (req, res) => res.render('admin/homepage-content'));
 
+// ---- Meet the Artist: photo, name/title, bio (Home + About pages) ----
+app.get('/admin/meet-artist', requireAdmin, (req, res) => {
+  res.render('admin/meet-artist', {
+    saved: req.query.saved === '1',
+    uploadFailed: req.query.upload === 'failed',
+    cloudinaryReady: !!process.env.CLOUDINARY_CLOUD_NAME
+  });
+});
+
+app.post('/admin/meet-artist/save', requireAdmin, memoryUpload.single('about_image'), csrfCheck, ah(async (req, res) => {
+  const b = req.body || {};
+  const longText = (v, max) => String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, max);
+  await db.setSetting('artist_name', siteLayout.cleanText(b.artist_name, 60));
+  await db.setSetting('artist_role', siteLayout.cleanText(b.artist_role, 80));
+  await db.setSetting('artist_heading', siteLayout.cleanText(b.artist_heading, 60));
+  await db.setSetting('artist_bio_home', longText(b.artist_bio_home, 400));
+  await db.setSetting('about_text', longText(b.about_text, 3000));
+  await db.setSetting('about_years_experience', siteLayout.cleanText(b.about_years_experience, 4).replace(/[^0-9]/g, ''));
+  await db.setSetting('artist_photo_shape', ['portrait', 'square', 'landscape'].includes(b.artist_photo_shape) ? b.artist_photo_shape : 'portrait');
+  await db.setSetting('artist_photo_focus', ['top', 'center', 'bottom'].includes(b.artist_photo_focus) ? b.artist_photo_focus : 'top');
+  await db.setSetting('artist_show_home', b.artist_show_home === 'on' ? 'on' : 'off');
+
+  let uploadFailed = false;
+  if (b.remove_photo === 'on') {
+    await db.setSetting('about_image_url', '');
+  } else if (req.file) {
+    const url = await uploadImage(req.file, 'about');
+    if (url) await db.setSetting('about_image_url', url); else uploadFailed = true;
+  }
+  res.redirect('/admin/meet-artist?saved=1' + (uploadFailed ? '&upload=failed' : ''));
+}));
+
 // ---- Site Layout: header menu, numbers bar, promise strip, fonts ----
 function parseJsonField(v) {
   try { return JSON.parse(v); } catch (e) { return []; }
