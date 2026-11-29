@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Homepage Builder | Admin</title><link rel="stylesheet" href="/public/css/admin.css"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'homepage-builder' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Homepage Builder</h1></div>
+    <p class="le-intro">Control your whole homepage from here. Use <strong>↑ ↓</strong> to move a section up or down, the <strong>Show</strong> switch to put a section on (or take it off) the website, and <strong>Edit</strong> to change its words. <strong>+ Add Custom Section</strong> makes a brand-new section (text, picture and button) that you can delete any time. Nothing goes live until you press <strong>Save All Changes</strong>.</p>
+
+    <% if (saved) { %><div class="le-flash ok">✔ Saved. Open your website and refresh to see the changes.</div><% } %>
+    <% if (reset) { %><div class="le-flash ok">✔ The homepage was reset to the original design.</div><% } %>
+
+    <form id="builderForm" action="/admin/homepage-builder/save" method="POST" class="le-wrap">
+      <input type="hidden" name="sections_json" id="sections_json">
+      <input type="hidden" name="hero_json" id="hero_json">
+      <input type="hidden" name="why_json" id="why_json">
+
+      <section class="le-card">
+        <h2>Homepage sections <span class="le-sub">(top to bottom, exactly as visitors see them)</span></h2>
+        <p class="le-help">Sections that have nothing to show yet (for example Videos before you add a video) stay out of sight automatically, even when switched on.</p>
+        <div id="sectionList"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="addCustom">+ Add Custom Section</button>
+      </section>
+
+      <div class="le-savebar">
+        <button type="submit" class="btn btn-primary">Save All Changes</button>
+        <a href="/" target="_blank" class="btn btn-ghost">View Live Site</a>
+      </div>
+    </form>
+
+    <form action="/admin/homepage-builder/reset" method="POST" onsubmit="return confirm('Put the homepage back to the original order and wording? Your custom sections, hero text and Why-Choose-Us cards from this page will be lost.');" style="margin-top:14px;">
+      <button type="submit" class="btn btn-danger btn-sm">Reset Homepage To Original Design</button>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  var CFG = <%- safeJson(cfg) %>;
+  var CSRF = "<%= csrfToken %>";
+  var sections = CFG.sections, hero = CFG.hero, why = CFG.why, defs = CFG.defs;
+  var open = {};            // which section editors are expanded
+  var ICON_NAMES = Object.keys(CFG.icons);
+
+  function iconSvg(name) {
+    var inner = CFG.icons[name] || '';
+    return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
+  }
+  function h(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'class') e.className = attrs[k];
+      else if (k === 'text') e.textContent = attrs[k];
+      else if (k === 'html') e.innerHTML = attrs[k];
+      else if (k.indexOf('on') === 0) e.addEventListener(k.slice(2), attrs[k]);
+      else e.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) e.appendChild(c); });
+    return e;
+  }
+  function move(arr, i, d) { var j = i + d; if (j < 0 || j >= arr.length) return; var t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+  function textInput(value, ph, max, onInput) {
+    var i = h('input', { type: 'text', placeholder: ph, maxlength: String(max) });
+    i.value = value || '';
+    i.addEventListener('input', function () { onInput(i.value); });
+    return i;
+  }
+  function labelled(label, input) {
+    return h('div', { 'class': 'form-group' }, [h('label', { text: label }), input]);
+  }
+  function area(value, ph, max, rows, onInput) {
+    var t = h('textarea', { placeholder: ph, maxlength: String(max), rows: String(rows) });
+    t.value = value || '';
+    t.addEventListener('input', function () { onInput(t.value); });
+    return t;
+  }
+  function select(options, value, onChange) {
+    var s = h('select');
+    options.forEach(function (o) {
+      var op = h('option', { value: o[0], text: o[1] }); if (o[0] === value) op.selected = true; s.appendChild(op);
+    });
+    s.addEventListener('change', function () { onChange(s.value); });
+    return s;
+  }
+  function iconPicker(value, onChange) {
+    var wrap = h('div', { 'class': 'le-icon' });
+    var prev = h('span', { 'class': 'le-icon-prev', html: iconSvg(value) });
+    var sel = h('select');
+    ICON_NAMES.forEach(function (n) {
+      var o = h('option', { value: n, text: n === 'none' ? 'No icon' : n.replace('-', ' ') });
+      if (n === value) o.selected = true; sel.appendChild(o);
+    });
+    sel.addEventListener('change', function () { prev.innerHTML = iconSvg(sel.value); onChange(sel.value); });
+    wrap.appendChild(prev); wrap.appendChild(sel);
+    return wrap;
+  }
+  function empty(msg) { return h('div', { 'class': 'le-empty', text: msg }); }
+  function miniControls(arr, i, rerender) {
+    return h('div', { 'class': 'le-ctl' }, [
+      h('button', { type: 'button', title: 'Move up', text: '↑', 'class': 'le-btn', onclick: function () { move(arr, i, -1); rerender(); } }),
+      h('button', { type: 'button', title: 'Move down', text: '↓', 'class': 'le-btn', onclick: function () { move(arr, i, 1); rerender(); } }),
+      h('button', { type: 'button', title: 'Remove', text: '✕', 'class': 'le-btn le-del', onclick: function () { arr.splice(i, 1); rerender(); } })
+    ]);
+  }
+
+  // ---------- Editors that open inside a section ----------
+  function heroEditor() {
+    var box = h('div', { 'class': 'hb-edit' });
+    box.appendChild(h('div', { 'class': 'le-grid2' }, [
+      labelled('Small text above the title', textInput(hero.eyebrow, 'Handmade in India', 40, function (v) { hero.eyebrow = v; })),
+      labelled('Main title', textInput(hero.title, 'Your big headline', 160, function (v) { hero.title = v; }))
+    ]));
+    box.appendChild(labelled('Text under the title', area(hero.subtitle, 'One or two lines about your art', 320, 3, function (v) { hero.subtitle = v; })));
+    box.appendChild(h('div', { 'class': 'le-grid2' }, [
+      labelled('Gold button text', textInput(hero.btn1Label, 'Order Your Portrait', 30, function (v) { hero.btn1Label = v; })),
+      labelled('Gold button link', textInput(hero.btn1Url, '/order', 300, function (v) { hero.btn1Url = v; })),
+      labelled('Second button text (leave empty to hide)', textInput(hero.btn2Label, 'Explore Portfolio', 30, function (v) { hero.btn2Label = v; })),
+      labelled('Second button link', textInput(hero.btn2Url, '/portfolio', 300, function (v) { hero.btn2Url = v; }))
+    ]));
+    box.appendChild(h('div', { 'class': 'hb-sublabel', text: 'Tick-list under the buttons' }));
+    var list = h('div');
+    function renderChecks() {
+      list.innerHTML = '';
+      if (!hero.checks.length) list.appendChild(empty('No tick points — the list is hidden.'));
+      hero.checks.forEach(function (c, i) {
+        list.appendChild(h('div', { 'class': 'le-row' }, [
+          h('div', { 'class': 'le-fields' }, [textInput(c, 'e.g. 100% hand-drawn, never printed', 100, function (v) { hero.checks[i] = v; })]),
+          miniControls(hero.checks, i, renderChecks)
+        ]));
+      });
+    }
+    renderChecks();
+    box.appendChild(list);
+    box.appendChild(h('button', { type: 'button', 'class': 'btn btn-ghost btn-sm', text: '+ Add tick point', onclick: function () {
+      if (hero.checks.length >= 8) return alert('Up to 8 tick points.');
+      hero.checks.push(''); renderChecks();
+    } }));
+    var cb = h('input', { type: 'checkbox' }); cb.checked = hero.showProof !== false;
+    cb.addEventListener('change', function () { hero.showProof = cb.checked; });
+    box.appendChild(h('label', { 'class': 'hb-check' }, [cb, h('span', { text: ' Show "★★★★★ rating · happy customers" line (numbers come from your Numbers Bar)' })]));
+    return box;
+  }
+
+  function whyEditor() {
+    var box = h('div', { 'class': 'hb-edit' });
+    box.appendChild(h('div', { 'class': 'hb-sublabel', text: 'Cards' }));
+    var list = h('div');
+    function renderWhy() {
+      list.innerHTML = '';
+      if (!why.length) list.appendChild(empty('No cards — this section is hidden on the website.'));
+      why.forEach(function (w, i) {
+        list.appendChild(h('div', { 'class': 'le-row' }, [
+          h('div', { 'class': 'le-fields' }, [
+            iconPicker(w.icon || 'none', function (v) { w.icon = v; }),
+            textInput(w.title, 'Title', 60, function (v) { w.title = v; }),
+            textInput(w.text, 'One short line of text', 160, function (v) { w.text = v; })
+          ]),
+          miniControls(why, i, renderWhy)
+        ]));
+      });
+    }
+    renderWhy();
+    box.appendChild(list);
+    box.appendChild(h('button', { type: 'button', 'class': 'btn btn-ghost btn-sm', text: '+ Add card', onclick: function () {
+      if (why.length >= 12) return alert('Up to 12 cards.');
+      why.push({ icon: 'heart', title: 'New Card', text: 'Short description' }); renderWhy();
+    } }));
+    return box;
+  }
+
+  function uploadWidget(sec) {
+    var wrap = h('div', { 'class': 'hb-upload' });
+    var prev = h('img', { 'class': 'hb-thumb', alt: '' });
+    var msg = h('div', { 'class': 'hb-msg' });
+    function showPrev() { if (sec.image) { prev.src = sec.image; prev.style.display = 'block'; } else { prev.style.display = 'none'; } }
+    var url = textInput(sec.image, 'Paste an image link, or upload below', 500, function (v) { sec.image = v; showPrev(); });
+    var file = h('input', { type: 'file', accept: 'image/*' });
+    file.addEventListener('change', function () {
+      if (!file.files[0]) return;
+      msg.textContent = 'Uploading…';
+      var fd = new FormData(); fd.append('_csrf', CSRF); fd.append('image', file.files[0]);
+      fetch('/admin/upload-image', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          if (res.ok && res.j.url) { sec.image = res.j.url; url.value = res.j.url; msg.textContent = '✔ Uploaded'; showPrev(); }
+          else msg.textContent = (res.j && res.j.error) || 'Upload failed.';
+        })
+        .catch(function () { msg.textContent = 'Upload failed. Check your internet and try again.'; });
+    });
+    wrap.appendChild(labelled('Picture', url));
+    wrap.appendChild(file); wrap.appendChild(msg); wrap.appendChild(prev); showPrev();
+    return wrap;
+  }
+
+  function textFields(sec, def) {
+    var box = h('div', { 'class': 'hb-edit' });
+    if (def.hasHead) box.appendChild(labelled('Heading', textInput(sec.heading, 'Section heading', 100, function (v) { sec.heading = v; })));
+    if (def.hasSub) box.appendChild(labelled('Text under the heading (empty = none)', textInput(sec.sub, 'Short line under the heading', 200, function (v) { sec.sub = v; })));
+    if (def.hasBtn) box.appendChild(h('div', { 'class': 'le-grid2' }, [
+      labelled('Button text', textInput(sec.btn, 'Order Now', 40, function (v) { sec.btn = v; })),
+      labelled('Button link', textInput(sec.btnUrl, '/order', 300, function (v) { sec.btnUrl = v; }))
+    ]));
+    return box;
+  }
+
+  function customEditor(sec) {
+    var box = h('div', { 'class': 'hb-edit' });
+    box.appendChild(labelled('Heading', textInput(sec.heading, 'Section heading', 100, function (v) { sec.heading = v; })));
+    box.appendChild(labelled('Text under the heading (optional)', textInput(sec.sub, 'Short line', 200, function (v) { sec.sub = v; })));
+    box.appendChild(labelled('Main text (press Enter twice for a new paragraph)', area(sec.text, 'Write your text here', 2000, 5, function (v) { sec.text = v; })));
+    box.appendChild(uploadWidget(sec));
+    box.appendChild(h('div', { 'class': 'le-grid3' }, [
+      labelled('Layout', select([['text', 'Text only (centered)'], ['image-left', 'Picture left, text right'], ['image-right', 'Text left, picture right']], sec.layout, function (v) { sec.layout = v; })),
+      labelled('Background', select([['plain', 'Plain'], ['tint', 'Soft tint']], sec.bg, function (v) { sec.bg = v; })),
+      h('div')
+    ]));
+    box.appendChild(h('div', { 'class': 'le-grid2' }, [
+      labelled('Button text (empty = no button)', textInput(sec.btn, 'Learn more', 40, function (v) { sec.btn = v; })),
+      labelled('Button link', textInput(sec.btnUrl, '/contact', 300, function (v) { sec.btnUrl = v; }))
+    ]));
+    return box;
+  }
+
+  // ---------- Section list ----------
+  var listBox = document.getElementById('sectionList');
+  function render() {
+    listBox.innerHTML = '';
+    sections.forEach(function (sec, i) {
+      var isCustom = sec.type === 'custom';
+      var def = isCustom ? { label: 'Custom section', info: '' } : (defs[sec.key] || { label: sec.key, info: '' });
+      var title = isCustom ? (sec.heading || 'Custom section') : def.label;
+
+      var toggle = h('input', { type: 'checkbox' }); toggle.checked = !!sec.visible;
+      toggle.addEventListener('change', function () { sec.visible = toggle.checked; render(); });
+      var sw = h('label', { 'class': 'hb-switch', title: 'Show on website' }, [toggle, h('span', { 'class': 'hb-slider' }), h('span', { 'class': 'hb-switch-text', text: sec.visible ? 'Show' : 'Hidden' })]);
+
+      var canEdit = isCustom || sec.key === 'hero' || sec.key === 'why' || def.hasHead || def.hasBtn;
+      var ctl = h('div', { 'class': 'le-ctl' }, [
+        canEdit ? h('button', { type: 'button', 'class': 'btn btn-ghost btn-sm hb-editbtn', text: open[sec.key] ? 'Close' : 'Edit', onclick: function () { open[sec.key] = !open[sec.key]; render(); } }) : null,
+        h('button', { type: 'button', title: 'Move up', text: '↑', 'class': 'le-btn', onclick: function () { move(sections, i, -1); render(); } }),
+        h('button', { type: 'button', title: 'Move down', text: '↓', 'class': 'le-btn', onclick: function () { move(sections, i, 1); render(); } }),
+        isCustom ? h('button', { type: 'button', title: 'Delete this section', text: '✕', 'class': 'le-btn le-del', onclick: function () {
+          if (confirm('Delete the section "' + title + '"?')) { sections.splice(i, 1); render(); }
+        } }) : null
+      ]);
+
+      var head = h('div', { 'class': 'le-row hb-row' + (sec.visible ? '' : ' is-hidden') }, [
+        h('span', { 'class': 'hb-num', text: String(i + 1) }),
+        h('div', { 'class': 'hb-title' }, [
+          h('strong', { text: title }),
+          def.info ? h('small', { text: def.info }) : null
+        ]),
+        sw, ctl
+      ]);
+      var block = h('div', { 'class': 'le-block' }, [head]);
+
+      if (open[sec.key]) {
+        var panel = h('div', { 'class': 'hb-panel' });
+        if (isCustom) panel.appendChild(customEditor(sec));
+        else {
+          if (sec.key === 'hero') panel.appendChild(heroEditor());
+          if (def.hasHead || def.hasBtn) panel.appendChild(textFields(sec, def));
+          if (sec.key === 'why') panel.appendChild(whyEditor());
+        }
+        block.appendChild(panel);
+      }
+      listBox.appendChild(block);
+    });
+  }
+
+  document.getElementById('addCustom').onclick = function () {
+    var count = sections.filter(function (s) { return s.type === 'custom'; }).length;
+    if (count >= 15) return alert('You can add up to 15 custom sections.');
+    var key = 'custom-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    sections.push({ key: key, type: 'custom', visible: true, heading: 'New Section', sub: '', text: '', image: '', btn: '', btnUrl: '', layout: 'text', bg: 'plain' });
+    open[key] = true; render();
+    var last = listBox.lastElementChild; if (last && last.scrollIntoView) last.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  document.getElementById('builderForm').addEventListener('submit', function () {
+    document.getElementById('sections_json').value = JSON.stringify(sections);
+    document.getElementById('hero_json').value = JSON.stringify(hero);
+    document.getElementById('why_json').value = JSON.stringify(why);
+  });
+
+  render();
+})();
+</script>
+</body></html>
