@@ -18,7 +18,7 @@
         <li><svg viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 9h4l4 4v3h-8z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Delivery Across<br>India</span></li>
       </ul>
     </div>
-    <div class="kk-art">
+    <div class="kk-art <%= _pics.length ? '' : 'kk-art-solo' %>">
       <svg class="kk-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z"/></svg>
       <figure class="kk-frame">
         <% if (_heroImg) { %><img src="<%= cld(_heroImg, 'c_limit,w_1100') %>" alt="Handmade portrait by <%= settings.site_name %>" fetchpriority="high" decoding="async">
