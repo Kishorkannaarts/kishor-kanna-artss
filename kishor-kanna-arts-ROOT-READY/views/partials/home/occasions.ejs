@@ -1,11 +1,25 @@
 <% if (typeof occasions !== 'undefined' && occasions.length) { %>
+<!-- kk-occasions v1 -->
+<style>
+/* Find the Perfect Gift — light cards in the site's own colours */
+#occasions .occasion-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:24px}
+#occasions .occasion-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:132px;padding:20px 12px;text-align:center;text-decoration:none;background:var(--bg-primary,#fff);color:var(--text-primary,#221a16);border:1px solid var(--border-color,#E8E1D6);border-radius:var(--radius-md,16px);box-shadow:var(--shadow-soft);transform:none;transition:transform .3s,box-shadow .3s,border-color .3s,background .3s}
+#occasions .occasion-card .ic{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin:0;border-radius:50%;background:var(--bg-secondary,#faf6f0);border:1px solid var(--border-color,#E8E1D6);font-size:1.7rem;line-height:1;transition:background .3s,border-color .3s}
+#occasions .occasion-card p{margin:0;font-size:.92rem;font-weight:600;line-height:1.3;color:var(--text-primary,#221a16)}
+#occasions .occasion-card:hover{background:var(--bg-primary,#fff);color:var(--text-primary,#221a16);border-color:var(--color-gold,#c99a3a);box-shadow:var(--shadow-gold);transform:translateY(-4px)}
+#occasions .occasion-card:hover .ic{background:var(--color-gold-light,#E4C878);border-color:var(--color-gold,#c99a3a)}
+#occasions .occasion-note{text-align:center;max-width:620px;margin:26px auto 0;font-size:.95rem;line-height:1.55;color:var(--text-secondary,#7A7168)}
+#occasions .occasion-note strong{color:var(--text-primary,#221a16)}
+@media(max-width:900px){#occasions .occasion-grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:560px){#occasions .occasion-grid{grid-template-columns:repeat(2,1fr);gap:12px}#occasions .occasion-card{min-height:118px;padding:16px 8px}}
+</style>
 <section class="section" id="occasions">
   <div class="container">
     <h2><%= sec.heading %></h2>
     <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
     <div class="occasion-grid">
       <% occasions.forEach(function (o) { %>
-        <a class="occasion-card reveal card" href="/order" style="text-decoration:none; color:inherit; text-align:center; padding:18px 10px; align-items:center;">
+        <a class="occasion-card reveal" href="/order">
           <span class="ic"><%= o.emoji %></span>
           <p><%= o.name %></p>
         </a>
