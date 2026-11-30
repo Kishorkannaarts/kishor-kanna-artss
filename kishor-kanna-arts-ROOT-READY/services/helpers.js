@@ -71,7 +71,7 @@ async function uploadImageDataUri(dataUri, folder) {
 function videoEmbedUrl(url) {
   if (!url) return null;
   let m = url.match(/youtu\.be\/([A-Za-z0-9_-]+)/) || url.match(/[?&]v=([A-Za-z0-9_-]+)/) || url.match(/youtube\.com\/shorts\/([A-Za-z0-9_-]+)/);
-  if (m) return `https://www.youtube.com/embed/${m[1]}?loop=1&playlist=${m[1]}`;
+  if (m) return `https://www.youtube.com/embed/${m[1]}?loop=1&playlist=${m[1]}&autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1`;
   m = url.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/);
   if (m) return `https://drive.google.com/file/d/${m[1]}/preview`;
   return null;
