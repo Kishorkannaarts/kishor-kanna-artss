@@ -13,13 +13,33 @@
       <%= signups.length %> so far.
     </p>
 
+    <% const byTrack = {}; signups.forEach(s => { const t = s.track || 'Not chosen'; byTrack[t] = (byTrack[t] || 0) + 1; }); %>
+    <% if (signups.length) { %>
+      <p style="font-size:0.9rem; margin:8px 0 14px;">
+        <% Object.keys(byTrack).forEach(t => { %>
+          <span style="display:inline-block; margin:0 10px 6px 0; padding:4px 10px; border:1px solid var(--border); border-radius:999px;"><%= t %>: <b><%= byTrack[t] %></b></span>
+        <% }) %>
+      </p>
+    <% } %>
+
+    <div style="overflow-x:auto;">
     <table>
-      <tr><th>Name</th><th>Email</th><th>Signed Up</th></tr>
-      <% signups.forEach(s => { %>
-        <tr><td><%= s.name %></td><td><%= s.email %></td><td><%= s.created_at %></td></tr>
+      <tr><th>Name</th><th>Email</th><th>Track</th><th>WhatsApp</th><th>Signed Up</th></tr>
+      <% signups.forEach(s => {
+           const wa = String(s.whatsapp || '').replace(/\D/g, '');
+           const d = s.created_at ? new Date(s.created_at) : null;
+      %>
+        <tr>
+          <td><%= s.name %></td>
+          <td><a href="mailto:<%= s.email %>"><%= s.email %></a></td>
+          <td><%= s.track || '-' %></td>
+          <td><% if (wa) { %><a href="https://wa.me/<%= wa %>" target="_blank" rel="noopener"><%= s.whatsapp %></a><% } else { %>-<% } %></td>
+          <td><%= d && !isNaN(d) ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-' %></td>
+        </tr>
       <% }) %>
-      <% if (signups.length === 0) { %><tr><td colspan="3">No signups yet.</td></tr><% } %>
+      <% if (signups.length === 0) { %><tr><td colspan="5">No signups yet.</td></tr><% } %>
     </table>
+    </div>
   </div>
 </div>
 </body></html>
