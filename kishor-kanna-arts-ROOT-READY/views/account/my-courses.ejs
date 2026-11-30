@@ -16,6 +16,8 @@
 <section class="section">
   <div class="mc-wrap">
     <h1 style="text-align:left;">My Courses</h1>
+    <% activeTab = 'courses' %>
+    <%- include('../partials/account-nav') %>
     <% if (courses.length === 0) { %>
       <p class="sub" style="margin-left:0;">You have not enrolled in any course yet.</p>
       <a class="btn" href="/courses">Browse Courses</a>
