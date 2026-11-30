@@ -1,0 +1,55 @@
+<% pageTitle = course.title + ' | My Course' %>
+<% pageDescription = course.title %>
+<%- include('partials/header') %>
+
+<style>
+  .ln-wrap { max-width:1100px; margin:0 auto; padding:0 20px; }
+  .ln-grid { display:grid; grid-template-columns:1fr; gap:22px; margin-top:12px; }
+  @media (min-width:900px){ .ln-grid { grid-template-columns:1fr 340px; align-items:start; } }
+  .ln-video { position:relative; padding-top:56.25%; border-radius:14px; overflow:hidden; background:#111; }
+  .ln-video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .ln-title { margin:16px 0 6px; font-size:1.3rem; text-align:left; }
+  .ln-note { white-space:pre-line; color:var(--text-secondary); line-height:1.65; }
+  .ln-list { border:1px solid var(--border-color); border-radius:14px; background:#fff; overflow:hidden; }
+  .ln-list h3 { margin:0; padding:14px 16px; border-bottom:1px solid var(--border-color); font-size:1rem; }
+  .ln-item { display:flex; gap:12px; align-items:center; padding:12px 16px; text-decoration:none; color:inherit; border-bottom:1px solid var(--border-color); }
+  .ln-item:last-child { border-bottom:0; }
+  .ln-item:hover { background:var(--paper); text-decoration:none; }
+  .ln-item.on { background:var(--paper); font-weight:600; }
+  .ln-num { flex:none; width:28px; height:28px; border-radius:50%; background:var(--ink); color:#fff; display:flex; align-items:center; justify-content:center; font-size:.8rem; }
+  .ln-welcome { padding:12px 14px; border-radius:10px; background:#e8f5e9; color:#2e7d32; margin-bottom:12px; }
+  .ln-nav { display:flex; justify-content:space-between; gap:10px; margin-top:16px; }
+</style>
+
+<section class="section">
+  <div class="ln-wrap">
+    <a href="/account/courses" style="font-size:.9rem; color:var(--text-secondary); text-decoration:none;">&larr; My Courses</a>
+    <h1 style="text-align:left; margin:8px 0 0;"><%= course.title %></h1>
+    <% if (welcome) { %><div class="ln-welcome" style="margin-top:12px;">🎉 You're enrolled! Your lessons are unlocked below.</div><% } %>
+
+    <% if (!current) { %>
+      <p class="ln-note" style="margin-top:20px;">Lessons are being added to this course. We will email you when new ones are ready.</p>
+    <% } else { %>
+      <% const idx = lessons.findIndex(l => l.id === current.id); const prev = lessons[idx - 1], nxt = lessons[idx + 1]; %>
+      <div class="ln-grid">
+        <div>
+          <div class="ln-video"><iframe src="<%= current.embed_url %>" allowfullscreen title="<%= current.title %>"></iframe></div>
+          <h2 class="ln-title"><%= idx + 1 %>. <%= current.title %></h2>
+          <% if (current.description) { %><p class="ln-note"><%= current.description %></p><% } %>
+          <div class="ln-nav">
+            <% if (prev) { %><a class="btn" href="/learn/<%= course.slug %>?lesson=<%= prev.id %>">&larr; Previous</a><% } else { %><span></span><% } %>
+            <% if (nxt) { %><a class="btn" href="/learn/<%= course.slug %>?lesson=<%= nxt.id %>">Next lesson &rarr;</a><% } %>
+          </div>
+        </div>
+        <aside class="ln-list">
+          <h3>Course lessons (<%= lessons.length %>)</h3>
+          <% lessons.forEach((l, i) => { %>
+            <a class="ln-item <%= l.id === current.id ? 'on' : '' %>" href="/learn/<%= course.slug %>?lesson=<%= l.id %>"><span class="ln-num"><%= i + 1 %></span><span><%= l.title %></span></a>
+          <% }) %>
+        </aside>
+      </div>
+    <% } %>
+  </div>
+</section>
+
+<%- include('partials/footer') %>
