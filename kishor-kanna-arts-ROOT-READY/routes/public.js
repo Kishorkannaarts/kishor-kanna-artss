@@ -42,10 +42,12 @@ module.exports = function registerPublicRoutes(app) {
 
     const artworks = db.normalize(await db.find('artworks', {}, { created_at: -1 }));
     const posts = db.normalize(await db.find('posts', { published: true }, { created_at: -1 }));
+    const sitemapCourses = res.locals.settings.courses_enabled ? db.normalize(await db.find('courses', { status: 'published' }, { created_at: -1 })) : [];
 
     const urlEntries = [
       ...staticUrls.map(u => ({ loc: base + u.loc, priority: u.priority, changefreq: u.changefreq, lastmod: today })),
       ...artworks.map(a => ({ loc: `${base}/portfolio/${a.id}`, priority: '0.6', changefreq: 'monthly', lastmod: (a.created_at ? new Date(a.created_at).toISOString().split('T')[0] : today) })),
+      ...sitemapCourses.map(c => ({ loc: `${base}/courses/${c.slug}`, priority: '0.6', changefreq: 'monthly', lastmod: (c.created_at ? new Date(c.created_at).toISOString().split('T')[0] : today) })),
       ...posts.map(p => ({ loc: `${base}/blog/${p.slug}`, priority: '0.5', changefreq: 'monthly', lastmod: (p.created_at ? new Date(p.created_at).toISOString().split('T')[0] : today) }))
     ];
 

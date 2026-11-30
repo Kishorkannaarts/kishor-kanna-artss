@@ -69,6 +69,7 @@ async function loadPublishedCourses() {
 }
 
 const sess = req => (req.session && req.session.customerId) || null;
+const getEnrollment = (customerId, courseId) => db.findOne('course_enrollments', { customer_id: String(customerId), course_id: String(courseId), status: 'paid' });
 
 module.exports = function registerAcademyRoutes(app) {
 
@@ -195,7 +196,78 @@ module.exports = function registerAcademyRoutes(app) {
     if (!(await courseAccess.isEnrolled(sess(req), course.id))) return res.redirect(`/courses/${course.slug}`);
     const lessons = db.normalize(await db.find('course_lessons', { course_id: course.id }, { position: 1, created_at: 1 }));
     const current = lessons.find(l => l.id === req.query.lesson) || lessons[0] || null;
-    res.render('learn', { course, lessons, current, welcome: !!req.query.welcome });
+    const enrollment = await getEnrollment(sess(req), course.id);
+    const completed = (enrollment.completed || []).map(String);
+    const done = lessons.filter(l => completed.includes(l.id)).length;
+    res.render('learn', {
+      course, lessons, current, welcome: !!req.query.welcome, msg: req.query.msg || '',
+      completed, done, percent: lessons.length ? Math.round(done / lessons.length * 100) : 0,
+      certificateReady: lessons.length > 0 && done === lessons.length,
+      submissions: (enrollment.submissions || []).slice().reverse()
+    });
+  }));
+
+  // Mark a lesson complete / not complete
+  app.post('/learn/:slug/lessons/:lid/complete', requireCustomer, ah(async (req, res, next) => {
+    const course = db.normalize(await db.findOne('courses', { slug: req.params.slug }));
+    if (!course) return next();
+    const enrollment = await getEnrollment(sess(req), course.id);
+    if (!enrollment) return res.redirect(`/courses/${course.slug}`);
+    const lessonsAll = await db.find('course_lessons', { course_id: course.id }, { position: 1, created_at: 1 });
+    const ordered = db.normalize(lessonsAll);
+    const idx = ordered.findIndex(l => l.id === req.params.lid);
+    if (idx >= 0) {
+      const mdb = await db.getDB();
+      const col = mdb.collection('course_enrollments');
+      await col.updateOne({ _id: enrollment._id }, req.body.undo ? { $pull: { completed: req.params.lid } } : { $addToSet: { completed: req.params.lid } });
+      // Stamp the completion date when every lesson is finished (clear it if one is undone)
+      const fresh = await col.findOne({ _id: enrollment._id });
+      const doneAll = ordered.every(l => (fresh.completed || []).includes(l.id));
+      if (doneAll && !fresh.completed_at) await col.updateOne({ _id: enrollment._id }, { $set: { completed_at: new Date().toISOString() } });
+      if (!doneAll && fresh.completed_at) await col.updateOne({ _id: enrollment._id }, { $unset: { completed_at: '' } });
+      if (!req.body.undo && ordered[idx + 1]) return res.redirect(`/learn/${course.slug}?lesson=${ordered[idx + 1].id}`);
+    }
+    res.redirect(`/learn/${course.slug}?lesson=${req.params.lid}`);
+  }));
+
+  // Student uploads a practice sketch for you to review
+  app.post('/learn/:slug/submissions', requireCustomer, memoryUpload.single('sketch'), csrfCheck, ah(async (req, res, next) => {
+    const course = db.normalize(await db.findOne('courses', { slug: req.params.slug }));
+    if (!course) return next();
+    const enrollment = await getEnrollment(sess(req), course.id);
+    if (!enrollment) return res.redirect(`/courses/${course.slug}`);
+    const back = `/learn/${course.slug}`;
+    if (!req.file) return res.redirect(`${back}?msg=nofile#sketches`);
+    if ((enrollment.submissions || []).length >= 30) return res.redirect(`${back}?msg=toomany#sketches`);
+    const url = await uploadImage(req.file, 'course-sketches');
+    if (!url) return res.redirect(`${back}?msg=uploadfail#sketches`);
+    const mdb = await db.getDB();
+    await mdb.collection('course_enrollments').updateOne({ _id: enrollment._id }, { $push: { submissions: {
+      url, note: String(req.body.note || '').trim().slice(0, 200), lesson_id: String(req.body.lesson_id || ''), created_at: new Date().toISOString()
+    } } });
+    if (process.env.NOTIFY_EMAIL) {
+      const customer = await db.findById('customers', sess(req));
+      mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: 'New student sketch submitted',
+        html: `<p><b>${escapeHtml(customer ? customer.name : 'A student')}</b> uploaded a practice sketch for <b>${escapeHtml(course.title)}</b>.</p><p><a href="${url}">View sketch</a></p>` });
+    }
+    res.redirect(`${back}?msg=sketchok#sketches`);
+  }));
+
+  // Printable certificate, only after every lesson is marked complete
+  app.get('/learn/:slug/certificate', requireCustomer, ah(async (req, res, next) => {
+    const course = db.normalize(await db.findOne('courses', { slug: req.params.slug }));
+    if (!course) return next();
+    const enrollment = await getEnrollment(sess(req), course.id);
+    if (!enrollment) return res.redirect(`/courses/${course.slug}`);
+    const lessons = db.normalize(await db.find('course_lessons', { course_id: course.id }));
+    const completed = (enrollment.completed || []).map(String);
+    if (!lessons.length || !lessons.every(l => completed.includes(l.id))) return res.redirect(`/learn/${course.slug}`);
+    const customer = await db.findById('customers', sess(req));
+    res.render('certificate', {
+      student: customer ? customer.name : 'Student', course,
+      date: new Date(enrollment.completed_at || Date.now()).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
+      certId: 'KKA-' + String(enrollment._id).slice(-8).toUpperCase()
+    });
   }));
 
   // ======================= Admin: waitlist =======================
@@ -292,7 +364,10 @@ module.exports = function registerAcademyRoutes(app) {
     let custs = [];
     try { custs = db.normalize(await db.find('customers', { _id: { $in: ids.map(i => new db.ObjectId(i)) } }, { created_at: -1 })); } catch { custs = []; }
     const uById = Object.fromEntries(custs.map(c => [c.id, c]));
-    const rows = enrols.map(e => ({ ...e, student: uById[e.customer_id] || null, course: cById[e.course_id] || null }));
+    const lessonTotals = {};
+    for (const c of courses) lessonTotals[c.id] = await db.count('course_lessons', { course_id: c.id });
+    const rows = enrols.map(e => ({ ...e, student: uById[e.customer_id] || null, course: cById[e.course_id] || null,
+      done: (e.completed || []).length, total: lessonTotals[e.course_id] || 0 }));
     res.render('admin/course-students', { rows, courses, msg: req.query.msg || '' });
   }));
 
