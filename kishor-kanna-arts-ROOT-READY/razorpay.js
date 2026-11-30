@@ -65,4 +65,15 @@ function verifyWebhookSignature(rawBody, signature) {
   }
 }
 
-module.exports = { isConfigured, createPaymentLink, verifyWebhookSignature };
+
+// Looks up a payment link's current state straight from Razorpay, so a student
+// who just paid is unlocked immediately on return, even if the webhook is late.
+async function fetchPaymentLink(id) {
+  if (!isConfigured() || !id) return null;
+  const auth = Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString('base64');
+  const res = await fetch(`https://api.razorpay.com/v1/payment_links/${encodeURIComponent(id)}`, { headers: { Authorization: `Basic ${auth}` } });
+  if (!res.ok) return null;
+  return res.json(); // { id, status: 'paid' | 'created' | ..., amount_paid, ... }
+}
+
+module.exports = { isConfigured, createPaymentLink, fetchPaymentLink, verifyWebhookSignature };
