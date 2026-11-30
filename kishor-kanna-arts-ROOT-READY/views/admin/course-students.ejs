@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Course Students | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'course-students' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Course Students</h1></div>
+    <%- include('partials/page-help') %>
+    <% if (msg) { %><div class="alert alert-success"><%= msg %></div><% } %>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Everyone who bought (or was given) a course. Paid online enrolments appear here automatically.</p>
+
+    <div style="overflow-x:auto;">
+    <table style="margin-bottom:30px;">
+      <tr><th>Student</th><th>Course</th><th>Status</th><th>How</th><th>Amount</th><th>Date</th><th></th></tr>
+      <% rows.forEach(r => { %>
+        <tr>
+          <td><%= r.student ? r.student.name : '(deleted account)' %><br><small><%= r.student ? r.student.email : '' %></small></td>
+          <td><%= r.course ? r.course.title : '(deleted course)' %></td>
+          <td><%= r.status === 'paid' ? 'Active' : 'Payment pending' %></td>
+          <td><%= r.method === 'razorpay' ? 'Online' : (r.method === 'manual' ? 'Added by you' : 'Free') %></td>
+          <td><%= r.amount ? '₹' + r.amount : '-' %></td>
+          <td><%= r.created_at ? new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-' %></td>
+          <td><form action="/admin/course-students/<%= r.id %>/revoke" method="POST" onsubmit="return confirm('Remove this student\'s access?');"><button class="btn btn-danger btn-sm" type="submit">Remove</button></form></td>
+        </tr>
+      <% }) %>
+      <% if (rows.length === 0) { %><tr><td colspan="7">No students yet.</td></tr><% } %>
+    </table>
+    </div>
+
+    <h2 style="font-size:1.1rem;">Give a student access manually</h2>
+    <p style="color:var(--muted); font-size:0.9rem;">For people who paid you by UPI or WhatsApp. They must already have an account on your website.</p>
+    <form class="admin-form" action="/admin/course-students/grant" method="POST">
+      <div class="form-group"><label>Student's account email</label><input type="email" name="email" required></div>
+      <div class="form-group"><label>Course</label><select name="course_id" required><% courses.forEach(c => { %><option value="<%= c.id %>"><%= c.title %></option><% }) %></select></div>
+      <div class="form-group"><label>Amount they paid (optional, for your records)</label><input type="text" name="amount" inputmode="numeric"></div>
+      <button class="btn btn-primary" type="submit">Give Access</button>
+    </form>
+  </div>
+</div>
+</body></html>

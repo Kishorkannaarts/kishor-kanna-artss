@@ -16,7 +16,10 @@
       <div class="form-group"><label>Course title</label><input type="text" name="title" value="<%= course.title %>" required maxlength="120"></div>
       <div class="form-group"><label>Short line</label><input type="text" name="summary" value="<%= course.summary || '' %>" maxlength="300"></div>
       <div class="form-group"><label>Full description</label><textarea name="description" rows="5" maxlength="5000"><%= course.description || '' %></textarea></div>
-      <div class="form-group"><label>Price</label><input type="text" name="price" value="<%= course.price || '' %>" maxlength="40"></div>
+      <div class="form-group"><label>Price in rupees (numbers only). Leave blank = not on sale yet (visitors see the waitlist). Type 0 = free course.</label><input type="text" name="price_amount" inputmode="numeric" value="<%= typeof course !== 'undefined' && course.price_amount != null ? course.price_amount : '' %>" placeholder="e.g. 600"></div>
+      <div class="form-group"><label>Level</label><select name="level"><% COURSE_LEVELS.forEach(lv => { %><option value="<%= lv %>" <%= (typeof course !== 'undefined' && course.level === lv) ? 'selected' : '' %>><%= lv %></option><% }) %></select></div>
+      <div class="form-group"><label>Trailer / intro video link (free for everyone to watch, YouTube, Vimeo or Drive)</label><input type="url" name="trailer_url" value="<%= typeof course !== 'undefined' ? (course.trailer_url || '') : '' %>" placeholder="https://youtube.com/..."></div>
+      <div class="form-group"><label>What students will learn (one point per line)</label><textarea name="learn_points" rows="5" placeholder="Hold and shade a pencil like a professional&#10;Draw realistic eyes and lips&#10;Create smooth skin tones"><%= typeof course !== 'undefined' ? (course.learn_points || '') : '' %></textarea></div>
       <div class="form-group"><label>Track</label>
         <select name="track"><option value="">None</option>
           <% COURSE_TRACKS.forEach(t => { %><option value="<%= t %>" <%= course.track === t ? 'selected' : '' %>><%= t %></option><% }) %>
