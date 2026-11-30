@@ -8,6 +8,9 @@ const { ah, requireCustomer } = require('../services/helpers');
 const { nextOccurrence } = require('../services/cron');
 const { loginLimiter } = require('../services/limiters');
 
+// Only allow redirects to pages on this site (blocks https://evil.com style links)
+const safeNext = n => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//')) ? n : '';
+
 module.exports = function registerAccountRoutes(app) {
 
 
@@ -16,17 +19,17 @@ module.exports = function registerAccountRoutes(app) {
   // =========================================================
   app.get('/account/signup', (req, res) => {
     if (req.session && req.session.customerId) return res.redirect('/account/dashboard');
-    res.render('account/signup', { error: null, old: {}, refCode: req.query.ref || '' });
+    res.render('account/signup', { error: null, old: {}, refCode: req.query.ref || '', next: safeNext(req.query.next) });
   });
 
   app.post('/account/signup', ah(async (req, res) => {
     const { name, email, phone, password, ref_code } = req.body;
     if (!name || !email || !password || password.length < 8) {
-      return res.render('account/signup', { error: 'Please fill all fields. Password must be at least 8 characters.', old: req.body, refCode: ref_code || '' });
+      return res.render('account/signup', { error: 'Please fill all fields. Password must be at least 8 characters.', old: req.body, refCode: ref_code || '', next: safeNext(req.query.next) });
     }
     const existing = await db.findOne('customers', { email: email.toLowerCase().trim() });
     if (existing) {
-      return res.render('account/signup', { error: 'An account with this email already exists. Please log in instead.', old: req.body, refCode: ref_code || '' });
+      return res.render('account/signup', { error: 'An account with this email already exists. Please log in instead.', old: req.body, refCode: ref_code || '', next: safeNext(req.query.next) });
     }
     const password_hash = bcrypt.hashSync(password, 10);
     const referral_code = await referral.generateUniqueReferralCode(name);
@@ -34,23 +37,23 @@ module.exports = function registerAccountRoutes(app) {
     if (ref_code) await referral.linkReferralIfAny(customer, ref_code);
     req.session.customerId = customer.id;
     req.session.customerName = customer.name;
-    res.redirect(req.query.next || '/account/dashboard');
+    res.redirect(safeNext(req.query.next) || '/account/dashboard');
   }));
 
   app.get('/account/login', (req, res) => {
     if (req.session && req.session.customerId) return res.redirect('/account/dashboard');
-    res.render('account/login', { error: null, oldEmail: '' });
+    res.render('account/login', { error: null, oldEmail: '', next: safeNext(req.query.next) });
   });
 
   app.post('/account/login', loginLimiter, ah(async (req, res) => {
     const { email, password } = req.body;
     const customer = await db.findOne('customers', { email: (email || '').toLowerCase().trim() });
     if (!customer || !bcrypt.compareSync(password || '', customer.password_hash)) {
-      return res.render('account/login', { error: 'Incorrect email or password.', oldEmail: email || '' });
+      return res.render('account/login', { error: 'Incorrect email or password.', oldEmail: email || '', next: safeNext(req.query.next) });
     }
     req.session.customerId = customer._id.toString();
     req.session.customerName = customer.name;
-    res.redirect(req.query.next || req.body.next || '/account/dashboard');
+    res.redirect(safeNext(req.query.next || req.body.next) || '/account/dashboard');
   }));
 
   // ---- Forgot / reset password ----

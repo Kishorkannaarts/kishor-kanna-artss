@@ -3,6 +3,7 @@ const db = require('../db');
 const mailer = require('../mailer');
 const notify = require('../notify');
 const razorpay = require('../razorpay');
+const courseAccess = require('../services/courses');
 const { ah, renderTemplate } = require('../services/helpers');
 
 module.exports = function registerWebhooksRoutes(app) {
@@ -28,6 +29,13 @@ module.exports = function registerWebhooksRoutes(app) {
 
     const link = req.body.payload && req.body.payload.payment_link && req.body.payload.payment_link.entity;
     if (!link) return res.json({ ok: true });
+
+    // Course purchases: match the paid link to a pending enrolment and unlock it.
+    const enrolment = await db.findOne('course_enrollments', { payment_link_id: link.id });
+    if (enrolment) {
+      await courseAccess.markEnrollmentPaid(enrolment, { siteName: res.locals.settings.site_name, siteUrl: res.locals.siteUrl });
+      return res.json({ ok: true });
+    }
 
     // We stored Razorpay's payment_link id on the order when we created it, so
     // we can match this webhook back to the right order and the right stage
