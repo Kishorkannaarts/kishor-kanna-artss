@@ -14,7 +14,7 @@ function lessonEmbedUrl(url) {
   if (!url) return null;
   let m = url.match(/youtu\.be\/([A-Za-z0-9_-]{6,})/) || url.match(/[?&]v=([A-Za-z0-9_-]{6,})/) ||
           url.match(/youtube\.com\/(?:shorts|embed)\/([A-Za-z0-9_-]{6,})/);
-  if (m) return `https://www.youtube.com/embed/${m[1]}?rel=0`;
+  if (m) return `https://www.youtube.com/embed/${m[1]}?rel=0&playsinline=1`;
   m = url.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/);
   if (m) return `https://drive.google.com/file/d/${m[1]}/preview`;
   m = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
