@@ -1,31 +1,160 @@
-// layout-config.js
-// Configuration file managing site layout, icons, Google Fonts, and navigation sync.
-// For the full source code and complete implementation details, please refer to the project repository.
+// layout-config.js — site layout helpers: icons, fonts, header menu, trust stats, promise strip.
+// Rebuilt as a working replacement; defaults can be edited in Admin > Site Layout.
 
-const ICONS = { /* ... 24x24 SVG icon definitions ... */ };
-function iconSvg(name, size, strokeWidth) { /* ... */ }
+const ICONS = {
+  palette: '<path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.1 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4c0-4.4-4-7.4-9-7.4z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15.5" cy="7" r="1"/>',
+  camera: '<path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/>',
+  package: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  truck: '<path d="M2 6h12v10H2zM14 9h4l4 4v3h-8z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+  message: '<path d="M21 12a8 8 0 0 1-11.7 7L3 21l2-5.5A8 8 0 1 1 21 12z"/>',
+  brush: '<path d="M18 3l3 3-9 9-3-3z"/><path d="M9 12c-3 0-5 2-5 5 0 2-1 3-1 3s5 1 7-1c1-1 1.5-2 1.5-3"/>',
+  star: '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2 6.4 20.2l1.1-6.2L3 9.600l6.2-.9z"/>',
+  heart: '<path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z"/>',
+  gift: '<rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13M12 8S9 8 8 6s1-3 2.5-2S12 8 12 8zm0 0s3 0 4-2-1-3-2.5-2S12 8 12 8z"/>',
+  shield: '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2.5.6 4 2.5 4 6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+  award: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14L7 22l5-3 5 3-1.5-8"/>',
+  mapPin: '<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+  sparkles: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>'
+};
+function iconSvg(name, size, strokeWidth) {
+  const inner = ICONS[name];
+  if (!inner) return '';
+  const s = Number(size) > 0 ? Number(size) : 20;
+  const w = Number(strokeWidth) > 0 ? Number(strokeWidth) : 2;
+  return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+}
 
-const DISPLAY_FONTS = { /* ... whitelisted display fonts ... */ };
-const BODY_FONTS = { /* ... whitelisted body fonts ... */ };
+// ---------- Fonts ----------
+const DISPLAY_FONTS = {
+  'Fraunces':          { q: 'Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700', stack: "'Fraunces', Georgia, serif" },
+  'Playfair Display':  { q: 'Playfair+Display:wght@400;600;700', stack: "'Playfair Display', Georgia, serif" },
+  'Cormorant Garamond':{ q: 'Cormorant+Garamond:wght@500;600;700', stack: "'Cormorant Garamond', Georgia, serif" },
+  'Lora':              { q: 'Lora:wght@400;600;700', stack: "'Lora', Georgia, serif" },
+  'DM Serif Display':  { q: 'DM+Serif+Display', stack: "'DM Serif Display', Georgia, serif" },
+  'Poppins':           { q: 'Poppins:wght@500;600;700', stack: "'Poppins', sans-serif" }
+};
+const BODY_FONTS = {
+  'Inter':       { q: 'Inter:wght@400;500;600;700', stack: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" },
+  'Poppins':     { q: 'Poppins:wght@400;500;600', stack: "'Poppins', -apple-system, sans-serif" },
+  'DM Sans':     { q: 'DM+Sans:wght@400;500;700', stack: "'DM Sans', -apple-system, sans-serif" },
+  'Lato':        { q: 'Lato:wght@400;700', stack: "'Lato', -apple-system, sans-serif" },
+  'Open Sans':   { q: 'Open+Sans:wght@400;600;700', stack: "'Open Sans', -apple-system, sans-serif" },
+  'Nunito':      { q: 'Nunito:wght@400;600;700', stack: "'Nunito', -apple-system, sans-serif" }
+};
 const FONT_SCALES = { small: 92, normal: 100, large: 108 };
 
-function getFonts(settings) { /* ... */ }
+function getFonts(settings) {
+  const s = settings || {};
+  const dName = DISPLAY_FONTS[s.font_display] ? s.font_display : 'Fraunces';
+  const bName = BODY_FONTS[s.font_body] ? s.font_body : 'Inter';
+  const fams = [DISPLAY_FONTS[dName].q];
+  if (BODY_FONTS[bName].q !== DISPLAY_FONTS[dName].q) fams.push(BODY_FONTS[bName].q);
+  return {
+    href: 'https://fonts.googleapis.com/css2?family=' + fams.join('&family=') + '&display=swap',
+    displayStack: DISPLAY_FONTS[dName].stack,
+    bodyStack: BODY_FONTS[bName].stack,
+    scalePct: FONT_SCALES[s.font_scale] || 100
+  };
+}
 
-const MORE_LINKS = [ /* ... default dropdown links ... */ ];
-function defaultNav() { /* ... */ }
-function defaultStats(settings) { /* ... */ }
-function defaultPromises() { /* ... */ }
+// ---------- Defaults ----------
+const MORE_LINKS = [
+  { label: 'About Us', url: '/about' },
+  { label: 'Blog', url: '/blog' },
+  { label: 'Track Order', url: '/track-order' },
+  { label: 'Contact', url: '/contact' }
+];
+function defaultNav() {
+  return [
+    { type: 'link', label: 'Home', url: '/', children: [] },
+    { type: 'shop', label: 'Portraits', url: '/portfolio', children: [] },
+    { type: 'link', label: 'Gallery', url: '/gallery', children: [] },
+    { type: 'dropdown', label: 'More', url: '', children: MORE_LINKS.map(l => ({ label: l.label, url: l.url })) }
+  ];
+}
+function defaultStats(settings) {
+  const s = settings || {};
+  const pick = (k, d) => (s[k] && String(s[k]).trim()) || d;
+  return [
+    { icon: 'users', value: pick('stat_customers', '500') + '+', label: 'Happy Customers' },
+    { icon: 'star', value: pick('stat_rating', '4.9'), label: 'Average Rating' },
+    { icon: 'palette', value: '100%', label: 'Hand-drawn' },
+    { icon: 'truck', value: 'India-wide', label: 'Delivery' }
+  ];
+}
+function defaultPromises() {
+  return [
+    { icon: 'shield', title: 'Preview Before You Pay', text: 'Approve your artwork before final payment.' },
+    { icon: 'palette', title: '100% Hand-drawn', text: 'Every portrait is drawn by hand, never printed.' },
+    { icon: 'package', title: 'Tracked Delivery', text: 'Carefully packed and shipped across India.' }
+  ];
+}
 
-// Sanitization & Read Helpers
-function cleanText(v, max) { /* ... */ }
-function cleanUrl(v) { /* ... */ }
-function cleanIcon(v) { /* ... */ }
-function sanitizeNav(list) { /* ... */ }
-function sanitizeStats(list) { /* ... */ }
-function sanitizePromises(list) { /* ... */ }
-function readList(settings, key, sanitize, fallback) { /* ... */ }
+// ---------- Sanitizers ----------
+function cleanText(v, max) {
+  return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 200);
+}
+function cleanUrl(v) {
+  const u = String(v == null ? '' : v).trim().slice(0, 300);
+  if (!u) return '';
+  if (/^(\/(?!\/)|#|https?:\/\/|mailto:|tel:)/i.test(u)) return u;
+  return '';
+}
+function cleanIcon(v) {
+  const n = String(v == null ? '' : v).trim();
+  return (ICONS[n] || n === 'none') ? n : 'none';
+}
+function sanitizeNav(list) {
+  const out = [];
+  (Array.isArray(list) ? list : []).slice(0, 12).forEach(it => {
+    if (!it || typeof it !== 'object') return;
+    const label = cleanText(it.label, 30);
+    if (!label) return;
+    const type = ['link', 'shop', 'dropdown'].indexOf(it.type) >= 0 ? it.type : 'link';
+    const children = type === 'dropdown'
+      ? (Array.isArray(it.children) ? it.children : []).slice(0, 12).map(c => ({ label: cleanText(c && c.label, 30), url: cleanUrl(c && c.url) })).filter(c => c.label && c.url)
+      : [];
+    out.push({ type, label, url: cleanUrl(it.url), children });
+  });
+  return out;
+}
+function sanitizeStats(list) {
+  const out = [];
+  (Array.isArray(list) ? list : []).slice(0, 6).forEach(it => {
+    if (!it || typeof it !== 'object') return;
+    const value = cleanText(it.value, 20), label = cleanText(it.label, 40);
+    if (!value && !label) return;
+    out.push({ icon: cleanIcon(it.icon), value, label });
+  });
+  return out;
+}
+function sanitizePromises(list) {
+  const out = [];
+  (Array.isArray(list) ? list : []).slice(0, 6).forEach(it => {
+    if (!it || typeof it !== 'object') return;
+    const title = cleanText(it.title, 50), text = cleanText(it.text, 120);
+    if (!title && !text) return;
+    out.push({ icon: cleanIcon(it.icon), title, text });
+  });
+  return out;
+}
 
-// Navigation sync including courses_enabled check
+// A stored JSON value (even "[]") wins; missing or corrupt falls back to defaults.
+function readList(settings, key, sanitize, fallback) {
+  const raw = settings && settings[key];
+  if (raw != null && String(raw).trim() !== '') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return sanitize(parsed);
+    } catch (e) { /* fall through */ }
+  }
+  return fallback();
+}
+
 function getNav(settings) {
   const nav = readList(settings, 'nav_items_json', sanitizeNav, defaultNav);
   if (settings && settings.courses_enabled === 'on' && !nav.some(i => i.url === '/courses')) {
@@ -36,10 +165,16 @@ function getNav(settings) {
   }
   return nav;
 }
-
 function getStats(settings) { return readList(settings, 'trust_stats_json', sanitizeStats, () => defaultStats(settings)); }
 function getPromises(settings) { return readList(settings, 'promise_items_json', sanitizePromises, defaultPromises); }
-function parseCountable(value) { /* ... */ }
+
+// "500+" -> {to:500, decimals:0, suffix:'+'}; "4.9" -> {to:4.9, decimals:1, suffix:''}; text -> null
+function parseCountable(value) {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*([^\d\s]{0,3})\s*$/.exec(String(value == null ? '' : value));
+  if (!m) return null;
+  const dec = (m[1].split('.')[1] || '').length;
+  return { to: parseFloat(m[1]), decimals: dec, suffix: m[2] || '' };
+}
 
 module.exports = {
   ICONS, iconSvg, DISPLAY_FONTS, BODY_FONTS, FONT_SCALES, getFonts,
