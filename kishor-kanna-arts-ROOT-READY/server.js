@@ -61,7 +61,10 @@ app.use(helmet({
       connectSrc: ["'self'", 'https://www.google-analytics.com', 'https://www.facebook.com']
     }
   },
-  crossOriginEmbedderPolicy: false
+  crossOriginEmbedderPolicy: false,
+  // Helmet defaults to "no-referrer", which makes YouTube refuse to play embeds
+  // ("Video player configuration error – Error 153"). YouTube needs the referrer.
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
 }));
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
