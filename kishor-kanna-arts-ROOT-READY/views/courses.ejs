@@ -2,7 +2,27 @@
 <% pageDescription = `Join the priority waitlist for structured online courses, weekend workshops in Hyderabad and 1-on-1 mentorship with ${settings.site_name}.` %>
 <%- include('partials/header') %>
 
+<% if (typeof courses !== 'undefined' && courses.length) { %>
 <section class="section">
+  <div class="container" style="max-width:960px;">
+    <h2 style="text-align:center;">Our Courses</h2>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:18px; margin-top:18px;">
+      <% courses.forEach(c => { %>
+        <a href="/courses/<%= c.slug %>" style="display:block; border:1px solid var(--border); border-radius:12px; overflow:hidden; text-decoration:none; color:inherit;">
+          <% if (c.thumbnail_url) { %><img src="<%= c.thumbnail_url %>" alt="<%= c.title %>" loading="lazy" style="width:100%; aspect-ratio:16/10; object-fit:cover;"><% } %>
+          <div style="padding:14px;">
+            <h3 style="margin:0 0 6px; font-size:1.05rem;"><%= c.title %></h3>
+            <% if (c.summary) { %><p style="margin:0 0 8px; color:var(--muted); font-size:.9rem;"><%= c.summary %></p><% } %>
+            <% if (c.price) { %><b><%= c.price %></b><% } %>
+          </div>
+        </a>
+      <% }) %>
+    </div>
+  </div>
+</section>
+<% } %>
+
+<section class="section" id="waitlist">
   <div class="container" style="max-width:640px; text-align:center;">
     <p style="letter-spacing:.14em; font-size:.78rem; text-transform:uppercase; color:var(--muted);">The <%= settings.site_name %> Studio Academy · Online &amp; Hyderabad</p>
     <h1>Master the Discipline of Light, Observation &amp; Realism</h1>
