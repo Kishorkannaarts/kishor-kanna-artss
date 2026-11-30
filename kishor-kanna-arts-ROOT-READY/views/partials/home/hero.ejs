@@ -1,11 +1,12 @@
 <%
   const _heroImg = settings.hero_image_url || ((typeof featured !== 'undefined' ? featured : []).filter(function (a) { return a.image; })[0] || {}).image;
 %>
-<!-- kk-hero v4: full-width image with text on it -->
+<!-- kk-hero v5: full image, text on it -->
 <style>
 .kkh{position:relative;overflow:hidden;display:flex;align-items:flex-end;min-height:clamp(680px,100svh,840px);background:#17120E;color:#fff;font-family:'Poppins',-apple-system,'Segoe UI',sans-serif;box-sizing:border-box}
 .kkh *{box-sizing:border-box}
 .kkh-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 12%;display:block}
+.kkh-art{display:none}
 .kkh-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,10,7,.10) 0%,rgba(15,10,7,.18) 45%,rgba(15,10,7,.92) 100%)}
 .kkh-inner{position:relative;z-index:2;width:100%;max-width:1280px;margin:0 auto;padding:0 18px 28px}
 .kkh-copy{max-width:640px}
@@ -27,15 +28,20 @@
  .kkh-actions{flex-direction:column}.kkh-btn{width:100%}
 }
 @media(min-width:900px){
- .kkh{align-items:center;min-height:clamp(600px,88vh,760px)}
- .kkh-shade{background:linear-gradient(100deg,rgba(15,10,7,.88) 0%,rgba(15,10,7,.62) 42%,rgba(15,10,7,.10) 80%)}
+ .kkh{align-items:center;min-height:clamp(620px,90vh,780px)}
+ .kkh-bg{filter:blur(26px) brightness(.8);transform:scale(1.15);object-position:center}
+ .kkh-art{display:block;position:absolute;z-index:1;top:28px;bottom:28px;right:max(24px,calc((100% - 1280px)/2 + 24px));height:calc(100% - 56px);width:auto;max-width:44%;object-fit:contain;border-radius:6px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+ .kkh-shade{background:linear-gradient(100deg,rgba(15,10,7,.78) 0%,rgba(15,10,7,.45) 55%,rgba(15,10,7,.25) 100%)}
  .kkh-inner{padding:72px 24px}
- .kkh-feats{display:flex;flex-wrap:wrap;gap:14px 24px}
+ .kkh-copy{max-width:min(560px,50%)}
+ .kkh-feats{display:flex;flex-wrap:wrap;gap:14px 22px}
  .kkh-lead{font-size:1.02rem}
+ .kkh-btn{padding:12px 20px;font-size:.88rem}
 }
 </style>
 <section class="kkh">
   <% if (_heroImg) { %><img class="kkh-bg" src="<%= cld(_heroImg, 'c_limit,w_1600') %>" alt="Handmade portrait by <%= settings.site_name %>" fetchpriority="high" decoding="async"><% } %>
+  <% if (_heroImg) { %><img class="kkh-art" src="<%= cld(_heroImg, 'c_limit,w_1100') %>" alt="" aria-hidden="true" decoding="async"><% } %>
   <div class="kkh-shade"></div>
   <div class="kkh-inner">
     <div class="kkh-copy">
