@@ -10,7 +10,7 @@
     <% if (typeof refCode !== 'undefined' && refCode) { %>
       <div class="alert alert-success" style="margin-bottom:16px;">You were invited by a friend — create your account to unlock your first-order discount! 🎁</div>
     <% } %>
-    <form action="/account/signup" method="POST">
+    <form action="/account/signup<%= typeof next !== 'undefined' && next ? '?next=' + encodeURIComponent(next) : '' %>" method="POST">
       <div class="form-group"><label>Full Name</label><input type="text" name="name" value="<%= old.name || '' %>" required autofocus></div>
       <div class="form-group"><label>Email</label><input type="email" name="email" value="<%= old.email || '' %>" required></div>
       <div class="form-group"><label>Phone</label><input type="text" name="phone" value="<%= old.phone || '' %>"></div>
