@@ -1,9 +1,9 @@
 <style>
-#order-cta .cta-btns{display:flex;flex-wrap:wrap;justify-content:center;gap:14px}
-#order-cta .cta-btns .btn{margin:0!important}
+#order-cta .cta-btns{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:14px;width:100%}
+#order-cta .cta-btns .btn{margin:0!important;float:none!important}
 @media(max-width:639px){
- #order-cta .cta-btns{flex-direction:column;align-items:stretch;gap:14px;max-width:420px;margin:0 auto}
- #order-cta .cta-btns .btn{width:100%;justify-content:center;text-align:center}
+ #order-cta .cta-btns{flex-direction:column;align-items:center;gap:14px}
+ #order-cta .cta-btns .btn{box-sizing:border-box;width:min(100%,320px)!important;max-width:none!important;justify-content:center;text-align:center;margin-left:auto!important;margin-right:auto!important}
 }
 </style>
 <section class="section cta-final" id="order-cta">
