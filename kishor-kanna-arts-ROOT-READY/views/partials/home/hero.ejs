@@ -1,53 +1,56 @@
 <%
-  const _heroImg = settings.hero_image_url;
-  const _pics = (typeof featured !== 'undefined' ? featured : []).filter(function (a) { return a.image; }).slice(0, 3);
+  const _heroImg = settings.hero_image_url || ((typeof featured !== 'undefined' ? featured : []).filter(function (a) { return a.image; })[0] || {}).image;
 %>
-<!-- kk-hero v3: image on top -->
+<!-- kk-hero v4: full-width image with text on it -->
 <style>
-/* ---------- Image on top, text below (tablet, phone, and "desktop site" on phones) ---------- */
-.kk-frame{width:fit-content;max-width:100%;margin:0 auto}
-.kk-frame img{width:auto;max-width:100%;max-height:70vh;margin:0 auto}
-@media(max-width:1100px){
- .kk-hero-inner{grid-template-columns:1fr;padding:32px 24px 36px;gap:28px;justify-items:center}
- .kk-art{order:-1;width:100%;max-width:560px;margin:0 auto}
- .kk-copy{text-align:center;width:100%;display:flex;flex-direction:column;align-items:center}
- .kk-hero .kk-lead{margin-left:auto;margin-right:auto;max-width:560px!important}
- .kk-actions,.kk-feats{justify-content:center}
-}
+.kkh{position:relative;overflow:hidden;display:flex;align-items:flex-end;min-height:clamp(680px,100svh,840px);background:#17120E;color:#fff;font-family:'Poppins',-apple-system,'Segoe UI',sans-serif;box-sizing:border-box}
+.kkh *{box-sizing:border-box}
+.kkh-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 12%;display:block}
+.kkh-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,10,7,.10) 0%,rgba(15,10,7,.18) 45%,rgba(15,10,7,.92) 100%)}
+.kkh-inner{position:relative;z-index:2;width:100%;max-width:1280px;margin:0 auto;padding:0 18px 28px}
+.kkh-copy{max-width:640px}
+.kkh h1{font-family:'Playfair Display',Georgia,serif;font-weight:700;font-size:clamp(1.9rem,6vw,3.4rem);line-height:1.15;margin:0 0 14px;color:#fff;text-shadow:0 2px 16px rgba(0,0,0,.45)}
+.kkh h1 .kkh-script{font-family:'Great Vibes','Playfair Display',cursive;font-weight:400;font-size:1.35em;line-height:.8;color:var(--color-gold-light,#E4C878);padding:0 .06em}
+.kkh-lead{font-size:.95rem;line-height:1.6;margin:0 0 20px;color:rgba(255,255,255,.92);max-width:480px}
+.kkh-actions{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+.kkh-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:13px 26px;border-radius:100px;font-weight:600;font-size:.92rem;text-decoration:none;white-space:nowrap;border:1.5px solid transparent;transition:transform .25s,box-shadow .25s,background .25s}
+.kkh-btn:hover{transform:translateY(-2px)}
+.kkh-btn svg{width:18px;height:18px;fill:currentColor;flex:none}
+.kkh-btn-gold{background:linear-gradient(135deg,var(--color-gold,#c99a3a),var(--color-gold-light,#E4C878));color:#221a10}
+.kkh-btn-gold:hover{box-shadow:var(--shadow-gold,0 10px 30px rgba(201,154,58,.28));color:#221a10}
+.kkh-btn-line{color:#fff;border-color:rgba(255,255,255,.6);background:rgba(255,255,255,.06)}
+.kkh-btn-line:hover{background:rgba(255,255,255,.18);color:#fff;border-color:#fff}
+.kkh-feats{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}
+.kkh-feats li{display:flex;align-items:center;gap:9px;font-size:.74rem;line-height:1.3;color:rgba(255,255,255,.95)}
+.kkh-feats svg{width:26px;height:26px;flex:none;stroke:var(--color-gold-light,#E4C878);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:640px){
- .kk-hero-inner{padding:20px 16px 28px}
- .kk-frame img{max-height:62vh}
- .kk-actions{width:100%}
- .kk-feats{text-align:left;width:100%}
+ .kkh-actions{flex-direction:column}.kkh-btn{width:100%}
+}
+@media(min-width:900px){
+ .kkh{align-items:center;min-height:clamp(600px,88vh,760px)}
+ .kkh-shade{background:linear-gradient(100deg,rgba(15,10,7,.88) 0%,rgba(15,10,7,.62) 42%,rgba(15,10,7,.10) 80%)}
+ .kkh-inner{padding:72px 24px}
+ .kkh-feats{display:flex;flex-wrap:wrap;gap:14px 24px}
+ .kkh-lead{font-size:1.02rem}
 }
 </style>
-<section class="kk-hero">
-  <div class="kk-hero-inner">
-    <div class="kk-copy">
-      <h1>Your Favourite Memories, Drawn by <span class="kk-script">Hand</span> and Made to Last.</h1>
-      <p class="kk-lead">Turn your cherished photographs into handcrafted portraits — a perfect gift for your loved ones or a beautiful addition to your home.</p>
-      <div class="kk-actions">
-        <a class="kk-btn kk-btn-primary" href="/order"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.1 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4c0-4.4-4-7.4-9-7.4zM7.5 12a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm3-4a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm5 0a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6z"/></svg>Create Your Portrait <span aria-hidden="true">→</span></a>
-        <a class="kk-btn kk-btn-ghost" href="/portfolio"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>Explore Our Artwork</a>
+<section class="kkh">
+  <% if (_heroImg) { %><img class="kkh-bg" src="<%= cld(_heroImg, 'c_limit,w_1600') %>" alt="Handmade portrait by <%= settings.site_name %>" fetchpriority="high" decoding="async"><% } %>
+  <div class="kkh-shade"></div>
+  <div class="kkh-inner">
+    <div class="kkh-copy">
+      <h1>Your Favourite Memories, Drawn by <span class="kkh-script">Hand</span> and Made to Last.</h1>
+      <p class="kkh-lead">Turn your cherished photographs into handcrafted portraits — a perfect gift for your loved ones or a beautiful addition to your home.</p>
+      <div class="kkh-actions">
+        <a class="kkh-btn kkh-btn-gold" href="/order"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.1 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4c0-4.4-4-7.4-9-7.4zM7.5 12a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm3-4a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm5 0a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6z"/></svg>Create Your Portrait <span aria-hidden="true">→</span></a>
+        <a class="kkh-btn kkh-btn-line" href="/portfolio"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>Explore Our Artwork</a>
       </div>
-      <ul class="kk-feats">
+      <ul class="kkh-feats">
         <li><svg viewBox="0 0 24 24"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M9 3l3 18M15 3l-3 18"/></svg><span>Premium<br>Handmade Art</span></li>
         <li><svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Preview &amp; Approval<br>Before Payment</span></li>
         <li><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13M12 8S9 8 8 6s1-3 2.5-2S12 8 12 8zm0 0s3 0 4-2-1-3-2.5-2S12 8 12 8z"/></svg><span>Perfect for Gifting<br>&amp; Keepsakes</span></li>
         <li><svg viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 9h4l4 4v3h-8z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Delivery Across<br>India</span></li>
       </ul>
-    </div>
-    <div class="kk-art <%= _pics.length ? '' : 'kk-art-solo' %>">
-      <svg class="kk-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z"/></svg>
-      <figure class="kk-frame">
-        <% if (_heroImg) { %><img src="<%= cld(_heroImg, 'c_limit,w_1100') %>" alt="Handmade portrait by <%= settings.site_name %>" fetchpriority="high" decoding="async">
-        <% } else if (_pics[0]) { %><img src="<%= cld(_pics[0].image, 'c_limit,w_1100') %>" alt="Handmade portrait" fetchpriority="high" decoding="async"><% } %>
-      </figure>
-      <% if (_pics.length) { %>
-      <div class="kk-polas" aria-hidden="true">
-        <% _pics.slice(0, 3).forEach(function (a) { %><div class="kk-pola"><img src="<%= cld(a.image, 'c_limit,w_300,h_300') %>" alt="" loading="lazy" decoding="async"></div><% }) %>
-      </div>
-      <% } %>
     </div>
   </div>
 </section>
