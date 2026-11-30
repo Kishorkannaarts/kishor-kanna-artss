@@ -171,3 +171,27 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 });
+
+// ---- YouTube embeds: autoplay (muted) when visible, pause when scrolled away ----
+(function () {
+  function cmd(f, func) {
+    try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: func, args: '' }), 'https://www.youtube.com'); } catch (e) {}
+  }
+  function isYT(f) { return f.src && f.src.indexOf('youtube.com/embed/') > -1 && f.src.indexOf('enablejsapi=1') > -1; }
+  if (!('IntersectionObserver' in window)) return;
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      var f = en.target;
+      cmd(f, en.isIntersecting ? 'playVideo' : 'pauseVideo');
+    });
+  }, { threshold: 0.5 });
+  function watch(f) {
+    if (f.__ytWatched || !isYT(f)) return;
+    f.__ytWatched = true;
+    io.observe(f);
+    f.addEventListener('load', function () { setTimeout(function () { var r = f.getBoundingClientRect(); if (r.top < innerHeight && r.bottom > 0) cmd(f, 'playVideo'); }, 800); });
+  }
+  function scan() { document.querySelectorAll('iframe').forEach(watch); }
+  document.addEventListener('DOMContentLoaded', scan);
+  window.addEventListener('load', scan);
+})();
