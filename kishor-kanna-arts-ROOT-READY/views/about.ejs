@@ -89,7 +89,7 @@
       <% videos.forEach(v => { %>
         <div class="video-card">
           <div style="aspect-ratio:16/9; border-radius:10px; overflow:hidden;">
-            <iframe src="<%= v.embed_url %>" title="<%= v.title %>" loading="lazy" frameborder="0" allowfullscreen style="width:100%; height:100%;"></iframe>
+            <iframe referrerpolicy="strict-origin-when-cross-origin" src="<%= v.embed_url %>" title="<%= v.title %>" loading="lazy" frameborder="0" allowfullscreen style="width:100%; height:100%;"></iframe>
           </div>
           <p style="margin-top:8px; font-weight:600; font-size:0.9rem;"><%= v.title %></p>
         </div>

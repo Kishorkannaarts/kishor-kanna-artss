@@ -44,7 +44,7 @@
       <% const idx = lessons.findIndex(l => l.id === current.id); const prev = lessons[idx - 1], nxt = lessons[idx + 1]; const isDone = completed.includes(current.id); %>
       <div class="ln-grid">
         <div>
-          <div class="ln-video"><iframe src="<%= current.embed_url %>" allowfullscreen title="<%= current.title %>"></iframe></div>
+          <div class="ln-video"><iframe referrerpolicy="strict-origin-when-cross-origin" src="<%= current.embed_url %>" allowfullscreen title="<%= current.title %>"></iframe></div>
           <h2 class="ln-title"><%= idx + 1 %>. <%= current.title %></h2>
           <% if (current.description) { %><p class="ln-note"><%= current.description %></p><% } %>
 

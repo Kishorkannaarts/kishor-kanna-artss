@@ -56,7 +56,7 @@
     <% if (settings.google_maps_embed) { %>
       <div style="margin:36px auto 0;">
         <h3 style="text-align:center;">Find Us</h3>
-        <iframe src="<%= settings.google_maps_embed %>" width="100%" height="360" style="border:0; border-radius:14px;" allowfullscreen="" loading="lazy"></iframe>
+        <iframe referrerpolicy="strict-origin-when-cross-origin" src="<%= settings.google_maps_embed %>" width="100%" height="360" style="border:0; border-radius:14px;" allowfullscreen="" loading="lazy"></iframe>
       </div>
     <% } %>
 

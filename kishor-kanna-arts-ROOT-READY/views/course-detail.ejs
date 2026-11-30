@@ -49,7 +49,7 @@
 
         <div class="cd-video">
           <% if (course.trailer_embed) { %>
-            <iframe src="<%= course.trailer_embed %>" loading="lazy" allowfullscreen title="<%= course.title %> preview"></iframe>
+            <iframe referrerpolicy="strict-origin-when-cross-origin" src="<%= course.trailer_embed %>" loading="lazy" allowfullscreen title="<%= course.title %> preview"></iframe>
           <% } else if (course.thumbnail_url) { %>
             <img src="<%= course.thumbnail_url %>" alt="<%= course.title %>">
           <% } %>
@@ -73,7 +73,7 @@
                 <h3><%= l.title %></h3>
                 <% if (enrolled) { %><span class="cd-tag">Unlocked</span><% } else if (l.is_free) { %><span class="cd-tag">Free preview</span><% } else { %><span class="cd-tag lock">🔒 Locked</span><% } %>
               </div>
-              <% if (l.embed) { %><div class="cd-video" style="margin-top:12px;"><iframe src="<%= l.embed %>" loading="lazy" allowfullscreen title="<%= l.title %>"></iframe></div><% } %>
+              <% if (l.embed) { %><div class="cd-video" style="margin-top:12px;"><iframe referrerpolicy="strict-origin-when-cross-origin" src="<%= l.embed %>" loading="lazy" allowfullscreen title="<%= l.title %>"></iframe></div><% } %>
               <% if (l.description && (enrolled || l.is_free)) { %><p class="cd-note"><%= l.description %></p><% } %>
             </div>
           <% }) %>
