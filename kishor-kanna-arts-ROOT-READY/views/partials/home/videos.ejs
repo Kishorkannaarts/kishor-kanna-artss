@@ -13,7 +13,7 @@
               <h3><%= v.title %></h3>
               <% if (v.embed_url) { %>
                 <div class="video-facade">
-                  <iframe src="<%= v.embed_url %>" title="<%= v.title %>" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="position:absolute; inset:0; width:100%; height:100%; border:0;"></iframe>
+                  <iframe referrerpolicy="strict-origin-when-cross-origin" src="<%= v.embed_url %>" title="<%= v.title %>" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="position:absolute; inset:0; width:100%; height:100%; border:0;"></iframe>
                 </div>
               <% } else { %>
                 <div class="video-fallback">
