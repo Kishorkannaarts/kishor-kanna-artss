@@ -11,8 +11,15 @@
 #styles .style-card-price{margin-top:3px;min-height:1.3em;font-size:.82rem;font-weight:600;color:var(--color-gold,#c99a3a)}
 #styles .style-card-desc{margin:4px 0 14px;min-height:2.7em;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
 #styles .style-card-btn{margin-top:auto;min-height:40px;padding:8px 10px;font-size:.8rem;line-height:1.25;align-self:stretch;width:100%;justify-content:center;white-space:normal;text-align:center}
-/* phones: swipe row, ~2 tiles visible */
-#styles .style-grid{grid-auto-columns:minmax(150px,46%);gap:14px}
+/* phones: 3-column grid (3 x 3), compact tiles, no swiping */
+@media(max-width:639px){
+ #styles .style-grid{display:grid;grid-auto-flow:row;grid-auto-columns:unset;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;overflow:visible;padding:4px 0}
+ #styles .style-slider-arrow{display:none!important}
+ #styles .style-card{padding:6px 6px 10px;border-radius:12px}
+ #styles .style-card-name{margin-top:8px;font-size:.74rem;line-height:1.25}
+ #styles .style-card-price{font-size:.68rem;min-height:0}
+ #styles .style-card-desc,#styles .style-card-btn{display:none}
+}
 /* tablet + desktop: centred wrapping rows, 3 per row, 6 per row on wide screens */
 @media(min-width:640px){
  #styles .style-grid{display:flex;flex-wrap:wrap;justify-content:center;gap:20px;overflow:visible}

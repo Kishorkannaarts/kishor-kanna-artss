@@ -1,11 +1,21 @@
+<style>
+#order-cta .cta-btns{display:flex;flex-wrap:wrap;justify-content:center;gap:14px}
+#order-cta .cta-btns .btn{margin:0!important}
+@media(max-width:639px){
+ #order-cta .cta-btns{flex-direction:column;align-items:stretch;gap:14px;max-width:420px;margin:0 auto}
+ #order-cta .cta-btns .btn{width:100%;justify-content:center;text-align:center}
+}
+</style>
 <section class="section cta-final" id="order-cta">
   <div class="container">
     <h2><%= sec.heading %></h2>
     <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <div class="cta-btns">
     <a class="btn btn-lg" href="<%= sec.btnUrl || '/order' %>"><%= sec.btn || 'Order Now' %></a>
     <% if (settings.whatsapp_number) { %>
-      <a class="btn btn-outline btn-outline-onimage btn-lg" style="margin-left:10px;" href="https://wa.me/<%= settings.whatsapp_number.replace(/[^0-9]/g,'') %>?text=<%= encodeURIComponent(settings.whatsapp_default_message || 'Hi! I would like to know more about custom artwork.') %>" target="_blank" rel="noopener">Ask on WhatsApp</a>
+      <a class="btn btn-outline btn-outline-onimage btn-lg" href="https://wa.me/<%= settings.whatsapp_number.replace(/[^0-9]/g,'') %>?text=<%= encodeURIComponent(settings.whatsapp_default_message || 'Hi! I would like to know more about custom artwork.') %>" target="_blank" rel="noopener">Ask on WhatsApp</a>
     <% } %>
+    </div>
     <ul class="cta-trust"><li>100% hand-drawn</li><li>Approve before final payment</li><li>Tracked delivery across India</li></ul>
   </div>
 </section>
