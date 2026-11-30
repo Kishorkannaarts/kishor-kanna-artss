@@ -13,19 +13,33 @@
 
     <div style="overflow-x:auto;">
     <table style="margin-bottom:30px;">
-      <tr><th>Student</th><th>Course</th><th>Status</th><th>How</th><th>Amount</th><th>Date</th><th></th></tr>
+      <tr><th>Student</th><th>Course</th><th>Progress</th><th>Status</th><th>How</th><th>Amount</th><th>Date</th><th></th></tr>
       <% rows.forEach(r => { %>
         <tr>
           <td><%= r.student ? r.student.name : '(deleted account)' %><br><small><%= r.student ? r.student.email : '' %></small></td>
           <td><%= r.course ? r.course.title : '(deleted course)' %></td>
+          <td><%= r.status === 'paid' ? (r.done + '/' + r.total + (r.total && r.done === r.total ? ' ✓' : '')) : '-' %></td>
           <td><%= r.status === 'paid' ? 'Active' : 'Payment pending' %></td>
           <td><%= r.method === 'razorpay' ? 'Online' : (r.method === 'manual' ? 'Added by you' : 'Free') %></td>
           <td><%= r.amount ? '₹' + r.amount : '-' %></td>
           <td><%= r.created_at ? new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-' %></td>
           <td><form action="/admin/course-students/<%= r.id %>/revoke" method="POST" onsubmit="return confirm('Remove this student\'s access?');"><button class="btn btn-danger btn-sm" type="submit">Remove</button></form></td>
         </tr>
+        <% if (r.submissions && r.submissions.length) { %>
+          <tr><td colspan="8" style="background:var(--panel);">
+            <b style="font-size:.85rem;">Sketches from <%= r.student ? r.student.name : 'student' %> (<%= r.submissions.length %>)</b>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
+              <% r.submissions.slice().reverse().forEach(sb => { %>
+                <a href="<%= sb.url %>" target="_blank" rel="noopener" style="display:block; width:110px; font-size:.7rem; text-decoration:none; color:inherit;">
+                  <img src="<%= sb.url %>" alt="" loading="lazy" style="width:110px; height:110px; object-fit:cover; border-radius:8px; display:block;">
+                  <%= sb.note || '' %>
+                </a>
+              <% }) %>
+            </div>
+          </td></tr>
+        <% } %>
       <% }) %>
-      <% if (rows.length === 0) { %><tr><td colspan="7">No students yet.</td></tr><% } %>
+      <% if (rows.length === 0) { %><tr><td colspan="8">No students yet.</td></tr><% } %>
     </table>
     </div>
 
