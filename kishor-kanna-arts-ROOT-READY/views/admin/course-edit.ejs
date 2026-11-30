@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Edit Course | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'courses' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1><%= course.title %></h1></div>
+    <p><a href="/admin/courses">&larr; All courses</a>
+      <% if (course.status === 'published') { %> · <a href="/courses/<%= course.slug %>" target="_blank">View on website</a><% } %></p>
+    <% if (error) { %><div class="alert alert-error"><%= error %></div><% } %>
+
+    <h2 style="font-size:1.1rem;">Course details</h2>
+    <form class="admin-form" action="/admin/courses/<%= course.id %>/update" method="POST" enctype="multipart/form-data">
+      <div class="form-group"><label>Course title</label><input type="text" name="title" value="<%= course.title %>" required maxlength="120"></div>
+      <div class="form-group"><label>Short line</label><input type="text" name="summary" value="<%= course.summary || '' %>" maxlength="300"></div>
+      <div class="form-group"><label>Full description</label><textarea name="description" rows="5" maxlength="5000"><%= course.description || '' %></textarea></div>
+      <div class="form-group"><label>Price</label><input type="text" name="price" value="<%= course.price || '' %>" maxlength="40"></div>
+      <div class="form-group"><label>Track</label>
+        <select name="track"><option value="">None</option>
+          <% COURSE_TRACKS.forEach(t => { %><option value="<%= t %>" <%= course.track === t ? 'selected' : '' %>><%= t %></option><% }) %>
+        </select>
+      </div>
+      <div class="form-group"><label>Cover image <%= course.thumbnail_url ? '(current one shown below, upload to replace)' : '' %></label>
+        <% if (course.thumbnail_url) { %><img src="<%= course.thumbnail_url %>" alt="" style="max-width:160px; display:block; margin-bottom:6px; border-radius:8px;"><% } %>
+        <input type="file" name="thumbnail" accept="image/*">
+      </div>
+      <div class="form-group"><label>Status</label>
+        <select name="status">
+          <option value="draft" <%= course.status !== 'published' ? 'selected' : '' %>>Draft (hidden from website)</option>
+          <option value="published" <%= course.status === 'published' ? 'selected' : '' %>>Published (visible on Courses page)</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" type="submit">Save Course</button>
+    </form>
+
+    <h2 style="font-size:1.1rem; margin-top:34px;">Lessons (<%= lessons.length %>)</h2>
+    <p style="color:var(--muted); font-size:0.9rem;">Paste a YouTube, Vimeo or Google Drive video link. For paid lessons, upload to YouTube as <b>Unlisted</b> so only your website can show them. Tick "Free preview" for lessons anyone can watch; the rest show as locked.</p>
+
+    <% lessons.forEach(l => { %>
+      <form class="admin-form" action="/admin/courses/<%= course.id %>/lessons/<%= l.id %>/update" method="POST" style="border:1px solid var(--border); border-radius:10px; padding:14px; margin-bottom:12px;">
+        <div class="form-group"><label>Order no.</label><input type="number" name="position" value="<%= l.position %>" min="1" style="max-width:90px;"></div>
+        <div class="form-group"><label>Lesson title</label><input type="text" name="title" value="<%= l.title %>" maxlength="120" required></div>
+        <div class="form-group"><label>Video link</label><input type="url" name="video_url" value="<%= l.video_url %>" required></div>
+        <div class="form-group"><label>Notes (optional)</label><textarea name="description" rows="2" maxlength="2000"><%= l.description || '' %></textarea></div>
+        <label><input type="checkbox" name="is_free" <%= l.is_free ? 'checked' : '' %>> Free preview</label>
+        <div style="margin-top:10px;"><button class="btn btn-primary btn-sm" type="submit">Save Lesson</button></div>
+      </form>
+      <form action="/admin/courses/<%= course.id %>/lessons/<%= l.id %>/delete" method="POST" onsubmit="return confirm('Delete this lesson?');" style="margin:-4px 0 20px;">
+        <button class="btn btn-danger btn-sm" type="submit">Delete lesson above</button>
+      </form>
+    <% }) %>
+    <% if (lessons.length === 0) { %><p>No lessons yet.</p><% } %>
+
+    <h2 style="font-size:1.1rem;">Add Lesson</h2>
+    <form class="admin-form" action="/admin/courses/<%= course.id %>/lessons/add" method="POST">
+      <div class="form-group"><label>Order no. (leave blank to add at the end)</label><input type="number" name="position" min="1" style="max-width:90px;"></div>
+      <div class="form-group"><label>Lesson title</label><input type="text" name="title" required maxlength="120"></div>
+      <div class="form-group"><label>Video link</label><input type="url" name="video_url" required placeholder="https://youtube.com/..."></div>
+      <div class="form-group"><label>Notes (optional)</label><textarea name="description" rows="2" maxlength="2000"></textarea></div>
+      <label><input type="checkbox" name="is_free"> Free preview</label>
+      <div style="margin-top:10px;"><button class="btn btn-primary" type="submit">Add Lesson</button></div>
+    </form>
+
+    <form action="/admin/courses/<%= course.id %>/delete" method="POST" onsubmit="return confirm('Delete this whole course and all its lessons?');" style="margin-top:40px;">
+      <button class="btn btn-danger btn-sm" type="submit">Delete entire course</button>
+    </form>
+  </div>
+</div>
+</body></html>

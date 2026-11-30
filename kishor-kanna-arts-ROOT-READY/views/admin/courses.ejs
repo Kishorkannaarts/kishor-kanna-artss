@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Courses | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'courses' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Courses</h1></div>
+    <%- include('partials/page-help') %>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Create a course, add video lessons, then publish it. Published courses appear on your <a href="/courses" target="_blank">Courses</a> page.</p>
+
+    <div style="overflow-x:auto;">
+    <table style="margin-bottom:30px;">
+      <tr><th>Course</th><th>Lessons</th><th>Price</th><th>Status</th><th>Actions</th></tr>
+      <% courses.forEach(c => { %>
+        <tr>
+          <td><%= c.title %></td>
+          <td><%= counts[c.id] || 0 %></td>
+          <td><%= c.price || '-' %></td>
+          <td><%= c.status === 'published' ? 'Published' : 'Draft (hidden)' %></td>
+          <td>
+            <a class="btn btn-sm" href="/admin/courses/<%= c.id %>">Edit / Add lessons</a>
+            <% if (c.status === 'published') { %><a class="btn btn-sm" href="/courses/<%= c.slug %>" target="_blank">View</a><% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (courses.length === 0) { %><tr><td colspan="5">No courses yet. Add your first one below.</td></tr><% } %>
+    </table>
+    </div>
+
+    <h2 style="font-size:1.1rem;">Add Course</h2>
+    <form class="admin-form" action="/admin/courses/add" method="POST" enctype="multipart/form-data">
+      <div class="form-group"><label>Course title</label><input type="text" name="title" required maxlength="120" placeholder="e.g. Pencil Portrait Foundations"></div>
+      <div class="form-group"><label>Short line (shown on the card)</label><input type="text" name="summary" maxlength="300"></div>
+      <div class="form-group"><label>Full description</label><textarea name="description" rows="5" maxlength="5000"></textarea></div>
+      <div class="form-group"><label>Price (type it as you want it shown, e.g. ₹2,999 or Free)</label><input type="text" name="price" maxlength="40"></div>
+      <div class="form-group"><label>Track</label>
+        <select name="track"><option value="">None</option><% COURSE_TRACKS.forEach(t => { %><option value="<%= t %>"><%= t %></option><% }) %></select>
+      </div>
+      <div class="form-group"><label>Cover image</label><input type="file" name="thumbnail" accept="image/*"></div>
+      <button class="btn btn-primary" type="submit">Create Course (saved as hidden draft)</button>
+    </form>
+  </div>
+</div>
+</body></html>
