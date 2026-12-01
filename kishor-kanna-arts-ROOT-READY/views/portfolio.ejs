@@ -26,6 +26,23 @@
     var sel = opts.find(function (o) { return o.art === g.items[0] && o.own; }) || opts.find(function (o) { return o.own; }) || opts[0];
     finalCards.push({ a: sel.art, opts: opts, sel: sel });
   });
+  // Art types that have prices (and maybe an image) but no artwork added yet still get a card.
+  if (!(typeof searchQuery !== 'undefined' && searchQuery)) {
+    (services || []).forEach(function (svc) {
+      var k = _key(svc.title);
+      if (_gi[k] !== undefined) return;
+      if (activeCategory && _key(activeCategory) !== k) return;
+      if (!(categories || []).some(function (c) { return _key(c) === k; })) return;
+      var art = { id: '', title: svc.title, description: svc.description || '', image: svc.image || '', category: svc.title, size: '', price: '' };
+      var opts = [];
+      (sizes || []).forEach(function (sz) {
+        if (_key(sz) === 'custom') return;
+        var p = parseFloat(String(priceForSize(svc, sz) || '').replace(/[^0-9.]/g, ''));
+        if (p > 0) opts.push({ size: sz, price: p, art: art, own: false });
+      });
+      if (opts.length) finalCards.push({ a: art, opts: opts, sel: opts[0] });
+    });
+  }
 %>
 <%- include('partials/header') %>
 
@@ -90,13 +107,13 @@
               var _sizeList = _opts.length ? _opts.map(function (o) { return o.size; }).join('|') : (a.size || '');
           %>
             <div class="card" style="position:relative;" data-category="<%= a.category %>" data-size="<%= _sizeList %>" data-price="<%= _minPrice %>" data-order="<%= i %>">
-              <a href="/portfolio/<%= a.id %>" class="card-img-link">
+              <a href="<%= a.id ? '/portfolio/' + a.id : '#' %>" class="card-img-link">
                 <img src="<%= a.image ? cld(a.image, 'w_800') : 'https://placehold.co/400x300?text=Artwork' %>" alt="<%= a.title %>" loading="lazy" decoding="async" class="lightbox-trigger card-img" data-full="<%= a.image ? cld(a.image, 'w_1500') : 'https://placehold.co/1200x1200?text=Artwork' %>" data-title="<%= a.title %>" data-category="<%= a.category %>">
               </a>
               <button type="button" class="lightbox-open-btn" aria-label="View <%= a.title %> fullscreen" data-full="<%= a.image ? cld(a.image, 'w_1500') : 'https://placehold.co/1200x1200?text=Artwork' %>" data-title="<%= a.title %>" data-category="<%= a.category %>">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
               </button>
-              <% if (isCustomer) { %>
+              <% if (!a.id) { %><% } else if (isCustomer) { %>
                 <% const wished = typeof wishlistIds !== 'undefined' && wishlistIds.includes(a.id); %>
                 <form action="/wishlist/<%= a.id %>/toggle" method="POST" class="wishlist-heart-form">
                   <input type="hidden" name="redirect_to" value="/portfolio<%= activeCategory ? '?category=' + encodeURIComponent(activeCategory) : '' %>">
@@ -109,7 +126,7 @@
                 <span class="tag"><%= a.category %></span>
                 <% if (a.sold) { %><span style="margin-left:8px; color:#a2231d; font-weight:600; font-size:.85rem;">● Sold</span>
                 <% } else if (a.artwork_mode === 'original') { %><span style="margin-left:8px; color:#2f7a4a; font-weight:600; font-size:.85rem;">● Available original</span><% } %>
-                <h3><a href="/portfolio/<%= a.id %>" class="card-title-link" style="color:inherit; text-decoration:none;"><%= a.title %></a></h3>
+                <h3><a href="<%= a.id ? '/portfolio/' + a.id : '#' %>" class="card-title-link" style="color:inherit; text-decoration:none;"><%= a.title %></a></h3>
                 <p class="card-desc"><%= a.description %></p>
                 <% if (_opts.length) { %>
                   <div class="spp" data-art="<%= a.category %>">
@@ -212,10 +229,11 @@
       if (img && btn.dataset.img) { img.src = btn.dataset.img; img.alt = btn.dataset.title; img.setAttribute('data-full', btn.dataset.full); img.setAttribute('data-title', btn.dataset.title); }
       var lb = card.querySelector('.lightbox-open-btn');
       if (lb) { lb.setAttribute('data-full', btn.dataset.full); lb.setAttribute('data-title', btn.dataset.title); }
-      var il = card.querySelector('.card-img-link'); if (il) il.href = '/portfolio/' + btn.dataset.id;
-      var tl = card.querySelector('.card-title-link'); if (tl) { tl.href = '/portfolio/' + btn.dataset.id; tl.textContent = btn.dataset.title; }
+      var hasId = !!btn.dataset.id;
+      var il = card.querySelector('.card-img-link'); if (il) il.href = hasId ? '/portfolio/' + btn.dataset.id : '#';
+      var tl = card.querySelector('.card-title-link'); if (tl) { tl.href = hasId ? '/portfolio/' + btn.dataset.id : '#'; tl.textContent = btn.dataset.title; }
       var dsc = card.querySelector('.card-desc'); if (dsc) dsc.textContent = btn.dataset.desc || '';
-      var wf = card.querySelector('form.wishlist-heart-form'); if (wf) wf.action = '/wishlist/' + btn.dataset.id + '/toggle';
+      var wf = card.querySelector('form.wishlist-heart-form'); if (wf && hasId) wf.action = '/wishlist/' + btn.dataset.id + '/toggle';
       var order = card.querySelector('.spp-order');
       if (order) order.href = '/order?art_type=' + encodeURIComponent(box.dataset.art) + '&size=' + encodeURIComponent(btn.dataset.size);
     });
