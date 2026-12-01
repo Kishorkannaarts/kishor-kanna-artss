@@ -102,14 +102,20 @@ function priceForSize(service, size) {
   return '';
 }
 
-// ---- Add-on pricing (server is the source of truth; order.ejs mirrors these) ----
-// Frame price is a flat add-on. Face count multiplies the base portrait price
-// (more faces = more hours). Edit the numbers here to change pricing.
-const FRAME_PRICES = { 'No Frame': 0, 'Wooden Frame': 499, 'Premium Frame': 999 };
-const FACE_MULTIPLIERS = { '1': 1, '2': 1.35, '3': 1.65 };
-// Optional rush delivery add-on (commissions only).
-const EXPRESS_FEE = 499;
+// ---- Add-on pricing ----
+// Frame, number-of-people multipliers, custom/express fees and worldwide delivery
+// charges are no longer hard-coded: they are edited in Admin > Delivery & Extra
+// Charges and calculated by public/js/pricing-core.js (see services/pricing.js).
 const FACE_LABELS = { '1': '1 person', '2': '2 people / couple', '3': '3+ people / family' };
+
+// Phone numbers can now be international: keep digits and one leading "+",
+// drop spaces/dashes/brackets. Used for orders AND order tracking so both
+// sides always compare the same cleaned string.
+function cleanPhone(raw) {
+  const t = String(raw == null ? '' : raw).trim();
+  const digits = t.replace(/\D/g, '');
+  return (t.startsWith('+') ? '+' : '') + digits;
+}
 
 // Returns the artwork if it can be bought directly as a ready-made original.
 async function getBuyableOriginal(artworkId) {
@@ -242,10 +248,8 @@ module.exports = {
   genOrderCode,
   legacyPriceKey,
   priceForSize,
-  FRAME_PRICES,
-  FACE_MULTIPLIERS,
   FACE_LABELS,
-  EXPRESS_FEE,
+  cleanPhone,
   getBuyableOriginal,
   getAllServices,
   extractPrices,
