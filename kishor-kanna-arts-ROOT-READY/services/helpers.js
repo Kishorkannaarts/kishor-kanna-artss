@@ -150,6 +150,30 @@ async function getAllServices() {
     const withImage = list.find(sv => sv.image);
     merged.push(Object.assign({}, list[0], { prices, image: list[0].image || (withImage && withImage.image) || null, duplicate_ids: list.map(sv => sv.id) }));
   });
+
+  // Artworks carry a category, size and price too. Use them to fill any size the price
+  // list doesn't cover, so the shop cards, order form and server quote all agree.
+  // A price typed in Services always wins over one derived from an artwork.
+  try {
+    const [artworks, sizeList] = await Promise.all([
+      db.normalize(await db.find('artworks', {}, { created_at: -1 })),
+      db.getSizes()
+    ]);
+    const norm = (v) => String(v || '').trim().toLowerCase();
+    artworks.forEach(a => {
+      if (a.artwork_mode === 'original' || a.sold || !a.category || !a.size) return;
+      const n = parseFloat(String(a.price || '').replace(/[^0-9.]/g, ''));
+      if (!(n > 0)) return;
+      const sizeName = (sizeList || []).find(sz => norm(sz) === norm(a.size));
+      if (!sizeName || norm(sizeName) === 'custom') return;
+      let sv = merged.find(m => norm(m.title) === norm(a.category));
+      if (!sv) {
+        sv = { id: null, title: a.category, description: '', image: null, prices: {}, duplicate_ids: [], virtual: true };
+        merged.push(sv);
+      }
+      if (!sv.prices[sizeName]) sv.prices[sizeName] = String(n); // newest artwork seen first wins
+    });
+  } catch (e) { console.error('Could not derive prices from artworks:', e.message); }
   return merged;
 }
 
