@@ -80,6 +80,25 @@ module.exports = function registerAdminCatalogRoutes(app) {
     } else {
       await db.insertOne('artworks', { title, category, description, story, size, price, image: uploadedUrl, before_image: uploadedBeforeUrl || null, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold });
     }
+    // Keep the price list in step: "Blood Art + A4 + 4000" on an artwork becomes the
+    // Blood Art / A4 price on the shop cards and order form straight away.
+    const priceNum = String(price || '').replace(/[^0-9.]/g, '');
+    if (artwork_mode !== 'original' && category && size && priceNum && parseFloat(priceNum) > 0) {
+      const key = (v) => String(v || '').trim().toLowerCase();
+      const sizeList = await db.getSizes();
+      const sizeName = sizeList.find(sz => key(sz) === key(size));
+      if (sizeName && key(sizeName) !== 'custom') {
+        const allServices = await getAllServices();
+        const svc = allServices.find(sv => key(sv.title) === key(category));
+        if (svc) {
+          const prices = Object.assign({}, svc.prices || {});
+          prices[sizeName] = priceNum;
+          await db.updateById('services', svc.id, { prices });
+        } else {
+          await db.insertOne('services', { title: category, description: '', image: null, prices: { [sizeName]: priceNum } });
+        }
+      }
+    }
     res.redirect('/admin/artworks');
   }));
 
