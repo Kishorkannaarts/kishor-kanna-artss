@@ -145,8 +145,11 @@ module.exports = function registerPublicRoutes(app) {
     // visitor inject a raw Mongo operator ($ne, $regex, etc.) into the query.
     const category = (typeof req.query.category === 'string' && req.query.category) || null;
     const search = (typeof req.query.search === 'string' ? req.query.search : '').trim();
-    const filter = category ? { category } : {};
-    let artworks = db.normalize(await db.find('artworks', filter, { created_at: -1 }));
+    let artworks = db.normalize(await db.find('artworks', {}, { created_at: -1 }));
+    if (category) {
+      const ck = category.trim().toLowerCase();
+      artworks = artworks.filter(a => String(a.category || '').trim().toLowerCase() === ck);
+    }
 
     if (search) {
       const q = search.toLowerCase();
