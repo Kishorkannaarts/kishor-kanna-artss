@@ -10,7 +10,8 @@ const helmet = require('helmet');
 const db = require('./db');
 const siteLayout = require('./layout-config');
 const homeConfig = require('./home-config');
-const { priceForSize, csrfCheck, FRAME_PRICES, FACE_MULTIPLIERS, FACE_LABELS, EXPRESS_FEE } = require('./services/helpers');
+const { priceForSize, csrfCheck, FACE_LABELS } = require('./services/helpers');
+const pricing = require('./services/pricing');
 const { runAbandonedRecoveryJob, runGiftReminderJob } = require('./services/cron');
 const { generalLimiter } = require('./services/limiters');
 
@@ -161,6 +162,10 @@ app.use(async (req, res, next) => {
     res.locals.popupOffer = await db.findOne('offers', { active: true }, { created_at: -1 });
     res.locals.artTypes = await db.getArtTypes();
     res.locals.sizes = await db.getSizes();
+    // Frame / people / express / worldwide-delivery charges set in the admin panel.
+    // Every page that shows a price (artwork page, order form) reads this one object.
+    res.locals.pricingCfg = await pricing.getConfig();
+    res.locals.pricingPublic = pricing.publicConfig(res.locals.pricingCfg);
     res.locals.priceForSize = priceForSize;
     res.locals.siteUrl = (process.env.SITE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
     res.locals.currentPath = req.originalUrl.split('?')[0];
@@ -213,10 +218,8 @@ app.use((req, res, next) => {
   if (!isStateChanging || isExempt || isMultipart) return next();
   csrfCheck(req, res, next);
 });
-app.locals.FRAME_PRICES = FRAME_PRICES;
-app.locals.FACE_MULTIPLIERS = FACE_MULTIPLIERS;
 app.locals.FACE_LABELS = FACE_LABELS;
-app.locals.EXPRESS_FEE = EXPRESS_FEE;
+app.locals.COUNTRIES = pricing.COUNTRIES;
 // ---------- Routes (see routes/ and services/) ----------
 require('./routes/public')(app);
 require('./routes/orders')(app);
