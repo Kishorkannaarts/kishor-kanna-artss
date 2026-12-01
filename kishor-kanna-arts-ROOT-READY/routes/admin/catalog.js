@@ -89,7 +89,7 @@ module.exports = function registerAdminCatalogRoutes(app) {
       const sizeName = sizeList.find(sz => key(sz) === key(size));
       if (sizeName && key(sizeName) !== 'custom') {
         const allServices = await getAllServices();
-        const svc = allServices.find(sv => key(sv.title) === key(category));
+        const svc = allServices.find(sv => key(sv.title) === key(category) && !sv.virtual);
         if (svc) {
           const prices = Object.assign({}, svc.prices || {});
           prices[sizeName] = priceNum;
@@ -126,7 +126,7 @@ module.exports = function registerAdminCatalogRoutes(app) {
         if (v) prices[sz] = v;
       });
       const existing = services.find(sv => key(sv.title) === key(title));
-      if (existing) {
+      if (existing && !existing.virtual) {
         for (const sid of (existing.duplicate_ids || [existing.id])) {
           await db.updateById('services', sid, { prices, price_a5: '', price_a4: '', price_a3: '', price_a2: '', price_custom: '' });
         }
