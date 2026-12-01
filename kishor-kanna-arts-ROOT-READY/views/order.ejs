@@ -72,18 +72,36 @@
                 </select>
               </div>
               <% } %>
+              <% if (pricingCfg.frame.enabled) { %>
               <div class="form-group">
                 <label>Frame</label>
                 <select name="frame" id="frameSelect">
-                  <% [['No Frame', 0], ['Wooden Frame', FRAME_PRICES['Wooden Frame']], ['Premium Frame', FRAME_PRICES['Premium Frame']]].forEach(fr => { %>
-                    <option value="<%= fr[0] %>" <%= old.frame === fr[0] ? 'selected' : '' %>><%= fr[0] %><%= fr[1] ? ' (+₹' + fr[1] + ')' : '' %></option>
-                  <% }) %>
+                  <option value="No Frame" <%= old.frame !== 'With Frame' ? 'selected' : '' %>>Without frame</option>
+                  <option value="With Frame" <%= old.frame === 'With Frame' ? 'selected' : '' %>>With frame<%= pricingCfg.frame.price ? ' (+₹' + pricingCfg.frame.price + ')' : '' %></option>
                 </select>
+              </div>
+              <% } %>
+              <% if (!_orig) { %>
+              <div class="form-group">
+                <label style="display:flex; align-items:flex-start; gap:8px; font-weight:normal; cursor:pointer;">
+                  <input type="checkbox" name="custom_requirements" id="customReqCheck" value="1" style="width:auto; margin-top:4px;" <%= old.custom_requirements === '1' ? 'checked' : '' %>>
+                  <span><strong>I have custom requirements<%= pricingCfg.customFee ? ' (+₹' + pricingCfg.customFee + ')' : '' %></strong><br><small>Background change, extra details, special style or anything outside the standard portrait — describe it in the notes on the next step.</small></span>
+                </label>
+              </div>
+              <% } %>
+              <div class="form-group">
+                <label>Deliver to (country)</label>
+                <% const _selCountry = old.country || 'India'; %>
+                <select name="country" id="countrySelect" required>
+                  <% COUNTRIES.forEach(c => { %><option value="<%= c %>" <%= _selCountry === c ? 'selected' : '' %>><%= c %></option><% }) %>
+                </select>
+                <small style="display:block; margin-top:4px; color:var(--text-secondary,#777);">We deliver worldwide. Delivery charge depends on the country.</small>
               </div>
               <% if (old.occasion) { %><input type="hidden" name="occasion" value="<%= old.occasion %>"><% } %>
 
               <div class="form-group" id="priceBox" style="background:var(--bg-secondary,#f7f7f7); border-radius:8px; padding:12px 16px; display:none;">
-                <strong>Estimated Price: <span id="priceDisplay"></span></strong>
+                <table id="priceBreakdown" style="width:100%; border-collapse:collapse; font-size:0.9rem; margin-bottom:8px;"></table>
+                <strong>Estimated Total: <span id="priceDisplay"></span></strong>
               </div>
               <div class="form-group">
                 <label>Coupon Code (optional)</label>
@@ -109,7 +127,7 @@
               <h3 style="margin:18px 0 8px; font-size:1.05rem;">Your details</h3>
               <div class="form-row">
                 <div class="form-group"><label>Full Name</label><input type="text" name="name" value="<%= old.name || '' %>" required></div>
-                <div class="form-group"><label>Phone Number</label><input type="tel" name="phone" id="phoneInput" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10-digit mobile number" value="<%= old.phone || '' %>" required></div>
+                <div class="form-group"><label>Phone Number</label><input type="tel" name="phone" id="phoneInput" inputmode="tel" pattern="\+?[0-9]{7,15}" maxlength="16" placeholder="Mobile, with country code if outside India" value="<%= old.phone || '' %>" required></div>
               </div>
               <div class="form-group"><label>Email</label><input type="email" name="email" value="<%= old.email || '' %>"></div>
               <input type="hidden" name="estimated_price" id="estimatedPriceInput">
@@ -160,21 +178,22 @@
 
             <!-- STEP 3: Delivery details -->
             <div class="wizard-panel" data-panel="3">
+              <p class="sub" style="margin:0 0 10px;">🌍 Delivering to <strong id="shipCountryLabel"><%= old.country || 'India' %></strong> · <span id="shipChargeLabel"></span> <a href="#" id="changeCountryLink">change country</a></p>
               <div class="form-group"><label>Delivery Address</label>
                 <input type="text" name="address_line" placeholder="House / Street / Area" value="<%= old.address_line || '' %>" required>
               </div>
               <div class="form-row">
                 <div class="form-group"><label>City</label><input type="text" name="city" value="<%= old.city || '' %>" required></div>
-                <div class="form-group"><label>State</label><input type="text" name="state" value="<%= old.state || '' %>" required></div>
+                <div class="form-group"><label>State / Province</label><input type="text" name="state" value="<%= old.state || '' %>" required></div>
               </div>
-              <div class="form-group"><label>Pincode</label>
-                <input type="text" name="pincode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" value="<%= old.pincode || '' %>" required>
+              <div class="form-group"><label>Postal / ZIP code</label>
+                <input type="text" name="pincode" maxlength="12" autocomplete="postal-code" value="<%= old.pincode || '' %>" required>
               </div>
               <% if (!_orig) { %>
               <div class="form-group" style="background:#fff8ec; border:1px solid #f0dcae; border-radius:8px; padding:12px 16px;">
                 <label style="display:flex; align-items:flex-start; gap:8px; font-weight:normal; cursor:pointer;">
                   <input type="checkbox" name="express" id="expressCheck" value="1" style="width:auto; margin-top:4px;" <%= old.express === '1' ? 'checked' : '' %>>
-                  <span><strong>Express 4-day priority (+₹<%= EXPRESS_FEE %>)</strong><br><small>Need it for a birthday or anniversary? We'll move your portrait to the front of the queue.</small></span>
+                  <span><strong>Express priority<%= pricingCfg.expressFee ? ' (+₹' + pricingCfg.expressFee + ')' : '' %></strong><br><small>Need it for a birthday or anniversary? We'll move your portrait to the front of the queue.</small></span>
                 </label>
               </div>
               <% } %>
@@ -203,9 +222,10 @@
                 <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Email</td><td id="pv_email" style="padding:6px 0;"></td></tr>
                 <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Art Type / Size</td><td id="pv_art" style="padding:6px 0;"></td></tr>
                 <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Frame</td><td id="pv_frame" style="padding:6px 0;"></td></tr>
-                <tr id="pv_express_row" style="display:none;"><td style="padding:6px 0; color:var(--text-secondary,#777);">Delivery</td><td style="padding:6px 0;">Express 4-day priority</td></tr>
+                <tr id="pv_express_row" style="display:none;"><td style="padding:6px 0; color:var(--text-secondary,#777);">Priority</td><td style="padding:6px 0;">Express priority</td></tr>
+                <tr id="pv_custom_row" style="display:none;"><td style="padding:6px 0; color:var(--text-secondary,#777);">Custom requirements</td><td style="padding:6px 0;">Yes — see notes</td></tr>
                 <tr id="pv_faces_row"><td style="padding:6px 0; color:var(--text-secondary,#777);">People in portrait</td><td id="pv_faces" style="padding:6px 0;"></td></tr>
-                <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Estimated Price</td><td id="pv_price" style="padding:6px 0;"></td></tr>
+                <tr><td style="padding:6px 0; color:var(--text-secondary,#777); vertical-align:top;">Price</td><td style="padding:6px 0;"><table id="pv_breakdown" style="width:100%; border-collapse:collapse; font-size:0.9rem;"></table><strong id="pv_price"></strong></td></tr>
                 <tr id="pv_coupon_row" style="display:none;"><td style="padding:6px 0; color:var(--text-secondary,#777);">Coupon</td><td id="pv_coupon" style="padding:6px 0;"></td></tr>
                 <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Delivery Address</td><td id="pv_address" style="padding:6px 0;"></td></tr>
                 <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Delivery Date</td><td id="pv_date" style="padding:6px 0;"></td></tr>
@@ -239,16 +259,22 @@
   </div>
 </div>
 
+<script src="/public/js/pricing-core.js?v=1"></script>
 <script>
   <% if (success) { %>
   try { sessionStorage.removeItem('kka_order_draft'); } catch (e) {}
   <% } %>
   const servicesData = <%- safeJson(services || []) %>;
   const offerDiscount = <%- offerDiscount || 0 %>;
+  // Frame / people / express / custom / worldwide-delivery charges come from the
+  // admin panel. KKAPricing (pricing-core.js) is the SAME calculator the server
+  // uses to charge the order, so this preview always matches the final price.
+  const PRICING_CFG = <%- safeJson(pricingPublic) %>;
   const artTypeSelect = document.getElementById('artTypeSelect');
   const sizeSelect = document.getElementById('sizeSelect');
   const priceBox = document.getElementById('priceBox');
   const priceDisplay = document.getElementById('priceDisplay');
+  const priceBreakdown = document.getElementById('priceBreakdown');
   const customNote = document.getElementById('customNote');
   const estimatedPriceInput = document.getElementById('estimatedPriceInput');
   const discountAppliedInput = document.getElementById('discountAppliedInput');
@@ -256,89 +282,98 @@
   const applyCouponBtn = document.getElementById('applyCouponBtn');
   const couponMessage = document.getElementById('couponMessage');
   const couponCodeInput = document.getElementById('couponCodeInput');
+  const countrySelect = document.getElementById('countrySelect');
+  const customReqCheck = document.getElementById('customReqCheck');
+  const shipCountryLabel = document.getElementById('shipCountryLabel');
+  const shipChargeLabel = document.getElementById('shipChargeLabel');
   let couponDiscount = 0;
 
-  function legacyPriceKey(size) {
-    const s = String(size || '').toLowerCase();
-    if (s === 'a5') return 'price_a5';
-    if (s === 'a4') return 'price_a4';
-    if (s === 'a3') return 'price_a3';
-    if (s === 'a2') return 'price_a2';
-    if (s === 'custom') return 'price_custom';
-    return null;
-  }
-
-  function priceForSize(service, size) {
-    if (!service) return '';
-    if (service.prices && service.prices[size]) return service.prices[size];
-    const lk = legacyPriceKey(size);
-    if (lk && service[lk]) return service[lk];
-    return '';
-  }
-
-  // Mirrors the server (FRAME_PRICES / FACE_MULTIPLIERS in server.js). The
-  // server recalculates everything — this is only the live preview.
-  const FRAME_PRICES = <%- safeJson(FRAME_PRICES) %>;
-  const FACE_MULTIPLIERS = <%- safeJson(FACE_MULTIPLIERS) %>;
   const IS_ORIGINAL = <%- (typeof originalArtwork !== 'undefined' && originalArtwork) ? 'true' : 'false' %>;
   const presetPrice = <%- safeJson(typeof presetPrice !== 'undefined' ? presetPrice : '') %>;
   const facesSelect = document.getElementById('facesSelect');
   if (IS_ORIGINAL) { artTypeSelect.disabled = true; sizeSelect.disabled = true; }
   const frameSelect = document.getElementById('frameSelect');
   const expressCheck = document.getElementById('expressCheck');
-  const EXPRESS_FEE = <%- Number(EXPRESS_FEE) || 0 %>;
 
-  function getBasePrice() {
-    let base;
+  function rupee(n) { return '₹' + Math.round(n).toLocaleString('en-IN'); }
+
+  function calcNow() {
+    let basePrice;
     if (IS_ORIGINAL && presetPrice) {
-      base = parseFloat(String(presetPrice).replace(/[^0-9.]/g, ''));
+      basePrice = KKAPricing.num(presetPrice);
     } else {
-      const service = servicesData.find(s => s.title === artTypeSelect.value);
-      const rawPrice = priceForSize(service, sizeSelect.value);
-      base = parseFloat(String(rawPrice || '').replace(/[^0-9.]/g, ''));
-      if (base && facesSelect) base = Math.round(base * (FACE_MULTIPLIERS[facesSelect.value] || 1));
+      basePrice = KKAPricing.servicePrice(KKAPricing.findService(servicesData, artTypeSelect.value), sizeSelect.value);
     }
-    if (!base) return NaN;
-    return base + (frameSelect ? (FRAME_PRICES[frameSelect.value] || 0) : 0) + (expressCheck && expressCheck.checked ? EXPRESS_FEE : 0);
+    return KKAPricing.calculate({
+      basePrice: basePrice,
+      isOriginal: IS_ORIGINAL,
+      subjects: facesSelect ? facesSelect.value : '1',
+      frame: frameSelect ? frameSelect.value : 'No Frame',
+      customRequirements: !!(customReqCheck && customReqCheck.checked),
+      express: !!(expressCheck && expressCheck.checked),
+      country: countrySelect ? countrySelect.value : '',
+      discountPercent: couponDiscount || offerDiscount
+    }, PRICING_CFG);
+  }
+
+  // Fills a <table> with one line per charge (built with textContent — admin-entered
+  // zone names are never injected as HTML).
+  function renderBreakdown(table, r) {
+    table.textContent = '';
+    function row(label, value, strong) {
+      const tr = document.createElement('tr');
+      const a = document.createElement('td'); a.style.padding = '3px 0'; a.textContent = label;
+      const b = document.createElement('td'); b.style.padding = '3px 0'; b.style.textAlign = 'right'; b.textContent = value;
+      if (strong) { a.style.fontWeight = '600'; b.style.fontWeight = '600'; }
+      tr.appendChild(a); tr.appendChild(b); table.appendChild(tr);
+    }
+    const artLabel = IS_ORIGINAL ? 'Original artwork' : (artTypeSelect.value + ' · ' + sizeSelect.value);
+    row(artLabel, rupee(r.basePrice));
+    if (r.subjectsExtra) row('More than 1 person', '+ ' + rupee(r.subjectsExtra));
+    if (r.framePrice) row('Frame', '+ ' + rupee(r.framePrice));
+    if (r.customFee) row('Custom requirements', '+ ' + rupee(r.customFee));
+    if (r.expressFee) row('Express priority', '+ ' + rupee(r.expressFee));
+    if (r.discountAmount) row('Discount (' + r.discountPercent + '% off)', '− ' + rupee(r.discountAmount));
+    if (r.shippingKnown) row('Delivery to ' + (countrySelect ? countrySelect.value : '') + ' (' + r.shippingZone + ')', r.shippingCharge ? '+ ' + rupee(r.shippingCharge) : 'Free');
   }
 
   function updatePrice() {
-    if (sizeSelect.value.toLowerCase() === 'custom' && !IS_ORIGINAL) {
+    const r = calcNow();
+    if (shipCountryLabel && countrySelect) shipCountryLabel.textContent = countrySelect.value;
+    if (shipChargeLabel) shipChargeLabel.textContent = r.shippingKnown ? ('delivery ' + (r.shippingCharge ? rupee(r.shippingCharge) : 'free') + ' (' + r.shippingZone + ')') : '';
+    const isCustomSize = sizeSelect.value.toLowerCase() === 'custom' && !IS_ORIGINAL;
+    customNote.style.display = isCustomSize ? 'block' : 'none';
+    if (!r.priceKnown) {
       priceBox.style.display = 'none';
-      customNote.style.display = 'block';
       estimatedPriceInput.value = '';
       discountAppliedInput.value = '';
+      priceDisplay.textContent = '';
       return;
     }
-    customNote.style.display = 'none';
-    const numericPrice = getBasePrice();
-    if (!numericPrice) { priceBox.style.display = 'none'; estimatedPriceInput.value = ''; discountAppliedInput.value = ''; return; }
-    // A coupon the customer actively typed in and applied should always be
-    // the one that visibly changes the price — silently keeping a bigger
-    // site-wide offer instead (old Math.max behaviour) made it look like
-    // the coupon code did nothing.
-    const bestDiscount = couponDiscount || offerDiscount;
-    const discounted = bestDiscount ? numericPrice - (numericPrice * bestDiscount / 100) : numericPrice;
-    priceDisplay.textContent = bestDiscount
-      ? `₹${discounted.toFixed(0)} (was ₹${numericPrice.toFixed(0)}, ${bestDiscount}% off)`
-      : `₹${numericPrice.toFixed(0)}`;
+    renderBreakdown(priceBreakdown, r);
+    priceDisplay.textContent = rupee(r.total);
     priceBox.style.display = 'block';
-    estimatedPriceInput.value = discounted.toFixed(0);
-    discountAppliedInput.value = bestDiscount;
+    estimatedPriceInput.value = r.total;
+    discountAppliedInput.value = r.discountPercent;
   }
   if (artTypeSelect) {
-    artTypeSelect.addEventListener('change', function () { updatePrice(); syncMobileBar(); });
-    sizeSelect.addEventListener('change', function () { updatePrice(); syncMobileBar(); });
-    if (facesSelect) facesSelect.addEventListener('change', function () { updatePrice(); syncMobileBar(); });
-    if (frameSelect) frameSelect.addEventListener('change', function () { updatePrice(); syncMobileBar(); });
-    if (expressCheck) expressCheck.addEventListener('change', function () { updatePrice(); syncMobileBar(); });
+    [artTypeSelect, sizeSelect, facesSelect, frameSelect, expressCheck, customReqCheck, countrySelect].forEach(function (el) {
+      if (el) el.addEventListener('change', function () { updatePrice(); syncMobileBar(); });
+    });
     updatePrice();
   }
+  const changeCountryLink = document.getElementById('changeCountryLink');
+  if (changeCountryLink) changeCountryLink.addEventListener('click', function (e) {
+    e.preventDefault();
+    goToStep(1);
+    if (countrySelect) countrySelect.focus();
+  });
 
-  // ---- Phone number: digits only, max 10 ----
+  // ---- Phone number: digits only (optional leading +), up to 15 digits ----
   const phoneInput = document.getElementById('phoneInput');
   if (phoneInput) phoneInput.addEventListener('input', function () {
-    phoneInput.value = phoneInput.value.replace(/\D/g, '').slice(0, 10);
+    const v = phoneInput.value;
+    phoneInput.value = (v.trim().startsWith('+') ? '+' : '') + v.replace(/\D/g, '').slice(0, 15);
   });
 
   if (applyCouponBtn) applyCouponBtn.addEventListener('click', async function () {
@@ -659,11 +694,15 @@
     document.getElementById('pv_phone').textContent = orderForm.phone.value;
     document.getElementById('pv_email').textContent = orderForm.email.value || '—';
     document.getElementById('pv_art').textContent = artTypeSelect.value + ' / ' + sizeSelect.value;
-    document.getElementById('pv_frame').textContent = frameSelect ? frameSelect.value + (FRAME_PRICES[frameSelect.value] ? ' (+₹' + FRAME_PRICES[frameSelect.value] + ')' : '') : 'No Frame';
+    document.getElementById('pv_frame').textContent = (frameSelect && frameSelect.value === 'With Frame') ? 'With frame' : 'Without frame';
     document.getElementById('pv_express_row').style.display = (expressCheck && expressCheck.checked) ? '' : 'none';
+    document.getElementById('pv_custom_row').style.display = (customReqCheck && customReqCheck.checked) ? '' : 'none';
     const pvFacesRow = document.getElementById('pv_faces_row');
     if (facesSelect) { pvFacesRow.style.display = ''; document.getElementById('pv_faces').textContent = facesSelect.options[facesSelect.selectedIndex].text; } else { pvFacesRow.style.display = 'none'; }
-    document.getElementById('pv_price').textContent = priceDisplay.textContent || 'To be confirmed';
+    const pvR = calcNow();
+    const pvTable = document.getElementById('pv_breakdown');
+    if (pvR.priceKnown) renderBreakdown(pvTable, pvR); else pvTable.textContent = '';
+    document.getElementById('pv_price').textContent = pvR.priceKnown ? 'Total ' + rupee(pvR.total) : 'To be confirmed — we will quote you before work starts';
 
     // A known, server-verifiable price (not "Custom") is the only case where
     // checkout offers online payment — matches the server-side rule exactly.
@@ -689,7 +728,7 @@
       couponRow.style.display = 'none';
     }
 
-    const addressParts = [orderForm.address_line.value, orderForm.city.value, orderForm.state.value, orderForm.pincode.value].filter(Boolean);
+    const addressParts = [orderForm.address_line.value, orderForm.city.value, orderForm.state.value, orderForm.pincode.value, countrySelect ? countrySelect.value : ''].filter(Boolean);
     document.getElementById('pv_address').textContent = addressParts.join(', ');
     document.getElementById('pv_date').textContent = dateInput.value || 'Not specified';
 
@@ -761,7 +800,7 @@
       const emailField = orderForm.elements['email'];
       if (!emailField || !/^\S+@\S+\.\S+$/.test(emailField.value.trim())) return;
       const payload = {};
-      ['name','phone','email','art_type','size','frame','faces_count','delivery_date','notes','address_line','city','state','pincode'].forEach(k => {
+      ['name','phone','email','art_type','size','frame','faces_count','country','delivery_date','notes','address_line','city','state','pincode'].forEach(k => {
         const f = orderForm.elements[k]; if (f) payload[k] = f.value;
       });
       payload.estimated_price = estimatedPriceInput.value || '';

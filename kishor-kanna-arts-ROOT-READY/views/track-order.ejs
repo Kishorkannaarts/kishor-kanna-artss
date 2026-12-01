@@ -53,9 +53,12 @@
             <div class="track-details">
               <p><strong>Art Type:</strong> <%= order.art_type %> &nbsp; | &nbsp; <strong>Size:</strong> <%= order.size %></p>
               <p><strong>Placed on:</strong> <%= order.created_at %></p>
-              <% if (order.estimated_price) { %><p><strong>Estimated Price:</strong> ₹<%= order.estimated_price %><% if (order.discount_percent_applied > 0) { %> (<%= order.discount_percent_applied %>% off applied)<% } %></p><% } %>
+              <% if (order.price_breakdown) { %>
+                <p><strong>Price details:</strong></p>
+                <%- include('partials/price-breakdown', { order: order }) %>
+              <% } else if (order.estimated_price) { %><p><strong>Estimated Price:</strong> ₹<%= order.estimated_price %><% if (order.discount_percent_applied > 0) { %> (<%= order.discount_percent_applied %>% off applied)<% } %></p><% } %>
               <% if (order.delivery_date) { %><p><strong>Preferred Delivery:</strong> <%= order.delivery_date %></p><% } %>
-              <% if (order.address_line || order.city) { %><p><strong>Delivery Address:</strong> <%= [order.address_line, order.city, order.state, order.pincode].filter(Boolean).join(', ') %></p><% } %>
+              <% if (order.address_line || order.city) { %><p><strong>Delivery Address:</strong> <%= [order.address_line, order.city, order.state, order.pincode, order.country].filter(Boolean).join(', ') %></p><% } %>
               <% if (order.notes) { %><p><strong>Notes:</strong> <%= order.notes %></p><% } %>
             </div>
 

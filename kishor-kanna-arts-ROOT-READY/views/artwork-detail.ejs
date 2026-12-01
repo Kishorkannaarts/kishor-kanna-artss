@@ -67,16 +67,17 @@
           <p><strong>Size:</strong> <%= artwork.size || '—' %></p>
         <% } %>
 
+        <% if (pricingCfg.frame.enabled) { %>
         <div class="pd-size-picker">
           <h4>Frame</h4>
           <div class="pd-size-options" id="pdFrameOptions">
-            <button type="button" class="pd-size-btn active" data-frame="No Frame">No Frame</button>
-            <button type="button" class="pd-size-btn" data-frame="Wooden Frame">Wooden Frame (+₹<%= FRAME_PRICES['Wooden Frame'] %>)</button>
-            <button type="button" class="pd-size-btn" data-frame="Premium Frame">Premium Frame (+₹<%= FRAME_PRICES['Premium Frame'] %>)</button>
+            <button type="button" class="pd-size-btn active" data-frame="No Frame">Without frame</button>
+            <button type="button" class="pd-size-btn" data-frame="With Frame">With frame<%= pricingCfg.frame.price ? ' (+₹' + pricingCfg.frame.price + ')' : '' %></button>
           </div>
         </div>
+        <% } %>
 
-        <p class="sub" style="margin:10px 0 -4px;">🚚 Delivery in 5–7 working days · <%= isOriginal ? 'ready-made original, shipped securely.' : "you'll choose your photo on the next step." %></p>
+        <p class="sub" style="margin:10px 0 -4px;">🌍 Delivered worldwide — the delivery charge for your country is shown at checkout · <%= isOriginal ? 'ready-made original, shipped securely.' : "you'll choose your photo on the next step." %></p>
 
         <%
           // Real dimensions in cm for the wall preview (standard sizes, or "30x40 cm" / "12x16 in" style text).
@@ -144,7 +145,7 @@
         </div>
 
         <div class="pd-trust-row">
-          <span>🚚 Safely packed &amp; shipped across India</span>
+          <span>🌍 Safely packed &amp; shipped worldwide</span>
           <span>🔒 Secure Payment</span>
           <span>✔ You approve the artwork before final payment</span>
         </div>
