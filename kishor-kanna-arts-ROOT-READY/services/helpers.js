@@ -129,7 +129,28 @@ async function getBuyableOriginal(artworkId) {
 // homepage, portfolio, order form, chatbot, and admin services page —
 // previously duplicated inline as db.find('services', ...) 7 times.
 async function getAllServices() {
-  return db.normalize(await db.find('services', {}, { created_at: -1 }));
+  const raw = db.normalize(await db.find('services', {}, { created_at: -1 }));
+  // The same art type can end up saved twice ("Blood Art" and "Blood art"). Merge them
+  // into one entry so the shop, order form and server always agree on one price per
+  // size. Newest entry wins a conflict; an image from any copy is kept.
+  const LEGACY = { price_a5: 'A5', price_a4: 'A4', price_a3: 'A3', price_a2: 'A2', price_custom: 'Custom' };
+  const groups = new Map();
+  raw.forEach(sv => {
+    const k = String(sv.title || '').trim().toLowerCase();
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(sv);
+  });
+  const merged = [];
+  groups.forEach(list => {
+    const prices = {};
+    list.slice().reverse().forEach(sv => { // oldest first, newest overwrites
+      Object.keys(LEGACY).forEach(lk => { if (sv[lk]) prices[LEGACY[lk]] = sv[lk]; });
+      Object.keys(sv.prices || {}).forEach(sz => { if (sv.prices[sz]) prices[sz] = sv.prices[sz]; });
+    });
+    const withImage = list.find(sv => sv.image);
+    merged.push(Object.assign({}, list[0], { prices, image: list[0].image || (withImage && withImage.image) || null, duplicate_ids: list.map(sv => sv.id) }));
+  });
+  return merged;
 }
 
 // Multipart form bodies (parsed by multer) don't auto-nest bracket-style
