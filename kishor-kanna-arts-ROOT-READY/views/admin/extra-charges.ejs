@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Delivery &amp; Extra Charges | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'extra-charges' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Delivery &amp; Extra Charges</h1></div>
+    <%- include('partials/page-help') %>
+
+    <% if (saved) { %><div class="alert alert-success" style="margin-bottom:16px;">Saved. The order form, artwork pages and order totals now use these amounts.</div><% } %>
+    <% if (unpriced.length) { %>
+      <div class="alert alert-error" style="margin-bottom:16px;">
+        These art types have no price yet, so customers cannot get an automatic quote for them:
+        <strong><%= unpriced.join(', ') %></strong>. Set their prices in <a href="/admin/services">Pricing</a> — the art type name must match exactly (capital letters and extra spaces are ignored).
+      </div>
+    <% } %>
+
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">
+      Final price = <strong>art type + size price</strong> × <strong>number of people</strong> + <strong>frame</strong> (only if chosen) + <strong>custom requirements</strong> (only if ticked) + <strong>express</strong> (only if ticked) − discount + <strong>delivery for the customer's country</strong>.
+      The order form, the server and the order shown in Orders and Track Order all use the amounts on this page.
+    </p>
+
+    <form class="admin-form" action="/admin/extra-charges/save" method="POST">
+
+      <h2 style="font-size:1.1rem; margin-top:24px;">1. Frame</h2>
+      <div class="form-group">
+        <label style="display:flex; align-items:center; gap:8px; font-weight:normal;">
+          <input type="checkbox" name="frame_enabled" value="1" style="width:auto;" <%= cfg.frame.enabled ? 'checked' : '' %>>
+          Offer a "With frame" option to customers (untick to hide the frame choice completely)
+        </label>
+      </div>
+      <div class="form-group">
+        <label>Extra charge when the customer chooses "With frame" (₹)</label>
+        <input type="number" name="frame_price" min="0" step="1" value="<%= cfg.frame.price %>">
+        <small style="color:var(--muted);">Customers choose between "Without frame" (no charge) and "With frame" (this amount). The old Wooden / Premium frame choices are removed.</small>
+      </div>
+
+      <h2 style="font-size:1.1rem; margin-top:24px;">2. Number of people in the portrait</h2>
+      <div class="form-row" style="display:flex; gap:16px; flex-wrap:wrap;">
+        <div class="form-group" style="flex:1; min-width:160px;"><label>1 person</label><input type="text" value="× 1 (base price)" disabled></div>
+        <div class="form-group" style="flex:1; min-width:160px;"><label>2 people / couple — multiply price by</label><input type="number" name="subjects_2" min="1" max="10" step="0.05" value="<%= cfg.subjects['2'] %>"></div>
+        <div class="form-group" style="flex:1; min-width:160px;"><label>3+ people / family — multiply price by</label><input type="number" name="subjects_3" min="1" max="10" step="0.05" value="<%= cfg.subjects['3'] %>"></div>
+      </div>
+
+      <h2 style="font-size:1.1rem; margin-top:24px;">3. Custom requirements &amp; express</h2>
+      <div class="form-row" style="display:flex; gap:16px; flex-wrap:wrap;">
+        <div class="form-group" style="flex:1; min-width:200px;">
+          <label>Custom requirements — extra charge (₹)</label>
+          <input type="number" name="custom_fee" min="0" step="1" value="<%= cfg.customFee %>">
+          <small style="color:var(--muted);">Added when the customer ticks "I have custom requirements". Use 0 to only flag the order for your review.</small>
+        </div>
+        <div class="form-group" style="flex:1; min-width:200px;">
+          <label>Express priority — extra charge (₹)</label>
+          <input type="number" name="express_fee" min="0" step="1" value="<%= cfg.expressFee %>">
+          <small style="color:var(--muted);">Use 0 to hide the express option's price.</small>
+        </div>
+      </div>
+
+      <h2 style="font-size:1.1rem; margin-top:24px;">4. Delivery charges — worldwide</h2>
+      <p style="color:var(--muted); font-size:0.88rem; margin-top:-4px;">
+        Group countries into zones and set one delivery charge per zone. A country can be in only one zone. Any country you do not list is charged the "Rest of the world" amount, so every country on earth always has a delivery price. Delivery charges are never discounted by coupons.
+        <strong><%= unassignedCount %></strong> countries currently use "Rest of the world".
+      </p>
+
+      <div id="zones">
+        <% cfg.zones.forEach(z => { %>
+          <div class="zone-card" style="border:1px solid var(--border,#ddd); border-radius:8px; padding:14px; margin-bottom:12px;">
+            <div style="display:flex; gap:12px; flex-wrap:wrap;">
+              <div class="form-group" style="flex:2; min-width:200px;"><label>Zone name</label><input type="text" name="zone_name" value="<%= z.name %>" maxlength="80"></div>
+              <div class="form-group" style="flex:1; min-width:140px;"><label>Delivery charge (₹)</label><input type="number" name="zone_charge" min="0" step="1" value="<%= z.charge %>"></div>
+            </div>
+            <div class="form-group" style="margin-bottom:6px;"><label>Countries in this zone (separate with commas)</label><textarea name="zone_countries" rows="3"><%= z.countries.join(', ') %></textarea></div>
+            <button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.zone-card').remove()">Remove zone</button>
+          </div>
+        <% }) %>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="addZone" style="margin-bottom:16px;">+ Add a delivery zone</button>
+
+      <div class="zone-card" style="border:1px dashed var(--border,#bbb); border-radius:8px; padding:14px; margin-bottom:20px;">
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+          <div class="form-group" style="flex:2; min-width:200px;"><label>Fallback zone name</label><input type="text" name="rest_name" value="<%= cfg.rest.name %>" maxlength="80"></div>
+          <div class="form-group" style="flex:1; min-width:140px;"><label>Delivery charge (₹)</label><input type="number" name="rest_charge" min="0" step="1" value="<%= cfg.rest.charge %>"></div>
+        </div>
+        <small style="color:var(--muted);">Used for every country that is not listed in a zone above.</small>
+      </div>
+
+      <button class="btn btn-primary" type="submit">Save charges</button>
+    </form>
+  </div>
+</div>
+<script>
+  document.getElementById('addZone').addEventListener('click', function () {
+    var d = document.createElement('div');
+    d.className = 'zone-card';
+    d.style.cssText = 'border:1px solid var(--border,#ddd); border-radius:8px; padding:14px; margin-bottom:12px;';
+    d.innerHTML = '<div style="display:flex; gap:12px; flex-wrap:wrap;">' +
+      '<div class="form-group" style="flex:2; min-width:200px;"><label>Zone name</label><input type="text" name="zone_name" maxlength="80"></div>' +
+      '<div class="form-group" style="flex:1; min-width:140px;"><label>Delivery charge (₹)</label><input type="number" name="zone_charge" min="0" step="1" value="0"></div></div>' +
+      '<div class="form-group" style="margin-bottom:6px;"><label>Countries in this zone (separate with commas)</label><textarea name="zone_countries" rows="3"></textarea></div>' +
+      '<button type="button" class="btn btn-danger btn-sm" onclick="this.closest(\'.zone-card\').remove()">Remove zone</button>';
+    document.getElementById('zones').appendChild(d);
+  });
+</script>
+</body></html>
