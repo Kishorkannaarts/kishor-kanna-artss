@@ -165,7 +165,8 @@ module.exports = function registerPublicRoutes(app) {
       const wishRows = await db.find('wishlist', { customer_id: req.session.customerId });
       wishlistIds = wishRows.map(w => w.artwork_id);
     }
-    res.render('portfolio', { artworks, categories, activeCategory: category, searchQuery: search, wishlistIds });
+    const services = await getAllServices();
+    res.render('portfolio', { artworks, categories, activeCategory: category, searchQuery: search, wishlistIds, services });
   }));
 
   app.get('/portfolio/:id', ah(async (req, res) => {
