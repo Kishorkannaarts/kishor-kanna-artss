@@ -40,7 +40,8 @@
       </div>
       <div class="form-group">
         <label>Price</label>
-        <input type="text" name="price" value="<%= artwork ? artwork.price : '' %>" placeholder="e.g. ₹1500">
+        <input type="text" name="price" value="<%= artwork ? artwork.price : '' %>" placeholder="e.g. 4000">
+        <small style="color:var(--muted); display:block; margin-top:4px;">Choose a Category and a Size, then enter the price (numbers only, e.g. 4000). It is saved as that art type &amp; size's price, and shows live on the shop cards and the order form. You can see and edit all prices in <a href="/admin/services">Services</a>.</small>
       </div>
       <div class="form-group">
         <label>Materials Used (shown on the artwork page)</label>
