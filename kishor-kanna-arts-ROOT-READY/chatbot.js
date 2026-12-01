@@ -71,7 +71,7 @@ async function getKnowledge() {
   ]);
   const s = settings || {};
   const lines = [];
-  lines.push(`Business: ${s.site_name || 'Kishor Kanna Arts'} — custom hand-made portraits and artworks made from the customer's photo, shipped across India.`);
+  lines.push(`Business: ${s.site_name || 'Kishor Kanna Arts'} — custom hand-made portraits and artworks made from the customer's photo, shipped worldwide (delivery charge depends on the country and is shown at checkout).`);
   if (s.about_text) lines.push(`About: ${clean(s.about_text, 700)}`);
   if (s.about_mission) lines.push(`Mission: ${clean(s.about_mission, 300)}`);
   if (s.about_years_experience) lines.push(`Experience: ${clean(s.about_years_experience, 20)}+ years`);

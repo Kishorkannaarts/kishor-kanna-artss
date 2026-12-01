@@ -213,7 +213,7 @@ function defaultWhy(settings) {
     { icon: 'palette', title: pick('why1_title', '100% Handcrafted Artwork'), text: pick('why1_text', 'Every artwork is drawn or painted by hand, never printed.') },
     { icon: 'camera',  title: pick('why2_title', 'Made From Your Photos'),    text: pick('why2_text', 'Send a photo and we turn it into a keepsake artwork.') },
     { icon: 'package', title: pick('why3_title', 'Tracked Orders'),           text: pick('why3_text', 'Follow your order status from start to delivery.') },
-    { icon: 'truck',   title: pick('why4_title', 'Nationwide Delivery'),      text: pick('why4_text', 'Carefully packed and shipped anywhere in India.') },
+    { icon: 'truck',   title: pick('why4_title', 'Worldwide Delivery'),      text: pick('why4_text', 'Carefully packed and shipped to any country, with tracking.') },
     { icon: 'message', title: 'Dedicated Customer Support',                   text: 'Real people, ready to help — from your first message to final delivery.' },
     { icon: 'brush',   title: 'Personalized for Every Customer',              text: 'Every portrait is created to match your style, size and story.' }
   ];

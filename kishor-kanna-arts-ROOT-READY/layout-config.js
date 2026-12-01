@@ -83,14 +83,14 @@ function defaultStats(settings) {
     { icon: 'users', value: pick('stat_customers', '500') + '+', label: 'Happy Customers' },
     { icon: 'star', value: pick('stat_rating', '4.9'), label: 'Average Rating' },
     { icon: 'palette', value: '100%', label: 'Hand-drawn' },
-    { icon: 'truck', value: 'India-wide', label: 'Delivery' }
+    { icon: 'truck', value: 'Worldwide', label: 'Delivery' }
   ];
 }
 function defaultPromises() {
   return [
     { icon: 'shield', title: 'Preview Before You Pay', text: 'Approve your artwork before final payment.' },
     { icon: 'palette', title: '100% Hand-drawn', text: 'Every portrait is drawn by hand, never printed.' },
-    { icon: 'package', title: 'Tracked Delivery', text: 'Carefully packed and shipped across India.' }
+    { icon: 'package', title: 'Tracked Delivery', text: 'Carefully packed and shipped worldwide.' }
   ];
 }
 
