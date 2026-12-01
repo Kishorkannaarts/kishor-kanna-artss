@@ -34,7 +34,6 @@
     <h2 style="font-size:1.1rem;">Set prices (art type × size)</h2>
     <p style="color:var(--muted); font-size:0.85rem;">Type the price in rupees for each size. Leave blank if you don't offer that size. These prices appear on the shop cards and the order form.</p>
     <form class="admin-form" action="/admin/services/prices" method="POST">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <div style="overflow-x:auto; margin-bottom:14px;">
         <table>
           <tr><th>Art type</th><% sizes.forEach(sz => { %><th><%= sz %></th><% }) %></tr>
