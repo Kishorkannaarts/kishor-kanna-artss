@@ -1,0 +1,20 @@
+<%
+  // One breakdown used by Admin > Orders, Track Order and the invoice, so the customer and
+  // the admin always see the same lines. Orders placed before this feature have no
+  // breakdown and just show their total.
+  var _b = order.price_breakdown;
+  var _r = function (n) { return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); };
+%>
+<% if (_b) { %>
+  <table class="price-breakdown" style="width:100%; border-collapse:collapse; font-size:0.88rem; margin:6px 0;">
+    <tr><td><%= order.art_type %> · <%= order.size %></td><td style="text-align:right;"><%= _r(_b.art_base) %></td></tr>
+    <% if (_b.subjects_extra) { %><tr><td>More than 1 person</td><td style="text-align:right;">+ <%= _r(_b.subjects_extra) %></td></tr><% } %>
+    <% if (_b.frame) { %><tr><td>Frame</td><td style="text-align:right;">+ <%= _r(_b.frame) %></td></tr><% } else if (order.frame === 'With Frame') { %><tr><td>Frame</td><td style="text-align:right;">included</td></tr><% } %>
+    <% if (_b.custom) { %><tr><td>Custom requirements</td><td style="text-align:right;">+ <%= _r(_b.custom) %></td></tr><% } %>
+    <% if (_b.express) { %><tr><td>Express priority</td><td style="text-align:right;">+ <%= _r(_b.express) %></td></tr><% } %>
+    <% if (_b.discount) { %><tr><td>Discount<% if (order.coupon_code) { %> (<%= order.coupon_code %>)<% } %></td><td style="text-align:right;">− <%= _r(_b.discount) %></td></tr><% } %>
+    <tr><td>Delivery to <%= order.country || '' %><% if (order.shipping_zone) { %> (<%= order.shipping_zone %>)<% } %></td><td style="text-align:right;"><%= _b.shipping ? '+ ' + _r(_b.shipping) : 'Free' %></td></tr>
+    <% if (_b.wallet) { %><tr><td>Wallet balance used</td><td style="text-align:right;">− <%= _r(_b.wallet) %></td></tr><% } %>
+    <tr style="font-weight:600; border-top:1px solid #ccc;"><td>Total</td><td style="text-align:right;"><%= _b.total !== null && _b.total !== undefined ? _r(_b.total) : '—' %></td></tr>
+  </table>
+<% } %>
