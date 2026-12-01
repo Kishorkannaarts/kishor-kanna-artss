@@ -420,6 +420,14 @@ Give a gift they'll treasure forever — a custom hand-made portrait from {{site
   // gallery_photos above, but this collection had no index at all.
   await db.collection('testimonials').createIndex({ approved: 1, created_at: -1 }, { background: true });
 
+  // Academy: slug lookups, published listings, lessons per course, and
+  // enrollment checks (customer+course+status) run on every course page.
+  await db.collection('courses').createIndex({ slug: 1 }, { unique: true, sparse: true, background: true });
+  await db.collection('courses').createIndex({ status: 1, created_at: -1 }, { background: true });
+  await db.collection('course_lessons').createIndex({ course_id: 1, position: 1 }, { background: true });
+  await db.collection('course_enrollments').createIndex({ customer_id: 1, course_id: 1, status: 1 }, { background: true });
+  await db.collection('course_waitlist').createIndex({ email: 1 }, { background: true });
+
   console.log('[db] MongoDB connected and schema ready');
 }
 
