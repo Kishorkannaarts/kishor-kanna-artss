@@ -346,8 +346,15 @@
       const sz = opt.value;
       if (sz.toLowerCase() === 'custom') { opt.textContent = sz + ' — price on request'; return; }
       const p = KKAPricing.servicePrice(svc, sz);
-      opt.textContent = p ? sz + ' — ' + rupee(p) : sz + ' — not available';
+      opt.textContent = p ? sz + ' — ' + rupee(p) : sz + ' — price not set';
+      opt.disabled = !p; // sizes with no price can't be picked
     });
+    // If the current size has no price (e.g. it came from a link), move to the first size that does.
+    const cur = sizeSelect.options[sizeSelect.selectedIndex];
+    if (cur && cur.disabled) {
+      const firstPriced = Array.prototype.find.call(sizeSelect.options, function (o) { return !o.disabled && o.value.toLowerCase() !== 'custom'; });
+      if (firstPriced) sizeSelect.value = firstPriced.value;
+    }
   }
 
   function updatePrice() {
@@ -358,10 +365,14 @@
     const isCustomSize = sizeSelect.value.toLowerCase() === 'custom' && !IS_ORIGINAL;
     customNote.style.display = isCustomSize ? 'block' : 'none';
     if (!r.priceKnown) {
-      priceBox.style.display = 'none';
+      // Never hide the price box: tell the customer why there is no amount yet.
+      priceBreakdown.textContent = '';
+      priceDisplay.textContent = isCustomSize
+        ? 'To be confirmed (custom size)'
+        : 'To be confirmed — price for ' + artTypeSelect.value + ' is not set yet';
+      priceBox.style.display = 'block';
       estimatedPriceInput.value = '';
       discountAppliedInput.value = '';
-      priceDisplay.textContent = '';
       return;
     }
     renderBreakdown(priceBreakdown, r);
@@ -450,9 +461,9 @@
     if (currentStep === 4) mobileOrderBtn.textContent = 'Confirm & Place Order';
     else if (currentStep === 3) mobileOrderBtn.textContent = 'Review Order →';
     else mobileOrderBtn.textContent = 'Next →';
-    mobileOrderPrice.textContent = (priceDisplay && priceDisplay.textContent)
-      ? 'Est. ' + priceDisplay.textContent
-      : 'Choose your art & size to see the price';
+    const pt = priceDisplay ? priceDisplay.textContent : '';
+    mobileOrderPrice.textContent = !pt ? 'Choose your art & size to see the price'
+      : (pt.indexOf('To be confirmed') === 0 ? 'Price to be confirmed' : 'Total ' + pt);
   }
 
   function goToStep(n) {
