@@ -30,7 +30,29 @@
       <% if (services.length === 0) { %><tr><td colspan="<%= sizes.length + 3 %>">No services yet.</td></tr><% } %>
     </table>
 
-    <h2 style="font-size:1.1rem;">Add Service</h2>
+    <% if (typeof saved !== 'undefined' && saved) { %><p style="background:#e6f6ea; padding:10px 14px; border-radius:8px;">Prices saved.</p><% } %>
+    <h2 style="font-size:1.1rem;">Set prices (art type × size)</h2>
+    <p style="color:var(--muted); font-size:0.85rem;">Type the price in rupees for each size. Leave blank if you don't offer that size. These prices appear on the shop cards and the order form.</p>
+    <form class="admin-form" action="/admin/services/prices" method="POST">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div style="overflow-x:auto; margin-bottom:14px;">
+        <table>
+          <tr><th>Art type</th><% sizes.forEach(sz => { %><th><%= sz %></th><% }) %></tr>
+          <% artTypes.forEach((t, i) => {
+               var svc = services.find(function (sv) { return String(sv.title || '').trim().toLowerCase() === String(t).trim().toLowerCase(); }); %>
+            <tr>
+              <td><strong><%= t %></strong></td>
+              <% sizes.forEach((sz, j) => { %>
+                <td><input type="text" inputmode="numeric" name="pr_<%= i %>_<%= j %>" value="<%= svc ? priceForSize(svc, sz) : '' %>" style="width:80px;" placeholder="₹"></td>
+              <% }) %>
+            </tr>
+          <% }) %>
+        </table>
+      </div>
+      <button class="btn btn-primary" type="submit">Save all prices</button>
+    </form>
+
+    <h2 style="font-size:1.1rem; margin-top:30px;">Add Service</h2>
     <form class="admin-form" action="/admin/services/save" method="POST" enctype="multipart/form-data">
       <div class="form-group"><label>Title</label><input type="text" name="title" required></div>
       <div class="form-group"><label>Description</label><textarea name="description"></textarea></div>
