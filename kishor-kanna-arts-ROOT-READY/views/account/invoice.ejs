@@ -52,7 +52,7 @@
       <h4>Billed To</h4>
       <div><%= order.name %></div>
       <div><%= order.address_line %>, <%= order.city %></div>
-      <div><%= order.state %> - <%= order.pincode %></div>
+      <div><%= order.state %> - <%= order.pincode %><% if (order.country) { %>, <%= order.country %><% } %></div>
       <% if (order.phone) { %><div><%= order.phone %></div><% } %>
     </div>
     <div>
@@ -69,6 +69,8 @@
       <td style="text-align:right;">₹<%= order.estimated_price || '—' %></td>
     </tr>
   </table>
+
+  <% if (order.price_breakdown) { %><%- include('../partials/price-breakdown', { order: order }) %><% } %>
 
   <table class="totals">
     <% if (order.advance_amount) { %>

@@ -26,9 +26,9 @@
               <% if (a.is_default) { %><span class="tag" style="margin-bottom:8px; display:inline-block;">Default</span><% } %>
               <strong><%= a.label || 'Address' %></strong>
               <p><%= a.name %><% if (a.phone) { %> &middot; <%= a.phone %><% } %></p>
-              <p><%= a.address_line %>, <%= a.city %>, <%= a.state %> - <%= a.pincode %></p>
+              <p><%= a.address_line %>, <%= a.city %>, <%= a.state %> - <%= a.pincode %><%= a.country ? ', ' + a.country : '' %></p>
               <div class="address-actions">
-                <a class="btn btn-sm btn-outline" href="/order?address_line=<%= encodeURIComponent(a.address_line) %>&city=<%= encodeURIComponent(a.city) %>&state=<%= encodeURIComponent(a.state) %>&pincode=<%= encodeURIComponent(a.pincode) %>&name=<%= encodeURIComponent(a.name) %>&phone=<%= encodeURIComponent(a.phone || '') %>">Use for New Order</a>
+                <a class="btn btn-sm btn-outline" href="/order?address_line=<%= encodeURIComponent(a.address_line) %>&city=<%= encodeURIComponent(a.city) %>&state=<%= encodeURIComponent(a.state) %>&pincode=<%= encodeURIComponent(a.pincode) %>&name=<%= encodeURIComponent(a.name) %>&phone=<%= encodeURIComponent(a.phone || '') %>&country=<%= encodeURIComponent(a.country || 'India') %>">Use for New Order</a>
                 <% if (!a.is_default) { %>
                 <form action="/account/addresses/<%= a.id %>/default" method="POST" style="display:inline;">
                   <button class="btn btn-sm btn-outline" type="submit">Make Default</button>
@@ -49,11 +49,12 @@
       <form action="/account/addresses" method="POST">
         <div class="form-group"><label>Label (e.g. Home, Office)</label><input type="text" name="label" placeholder="Home"></div>
         <div class="form-group"><label>Full Name</label><input type="text" name="name" value="<%= customer.name %>" required></div>
-        <div class="form-group"><label>Phone Number</label><input type="tel" name="phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" value="<%= customer.phone || '' %>" placeholder="10-digit mobile number"></div>
+        <div class="form-group"><label>Phone Number</label><input type="tel" name="phone" inputmode="tel" pattern="\+?[0-9]{7,15}" maxlength="16" value="<%= customer.phone || '' %>" placeholder="Mobile, with country code if outside India"></div>
         <div class="form-group"><label>Address</label><input type="text" name="address_line" placeholder="House / Street / Area" required></div>
         <div class="form-group"><label>City</label><input type="text" name="city" required></div>
-        <div class="form-group"><label>State</label><input type="text" name="state" required></div>
-        <div class="form-group"><label>Pincode</label><input type="text" name="pincode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></div>
+        <div class="form-group"><label>State / Province</label><input type="text" name="state" required></div>
+        <div class="form-group"><label>Postal / ZIP code</label><input type="text" name="pincode" maxlength="12" required></div>
+        <div class="form-group"><label>Country</label><select name="country"><% COUNTRIES.forEach(c => { %><option value="<%= c %>" <%= c === 'India' ? 'selected' : '' %>><%= c %></option><% }) %></select></div>
         <label style="display:flex; align-items:center; gap:8px; margin-bottom:16px; font-size:0.9rem;">
           <input type="checkbox" name="is_default" value="1" style="width:auto;"> Set as default address
         </label>
