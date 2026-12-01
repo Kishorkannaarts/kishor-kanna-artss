@@ -93,7 +93,7 @@ module.exports = function registerAdminCatalogRoutes(app) {
         if (svc) {
           const prices = Object.assign({}, svc.prices || {});
           prices[sizeName] = priceNum;
-          await db.updateById('services', svc.id, { prices });
+          for (const sid of (svc.duplicate_ids || [svc.id])) await db.updateById('services', sid, { prices });
         } else {
           await db.insertOne('services', { title: category, description: '', image: null, prices: { [sizeName]: priceNum } });
         }
@@ -127,7 +127,9 @@ module.exports = function registerAdminCatalogRoutes(app) {
       });
       const existing = services.find(sv => key(sv.title) === key(title));
       if (existing) {
-        await db.updateById('services', existing.id, { prices, price_a5: '', price_a4: '', price_a3: '', price_a2: '', price_custom: '' });
+        for (const sid of (existing.duplicate_ids || [existing.id])) {
+          await db.updateById('services', sid, { prices, price_a5: '', price_a4: '', price_a3: '', price_a2: '', price_custom: '' });
+        }
       } else if (Object.keys(prices).length) {
         await db.insertOne('services', { title, description: '', image: null, prices });
       }
@@ -150,7 +152,10 @@ module.exports = function registerAdminCatalogRoutes(app) {
   }));
 
   app.post('/admin/services/:id/delete', requireAdmin, ah(async (req, res) => {
-    await db.deleteById('services', req.params.id);
+    const all = await getAllServices();
+    const hit = all.find(sv => sv.id === req.params.id || (sv.duplicate_ids || []).includes(req.params.id));
+    const ids = hit ? hit.duplicate_ids : [req.params.id];
+    for (const sid of ids) await db.deleteById('services', sid);
     res.redirect('/admin/services');
   }));
 
