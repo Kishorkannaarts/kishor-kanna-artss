@@ -3,6 +3,7 @@
 const db = require('../db');
 const mailer = require('../mailer');
 const razorpay = require('../razorpay');
+const { loginLimiter } = require('../services/limiters');
 const courseAccess = require('../services/courses');
 const { COURSE_TRACKS, ah, csrfCheck, escapeHtml, isSpamBot, memoryUpload, requireAdmin, requireCustomer, slugify, uploadImage } = require('../services/helpers');
 
@@ -92,7 +93,7 @@ module.exports = function registerAcademyRoutes(app) {
     res.render('course-detail', { course, lessons, enrolled, loggedIn: !!sess(req), flash: req.query.msg || '' });
   }));
 
-  app.post('/courses/waitlist', ah(async (req, res) => {
+  app.post('/courses/waitlist', loginLimiter, ah(async (req, res) => {
     const courses = await loadPublishedCourses();
     if (isSpamBot(req)) return res.render('courses', { submitted: true, error: null, courses });
     const name = String(req.body.name || '').trim().slice(0, 100);

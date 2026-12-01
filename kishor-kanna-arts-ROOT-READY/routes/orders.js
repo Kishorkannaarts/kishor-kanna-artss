@@ -6,6 +6,7 @@ const notify = require('../notify');
 const razorpay = require('../razorpay');
 const referral = require('../referral');
 const { FACE_LABELS, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, genOrderCode, getAllServices, getBuyableOriginal, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
+const { loginLimiter } = require('../services/limiters');
 const pricing = require('../services/pricing');
 const { canonicalCountry } = require('../services/countries');
 
@@ -233,7 +234,7 @@ module.exports = function registerOrdersRoutes(app) {
 
   app.get('/track-order', (req, res) => res.render('track-order', { order: null, searched: false, presetOrderCode: req.query.order_code || '' }));
 
-  app.post('/track-order', ah(async (req, res) => {
+  app.post('/track-order', loginLimiter, ah(async (req, res) => {
     const { order_code } = req.body;
     const phone = cleanPhone(req.body.phone);
     const order = db.normalize(await db.findOne('orders', { order_code, phone }));

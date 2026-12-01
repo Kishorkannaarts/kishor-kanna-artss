@@ -22,7 +22,7 @@ module.exports = function registerAccountRoutes(app) {
     res.render('account/signup', { error: null, old: {}, refCode: req.query.ref || '', next: safeNext(req.query.next) });
   });
 
-  app.post('/account/signup', ah(async (req, res) => {
+  app.post('/account/signup', loginLimiter, ah(async (req, res) => {
     const { name, email, phone, password, ref_code } = req.body;
     if (!name || !email || !password || password.length < 8) {
       return res.render('account/signup', { error: 'Please fill all fields. Password must be at least 8 characters.', old: req.body, refCode: ref_code || '', next: safeNext(req.query.next) });
