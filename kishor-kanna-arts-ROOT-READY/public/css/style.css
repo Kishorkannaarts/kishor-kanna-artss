@@ -1626,3 +1626,15 @@ img, video, iframe { max-width: 100%; }
 }
 /* No white gap between the dark bottom banner and the footer */
 main:has(> .cta-final:last-child) ~ .site-footer { margin-top: 0; }
+
+/* Shop card: size buttons with exact prices */
+.spp { margin: 10px 0 4px; }
+.spp-title { font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary, #777); margin-bottom: 6px; }
+.spp-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.spp-btn { display: flex; flex-direction: column; align-items: center; min-width: 74px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--border-color, #ddd); background: var(--bg-primary, #fff); color: var(--text-primary, #111); cursor: pointer; line-height: 1.25; }
+.spp-btn .spp-size { font-weight: 700; font-size: .95rem; }
+.spp-btn .spp-price { font-size: .82rem; opacity: .85; }
+.spp-btn.active { border-color: var(--color-gold, #c9a24a); background: var(--color-gold, #c9a24a); color: #fff; }
+.spp-selected { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(201, 162, 74, .12); font-size: .92rem; }
+.spp-selected .spp-sel-price { font-size: 1.1rem; }
+.spp-note { display: block; margin-top: 4px; color: var(--text-secondary, #777); }
