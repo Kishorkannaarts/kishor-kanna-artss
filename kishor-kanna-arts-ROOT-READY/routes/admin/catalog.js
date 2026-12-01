@@ -90,7 +90,30 @@ module.exports = function registerAdminCatalogRoutes(app) {
 
   // ---- Services ----
   app.get('/admin/services', requireAdmin, ah(async (req, res) => {
-    res.render('admin/services', { services: await getAllServices() });
+    const artTypes = await db.getArtTypes();
+    res.render('admin/services', { services: await getAllServices(), artTypes, saved: req.query.saved === '1' });
+  }));
+
+  // One grid for every art type x size. Creates the service for an art type if it
+  // doesn't exist yet, so the shop and order form can always find the price.
+  app.post('/admin/services/prices', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const [artTypes, sizes, services] = await Promise.all([db.getArtTypes(), db.getSizes(), getAllServices()]);
+    const key = (v) => String(v || '').trim().toLowerCase();
+    for (let i = 0; i < artTypes.length; i++) {
+      const title = artTypes[i];
+      const prices = {};
+      sizes.forEach((sz, j) => {
+        const v = String(req.body['pr_' + i + '_' + j] || '').replace(/[^0-9.]/g, '');
+        if (v) prices[sz] = v;
+      });
+      const existing = services.find(sv => key(sv.title) === key(title));
+      if (existing) {
+        await db.updateById('services', existing.id, { prices, price_a5: '', price_a4: '', price_a3: '', price_a2: '', price_custom: '' });
+      } else if (Object.keys(prices).length) {
+        await db.insertOne('services', { title, description: '', image: null, prices });
+      }
+    }
+    res.redirect('/admin/services?saved=1');
   }));
 
   app.post('/admin/services/save', requireAdmin, memoryUpload.single('image'), csrfCheck, ah(async (req, res) => {
