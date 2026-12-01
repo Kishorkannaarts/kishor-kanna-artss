@@ -1,6 +1,7 @@
 // Admin: artworks, services, videos, taxonomy
 const cloudinaryTransform = require('../../cloudinary-transform');
 const db = require('../../db');
+const pricing = require('../../services/pricing');
 const { ah, csrfCheck, extractPrices, getAllServices, memoryUpload, requireAdmin, uploadImage } = require('../../services/helpers');
 
 module.exports = function registerAdminCatalogRoutes(app) {
@@ -109,6 +110,36 @@ module.exports = function registerAdminCatalogRoutes(app) {
   app.post('/admin/services/:id/delete', requireAdmin, ah(async (req, res) => {
     await db.deleteById('services', req.params.id);
     res.redirect('/admin/services');
+  }));
+
+  // ---- Delivery & Extra Charges: frame, people, custom/express fees, worldwide delivery ----
+  app.get('/admin/extra-charges', requireAdmin, ah(async (req, res) => {
+    const cfg = await pricing.getConfig();
+    const [artTypes, sizes, services] = await Promise.all([db.getArtTypes(), db.getSizes(), getAllServices()]);
+    const assigned = new Set();
+    cfg.zones.forEach(z => z.countries.forEach(c => assigned.add(c)));
+    res.render('admin/extra-charges', {
+      cfg, saved: req.query.saved === '1',
+      unassignedCount: pricing.COUNTRIES.filter(c => !assigned.has(c)).length,
+      unpriced: pricing.unpricedArtTypes(artTypes, sizes, services)
+    });
+  }));
+
+  app.post('/admin/extra-charges/save', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const b = req.body;
+    // Zones arrive as parallel arrays: zone_name[], zone_charge[], zone_countries[]
+    const arr = v => (Array.isArray(v) ? v : (v === undefined ? [] : [v]));
+    const names = arr(b.zone_name), charges = arr(b.zone_charge), countries = arr(b.zone_countries);
+    const zones = names.map((name, i) => ({ name, charge: charges[i], countries: countries[i] })).filter(z => String(z.name || '').trim());
+    await pricing.saveConfig({
+      frame: { enabled: b.frame_enabled === '1', price: b.frame_price },
+      subjects: { '1': 1, '2': b.subjects_2, '3': b.subjects_3 },
+      customFee: b.custom_fee,
+      expressFee: b.express_fee,
+      zones,
+      rest: { name: b.rest_name, charge: b.rest_charge }
+    });
+    res.redirect('/admin/extra-charges?saved=1');
   }));
 
   // ---- Videos ----

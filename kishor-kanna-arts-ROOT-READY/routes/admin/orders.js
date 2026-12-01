@@ -47,10 +47,10 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const orders = db.normalize(await db.find('orders', filter, { created_at: -1 }));
     const rows = orders.map(o => [o.order_code, o.created_at, o.name, o.phone, o.email, o.art_type, o.size, o.status, o.estimated_price,
       o.advance_amount, o.advance_paid ? 'Yes' : 'No', o.balance_amount, o.balance_paid ? 'Yes' : 'No', o.expenses, o.delivery_date,
-      [o.address_line, o.city, o.state, o.pincode].filter(Boolean).join(', '), o.courier_name, o.tracking_number]);
+      [o.address_line, o.city, o.state, o.pincode].filter(Boolean).join(', '), o.country, o.shipping_charge, o.frame, o.courier_name, o.tracking_number]);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename=orders-' + new Date().toISOString().slice(0, 10) + '.csv');
-    res.send(toCsv(['Order ID','Placed','Customer','Phone','Email','Art type','Size','Status','Price','Advance','Advance paid','Balance','Balance paid','Expenses','Delivery date','Address','Courier','Tracking no.'], rows));
+    res.send(toCsv(['Order ID','Placed','Customer','Phone','Email','Art type','Size','Status','Price','Advance','Advance paid','Balance','Balance paid','Expenses','Delivery date','Address','Country','Delivery charge','Frame','Courier','Tracking no.'], rows));
   }));
 
   // ---- Customers (registered accounts, not guest checkouts) ----
