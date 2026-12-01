@@ -58,7 +58,22 @@
 
         <div class="grid grid-2 grid-arts" id="shopGrid">
           <% artworks.forEach((a, i) => { %>
-            <div class="card" style="position:relative;" data-category="<%= a.category %>" data-size="<%= a.size || '' %>" data-price="<%= a.price || 0 %>" data-order="<%= i %>">
+            <%
+              // Exact price for every size of this art type (from Admin > Services).
+              var _svc = (services || []).find(function (s) { return String(s.title || '').trim().toLowerCase() === String(a.category || '').trim().toLowerCase(); });
+              var _opts = [];
+              if (_svc && a.artwork_mode !== 'original' && !a.sold) {
+                (sizes || []).forEach(function (sz) {
+                  if (String(sz).toLowerCase() === 'custom') return;
+                  var p = parseFloat(String(priceForSize(_svc, sz) || '').replace(/[^0-9.]/g, ''));
+                  if (p > 0) _opts.push({ size: sz, price: p });
+                });
+              }
+              var _sel = _opts.find(function (o) { return o.size === a.size; }) || _opts[0];
+              var _minPrice = _opts.length ? Math.min.apply(null, _opts.map(function (o) { return o.price; })) : (a.price || 0);
+              var _sizeList = _opts.length ? _opts.map(function (o) { return o.size; }).join('|') : (a.size || '');
+            %>
+            <div class="card" style="position:relative;" data-category="<%= a.category %>" data-size="<%= _sizeList %>" data-price="<%= _minPrice %>" data-order="<%= i %>">
               <a href="/portfolio/<%= a.id %>">
                 <img src="<%= a.image ? cld(a.image, 'w_800') : 'https://placehold.co/400x300?text=Artwork' %>" alt="<%= a.title %>" loading="lazy" decoding="async" class="lightbox-trigger" data-full="<%= a.image ? cld(a.image, 'w_1500') : 'https://placehold.co/1200x1200?text=Artwork' %>" data-title="<%= a.title %>" data-category="<%= a.category %>">
               </a>
@@ -80,17 +95,37 @@
                 <% } else if (a.artwork_mode === 'original') { %><span style="margin-left:8px; color:#2f7a4a; font-weight:600; font-size:.85rem;">● Available original</span><% } %>
                 <h3><a href="/portfolio/<%= a.id %>" style="color:inherit; text-decoration:none;"><%= a.title %></a></h3>
                 <p><%= a.description %></p>
+                <% if (_opts.length) { %>
+                  <div class="spp" data-art="<%= a.category %>">
+                    <div class="spp-title">Choose size &amp; see price</div>
+                    <div class="spp-options">
+                      <% _opts.forEach(function (o) { %>
+                        <button type="button" class="spp-btn <%= _sel && _sel.size === o.size ? 'active' : '' %>" data-size="<%= o.size %>" data-price="<%= o.price %>">
+                          <span class="spp-size"><%= o.size %></span>
+                          <span class="spp-price">₹<%= o.price.toLocaleString('en-IN') %></span>
+                        </button>
+                      <% }) %>
+                    </div>
+                    <div class="spp-selected">
+                      <span><span class="spp-sel-art"><%= a.category %></span> · <strong class="spp-sel-size"><%= _sel.size %></strong></span>
+                      <strong class="spp-sel-price">₹<%= _sel.price.toLocaleString('en-IN') %></strong>
+                    </div>
+                    <small class="spp-note">Frame &amp; delivery are added when you order.</small>
+                  </div>
+                <% } %>
                 <div class="card-footer">
                   <div class="meta">
-                    <% if (a.size) { %><span>Size: <strong><%= a.size %></strong></span><% } %>
-                    <% if (a.price && !a.sold) { %><span style="margin-left:10px;"><%= a.artwork_mode === 'original' ? '' : 'From ' %>₹<strong><%= a.price %></strong></span><% } %>
+                    <% if (!_opts.length) { %>
+                      <% if (a.size) { %><span>Size: <strong><%= a.size %></strong></span><% } %>
+                      <% if (a.price && !a.sold) { %><span style="margin-left:10px;"><%= a.artwork_mode === 'original' ? '' : 'From ' %>₹<strong><%= a.price %></strong></span><% } %>
+                    <% } %>
                   </div>
                   <% if (a.sold) { %>
                     <a class="btn btn-sm btn-outline" href="/portfolio/<%= a.id %>">View Piece</a>
                   <% } else if (a.artwork_mode === 'original') { %>
                     <a class="btn btn-sm btn-primary" href="/portfolio/<%= a.id %>">Buy Original</a>
                   <% } else { %>
-                    <a class="btn btn-sm btn-primary" href="/order?art_type=<%= encodeURIComponent(a.category) %>&size=<%= encodeURIComponent(a.size || '') %>&price=<%= encodeURIComponent(a.price || '') %>">Order Now</a>
+                    <a class="btn btn-sm btn-primary spp-order" href="/order?art_type=<%= encodeURIComponent(a.category) %>&size=<%= encodeURIComponent(_sel ? _sel.size : (a.size || '')) %>">Order Now</a>
                   <% } %>
                 </div>
               </div>
@@ -124,7 +159,8 @@
       cards.forEach(function (card) {
         var size = card.getAttribute('data-size');
         var price = parseFloat(card.getAttribute('data-price')) || 0;
-        var sizeOk = checkedSizes.length === 0 || checkedSizes.indexOf(size) !== -1;
+        var cardSizes = size.split('|');
+        var sizeOk = checkedSizes.length === 0 || checkedSizes.some(function (cs) { return cardSizes.indexOf(cs) !== -1; });
         var priceOk = checkedPrices.length === 0 || checkedPrices.some(b => price >= +b.dataset.min && price <= +b.dataset.max);
         var show = sizeOk && priceOk;
         card.style.display = show ? '' : 'none';
@@ -145,6 +181,19 @@
       });
       sorted.forEach(function (card) { grid.appendChild(card); });
     }
+
+    // Size buttons: show the exact price for the chosen size and send it to the order form.
+    grid.addEventListener('click', function (e) {
+      var btn = e.target.closest('.spp-btn');
+      if (!btn) return;
+      var box = btn.closest('.spp');
+      var card = btn.closest('.card');
+      box.querySelectorAll('.spp-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+      box.querySelector('.spp-sel-size').textContent = btn.dataset.size;
+      box.querySelector('.spp-sel-price').textContent = '₹' + Number(btn.dataset.price).toLocaleString('en-IN');
+      var order = card.querySelector('.spp-order');
+      if (order) order.href = '/order?art_type=' + encodeURIComponent(box.dataset.art) + '&size=' + encodeURIComponent(btn.dataset.size);
+    });
 
     sizeBoxes.forEach(b => b.addEventListener('change', applyFilters));
     priceBoxes.forEach(b => b.addEventListener('change', applyFilters));
