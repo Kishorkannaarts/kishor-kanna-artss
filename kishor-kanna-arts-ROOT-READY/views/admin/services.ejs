@@ -18,12 +18,16 @@
       <% services.forEach(s => { %>
         <tr>
           <td><img class="thumb" src="<%= s.image || 'https://placehold.co/60x60' %>"></td>
-          <td><%= s.title %></td>
+          <td><%= s.title %><% if (s.virtual) { %><br><small style="color:var(--muted);">prices come from Shop / Artworks</small><% } %></td>
           <% sizes.forEach(sz => { %><td><%= priceForSize(s, sz) %></td><% }) %>
           <td>
+            <% if (s.virtual) { %>
+              <a class="btn btn-sm" href="/admin/artworks">Artworks</a>
+            <% } else { %>
             <form action="/admin/services/<%= s.id %>/delete" method="POST" onsubmit="return confirm('Delete this service?');">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
+            <% } %>
           </td>
         </tr>
       <% }) %>
@@ -32,7 +36,7 @@
 
     <% if (typeof saved !== 'undefined' && saved) { %><p style="background:#e6f6ea; padding:10px 14px; border-radius:8px;">Prices saved.</p><% } %>
     <h2 style="font-size:1.1rem;">Set prices (art type × size)</h2>
-    <p style="color:var(--muted); font-size:0.85rem;">Type the price in rupees for each size. Leave blank if you don't offer that size. These prices appear on the shop cards and the order form.</p>
+    <p style="color:var(--muted); font-size:0.85rem;">Pricing and Shop / Artworks are linked: a price saved on an artwork (category + size) fills this grid, and a price saved here shows on the shop cards, the order form and the final quote. Type the price in rupees for each size. Leave blank if you don't offer that size. These prices appear on the shop cards and the order form.</p>
     <form class="admin-form" action="/admin/services/prices" method="POST">
       <div style="overflow-x:auto; margin-bottom:14px;">
         <table>
