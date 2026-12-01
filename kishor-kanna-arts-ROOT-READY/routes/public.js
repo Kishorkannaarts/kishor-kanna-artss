@@ -1,6 +1,7 @@
 // Public pages: home, portfolio, about, contact, chat, newsletter, reviews, gallery, blog, policies
 const chatbot = require('../chatbot');
 const db = require('../db');
+const pricing = require('../services/pricing');
 const mailer = require('../mailer');
 const { GALLERY_PAGE_SIZE, ah, csrfCheck, getAllServices, isSpamBot, memoryUpload, renderTemplate, uploadImage, videoEmbedUrl } = require('../services/helpers');
 const { chatLimiter } = require('../services/limiters');
@@ -173,7 +174,7 @@ module.exports = function registerPublicRoutes(app) {
   // Best-effort match: a Service titled the same as this artwork's category
     // (e.g. "Pencil Art") carries the real per-size price table.
     const allServices = await getAllServices();
-    const matchedService = allServices.find(s => (s.title || '').toLowerCase() === (artwork.category || '').toLowerCase()) || null;
+    const matchedService = pricing.core.findService(allServices, artwork.category);
     // "You Might Also Like" — other pieces in the same category first (most
     // relevant to someone already looking at this style), topped up with the
     // most recent artworks overall if the category doesn't have enough on its

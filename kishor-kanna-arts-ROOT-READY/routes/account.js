@@ -187,6 +187,7 @@ module.exports = function registerAccountRoutes(app) {
 
   app.post('/account/addresses', requireCustomer, ah(async (req, res) => {
     const { label, name, phone, address_line, city, state, pincode } = req.body;
+    const country = require('../services/countries').canonicalCountry(req.body.country) || 'India';
     if (!name || !address_line || !city || !state || !pincode) {
       const customer = db.normalize(await db.findById('customers', req.session.customerId));
       const addresses = db.normalize(await db.find('addresses', { customer_id: req.session.customerId }, { created_at: -1 }));
@@ -208,6 +209,7 @@ module.exports = function registerAccountRoutes(app) {
       city: city.trim(),
       state: state.trim(),
       pincode: pincode.trim(),
+      country,
       is_default: isDefault || existingCount === 0 // first saved address defaults automatically
     });
     res.redirect('/account/addresses');

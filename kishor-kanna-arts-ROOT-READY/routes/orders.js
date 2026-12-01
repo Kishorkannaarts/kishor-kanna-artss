@@ -5,7 +5,9 @@ const mailer = require('../mailer');
 const notify = require('../notify');
 const razorpay = require('../razorpay');
 const referral = require('../referral');
-const { EXPRESS_FEE, FACE_LABELS, FACE_MULTIPLIERS, FRAME_PRICES, ah, checkCoupon, csrfCheck, escapeHtml, genOrderCode, getAllServices, getBuyableOriginal, memoryUpload, priceForSize, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
+const { FACE_LABELS, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, genOrderCode, getAllServices, getBuyableOriginal, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
+const pricing = require('../services/pricing');
+const { canonicalCountry } = require('../services/countries');
 
 module.exports = function registerOrdersRoutes(app) {
 
@@ -18,8 +20,9 @@ module.exports = function registerOrdersRoutes(app) {
     const old = {};
     if (req.query.art_type) old.art_type = req.query.art_type;
     if (req.query.size) old.size = req.query.size;
-    if (req.query.frame) old.frame = req.query.frame;
-    if (req.query.faces && FACE_MULTIPLIERS[req.query.faces]) old.faces_count = req.query.faces;
+    if (req.query.frame) old.frame = pricing.core.normalizeFrame(req.query.frame);
+    if (req.query.faces && res.locals.pricingCfg.subjects[req.query.faces]) old.faces_count = req.query.faces;
+    old.country = canonicalCountry(req.query.country) || 'India';
     if (req.query.occasion) old.occasion = req.query.occasion;
     // Prefill contact + delivery address fields when they arrive as query params —
     // this is how "Use for New Order" on a saved address links here.
@@ -70,6 +73,9 @@ module.exports = function registerOrdersRoutes(app) {
     });
   }, csrfCheck, ah(async (req, res) => {
     let { name, phone, email, art_type, size, delivery_date, estimated_price, address_line, city, state, pincode, coupon_code, frame, occasion } = req.body;
+    const pcfg = res.locals.pricingCfg;
+    phone = cleanPhone(phone);
+    const country = canonicalCountry(req.body.country);
     // ---- Original artwork purchase: identity and price come from the DB, never the form ----
     let originalArtwork = null;
     if (req.body.artwork_id) {
@@ -86,34 +92,22 @@ module.exports = function registerOrdersRoutes(app) {
       size = originalArtwork.size;
       res.locals.originalArtwork = originalArtwork;
     }
-    // Validate frame + faces against the allowed lists.
-    frame = Object.prototype.hasOwnProperty.call(FRAME_PRICES, frame) ? frame : 'No Frame';
-    const facesKey = originalArtwork ? '1' : (FACE_MULTIPLIERS[req.body.faces_count] ? String(req.body.faces_count) : '1');
-    const framePrice = FRAME_PRICES[frame];
+    // Validate frame + number of people against what the admin allows.
+    frame = pcfg.frame.enabled ? pricing.core.normalizeFrame(frame) : 'No Frame';
+    const facesKey = originalArtwork ? '1' : (pcfg.subjects[req.body.faces_count] ? String(req.body.faces_count) : '1');
     const wantsExpress = !originalArtwork && req.body.express === '1';
-    const expressFee = wantsExpress ? EXPRESS_FEE : 0;
-    // Fold the optional Frame Selection / Occasion (from the product page and
-    // gift-occasion tiles) into the free-text notes field, so they show up
-    // everywhere notes already do — admin, emails, tracking — with no schema change.
-    const extraNoteParts = [];
-    if (originalArtwork) extraNoteParts.push(`ORIGINAL ARTWORK: "${originalArtwork.title}" (ID ${originalArtwork.id})`);
-    if (frame && frame !== 'No Frame') extraNoteParts.push(`Frame: ${frame} (+₹${framePrice})`);
-    if (wantsExpress) extraNoteParts.push(`EXPRESS 4-DAY PRIORITY (+₹${EXPRESS_FEE})`);
-    if (!originalArtwork && facesKey !== '1') extraNoteParts.push(`Faces: ${FACE_LABELS[facesKey]}`);
-    if (occasion) extraNoteParts.push(`Occasion: ${occasion}`);
-    const notes = [extraNoteParts.join(' · '), req.body.notes].filter(Boolean).join(' — ');
+    const wantsCustom = !originalArtwork && req.body.custom_requirements === '1';
     const blocked = await db.find('blocked_dates', {}, { date: 1 });
     const blockedDates = blocked.map(r => r.date);
     const services = await getAllServices();
     const activeOffer = await db.findOne('offers', { active: true });
     const offerDiscount = activeOffer ? (activeOffer.discount_percent || 0) : 0;
+    const fail = (message) => res.render('order', { success: null, error: message, blockedDates, old: req.body, services, offerDiscount, presetPrice: req.body.preset_price || '' });
 
-    if (delivery_date && blockedDates.includes(delivery_date)) {
-      return res.render('order', { success: null, error: 'Sorry, that delivery date is not available. Please choose a different date.', blockedDates, old: req.body, services, offerDiscount, presetPrice: req.body.preset_price || '' });
-    }
-    if (!address_line || !city || !state || !pincode) {
-      return res.render('order', { success: null, error: 'Please fill in your full delivery address.', blockedDates, old: req.body, services, offerDiscount, presetPrice: req.body.preset_price || '' });
-    }
+    if (delivery_date && blockedDates.includes(delivery_date)) return fail('Sorry, that delivery date is not available. Please choose a different date.');
+    if (!/^\+?\d{7,15}$/.test(phone)) return fail('Please enter a valid phone number (7-15 digits, with country code if outside India).');
+    if (!country) return fail('Please choose the country we should deliver to.');
+    if (!address_line || !city || !state || !pincode) return fail('Please fill in your full delivery address.');
 
     // Referred-friend discount: if this customer signed up via someone's
     // referral link and hasn't placed an order yet, they get an automatic
@@ -139,26 +133,36 @@ module.exports = function registerOrdersRoutes(app) {
         appliedCouponCode = couponResult.coupon.code;
       }
     }
-    // Recompute the true base price server-side from the services list — never
-    // trust the client-submitted estimated_price/discount_percent_applied,
-    // since those are just hidden form fields anyone can edit before submitting.
-    const matchedService = services.find(sv => sv.title === art_type);
-    let artBase;
-    if (originalArtwork) {
-      artBase = parseFloat(String(originalArtwork.price || '').replace(/[^0-9.]/g, '')) || null;
-    } else {
-      artBase = parseFloat(String(priceForSize(matchedService, size) || '').replace(/[^0-9.]/g, '')) || null;
-      if (artBase) artBase = Math.round(artBase * FACE_MULTIPLIERS[facesKey]);
-    }
-    // Frame is a flat add-on on top of the art price. Custom size stays "to be confirmed".
-    const verifiedBasePrice = artBase ? artBase + framePrice + expressFee : null;
-    const priceAfterDiscount = verifiedBasePrice
-      ? (verifiedBasePrice - (verifiedBasePrice * discount_percent_applied / 100))
-      : null; // Custom size (or unrecognised art type) — price to be confirmed manually, same as before
+    // Recompute the true price server-side with the same calculator the order
+    // form uses (public/js/pricing-core.js): art type + size, number of people,
+    // frame, custom requirements, express, discount and worldwide delivery.
+    // Nothing the browser sends (price, frame cost, shipping) is trusted.
+    const quote = pricing.quote({
+      services, artType: art_type, size,
+      originalPrice: originalArtwork ? originalArtwork.price : undefined,
+      subjects: facesKey, frame, customRequirements: wantsCustom, express: wantsExpress,
+      country, discountPercent: discount_percent_applied
+    }, pcfg);
+    const framePrice = quote.framePrice;
+    // Custom size (or an art type with no price yet) stays "to be confirmed" and is quoted manually.
+    const priceAfterDiscount = quote.priceKnown ? quote.total : null;
+
+    // Fold the choices into the free-text notes field, so they show up
+    // everywhere notes already do — admin, emails, tracking — with no schema change.
+    const extraNoteParts = [];
+    if (originalArtwork) extraNoteParts.push(`ORIGINAL ARTWORK: "${originalArtwork.title}" (ID ${originalArtwork.id})`);
+    if (frame === 'With Frame') extraNoteParts.push(`Frame: With Frame (+₹${framePrice})`);
+    if (wantsExpress) extraNoteParts.push(`EXPRESS PRIORITY (+₹${quote.expressFee})`);
+    if (wantsCustom) extraNoteParts.push(`CUSTOM REQUIREMENTS${quote.customFee ? ` (+₹${quote.customFee})` : ' — please review before starting'}`);
+    if (!originalArtwork && facesKey !== '1') extraNoteParts.push(`Faces: ${FACE_LABELS[facesKey]}`);
+    if (occasion) extraNoteParts.push(`Occasion: ${occasion}`);
+    extraNoteParts.push(`Delivery to ${country} (${quote.shippingZone}: +₹${quote.shippingCharge})`);
+    const notes = [extraNoteParts.join(' · '), req.body.notes].filter(Boolean).join(' — ');
 
     // Wallet redemption — never trust a client-submitted amount, only whether
-    // they ticked the box; the actual rupee value is capped server-side.
-    const walletUsed = referral.calcWalletRedemption(loggedInCustomer, priceAfterDiscount, req.body.use_wallet === '1');
+    // they ticked the box; the actual rupee value is capped server-side (the
+    // wallet pays for artwork, not for delivery).
+    const walletUsed = quote.priceKnown ? referral.calcWalletRedemption(loggedInCustomer, quote.itemsAfterDiscount, req.body.use_wallet === '1') : 0;
     const finalPrice = priceAfterDiscount !== null ? (priceAfterDiscount - walletUsed) : null;
 
     const order_code = genOrderCode();
@@ -168,7 +172,7 @@ module.exports = function registerOrdersRoutes(app) {
     const refImage = req.body.compressed_image_data
       ? await uploadImageDataUri(req.body.compressed_image_data, 'orders')
       : await uploadImage(req.file, 'orders');
-    const newOrder = await db.insertOne('orders', { order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? finalPrice.toFixed(0) : null, discount_percent_applied, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null });
+    const newOrder = await db.insertOne('orders', { order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null });
     if (appliedCouponCode) {
       const mdb = await db.getDB();
       await mdb.collection('coupons').updateOne({ code: appliedCouponCode }, { $inc: { used_count: 1 } });
@@ -187,7 +191,7 @@ module.exports = function registerOrdersRoutes(app) {
     const data = { name, order_code, art_type, size, notes, track_url: trackUrl, site_name: s.site_name };
 
     if (process.env.NOTIFY_EMAIL) {
-      const addressLine = [address_line, city, state, pincode].filter(Boolean).join(', ');
+      const addressLine = [address_line, city, state, pincode, country].filter(Boolean).join(', ');
       mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: `New Order Received - ${order_code}`,
         html: `<h2>New Order</h2><p><b>ID:</b> ${escapeHtml(order_code)}</p><p><b>Name:</b> ${escapeHtml(name)}</p><p><b>Phone:</b> ${escapeHtml(phone)}</p><p><b>Email:</b> ${email ? escapeHtml(email) : '-'}</p><p><b>Type:</b> ${escapeHtml(art_type)} / ${escapeHtml(size)}</p><p><b>Coupon:</b> ${appliedCouponCode ? escapeHtml(appliedCouponCode) : '-'}</p><p><b>Delivery Address:</b> ${addressLine ? escapeHtml(addressLine) : '-'}</p><p><b>Date:</b> ${delivery_date ? escapeHtml(delivery_date) : '-'}</p><p><b>Notes:</b> ${notes ? escapeHtml(notes) : '-'}</p>` });
     }
@@ -230,13 +234,15 @@ module.exports = function registerOrdersRoutes(app) {
   app.get('/track-order', (req, res) => res.render('track-order', { order: null, searched: false, presetOrderCode: req.query.order_code || '' }));
 
   app.post('/track-order', ah(async (req, res) => {
-    const { order_code, phone } = req.body;
+    const { order_code } = req.body;
+    const phone = cleanPhone(req.body.phone);
     const order = db.normalize(await db.findOne('orders', { order_code, phone }));
     res.render('track-order', { order: order || undefined, searched: true, presetOrderCode: order_code || '' });
   }));
 
   app.post('/track-order/confirm', ah(async (req, res) => {
-    const { order_code, phone } = req.body;
+    const { order_code } = req.body;
+    const phone = cleanPhone(req.body.phone);
     const order = db.normalize(await db.findOne('orders', { order_code, phone }));
     if (order && order.final_artwork_image && !order.customer_confirmed) {
       await db.updateById('orders', order.id, {
@@ -257,7 +263,8 @@ module.exports = function registerOrdersRoutes(app) {
   // Customer asks for a small tweak instead of approving. Capped at 3 requests
   // per order so it stays a polish step, not an open-ended redo.
   app.post('/track-order/revision', ah(async (req, res) => {
-    const { order_code, phone } = req.body;
+    const { order_code } = req.body;
+    const phone = cleanPhone(req.body.phone);
     const message = String(req.body.revision_message || '').trim().slice(0, 1000);
     const order = db.normalize(await db.findOne('orders', { order_code, phone }));
     let revisionError = null;
@@ -297,14 +304,14 @@ module.exports = function registerOrdersRoutes(app) {
   app.post('/order/save-progress', express.json(), ah(async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase();
     if (!email || !/^\S+@\S+\.\S+$/.test(email)) return res.json({ saved: false });
-    const { name, phone, art_type, size, delivery_date, notes, address_line, city, state, pincode, estimated_price, frame, faces_count } = req.body;
+    const { name, phone, art_type, size, delivery_date, notes, address_line, city, state, pincode, estimated_price, frame, faces_count, country } = req.body;
     const mdb = await db.getDB();
     await mdb.collection('order_progress').updateOne(
       { email },
       {
         $set: {
           email, name, phone, art_type, size, delivery_date, notes,
-          address_line, city, state, pincode, estimated_price, frame, faces_count,
+          address_line, city, state, pincode, estimated_price, frame, faces_count, country,
           customer_id: (req.session && req.session.customerId) || null,
           updated_at: new Date().toISOString(),
           // Re-engaging (editing the form again) earns a fresh reminder window.
