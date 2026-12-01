@@ -19,7 +19,7 @@
         return t ? '?' + t : '';
       };
       const flow = ['Received','Confirmed','In Progress','Completed','Artwork Sent - Awaiting Confirmation','Customer Confirmed','Packing','Shipped','Delivered'];
-      const waNumber = (ph) => { let d = String(ph || '').replace(/\D/g, ''); if (d.length === 10) d = '91' + d; return d; };
+      const waNumber = (ph) => { let d = String(ph || '').replace(/\D/g, ''); if (d.length === 10 && !String(ph).trim().startsWith('+')) d = '91' + d; return d; };
 
       // The one thing the artist most likely needs to do next for an order in this state.
       const nextStep = (o) => {
@@ -97,7 +97,7 @@
             <h4>Customer</h4>
             <p><strong><%= o.name %></strong></p>
             <p><small><%= o.phone || 'no phone' %><br><%= o.email || 'no email' %></small></p>
-            <% if (o.address_line || o.city) { %><p><small>📍 <%= [o.address_line, o.city, o.state, o.pincode].filter(Boolean).join(', ') %></small></p><% } %>
+            <% if (o.address_line || o.city) { %><p><small>📍 <%= [o.address_line, o.city, o.state, o.pincode, o.country].filter(Boolean).join(', ') %></small></p><% } %>
             <div class="oc-contact">
               <% if (o.phone) { %><a class="btn btn-ghost btn-sm" href="tel:<%= o.phone %>">📞 Call</a><% } %>
               <% if (wa) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://wa.me/<%= wa %>?text=<%= encodeURIComponent('Hi ' + o.name + ', this is about your order ' + o.order_code + '.') %>">💬 WhatsApp</a><% } %>
@@ -108,7 +108,12 @@
           <div class="oc-col">
             <h4>Artwork</h4>
             <p><strong><%= o.art_type %></strong> · <%= o.size %></p>
-            <% if (o.estimated_price) { %><p><small>Price <%= rupee(price) %><% if (o.discount_percent_applied > 0) { %> (<%= o.discount_percent_applied %>% off)<% } %><% if (o.coupon_code) { %> · coupon <%= o.coupon_code %><% } %></small></p><% } %>
+            <% if (o.price_breakdown) { %>
+              <%- include('../partials/price-breakdown', { order: o }) %>
+              <% if (o.frame === 'With Frame') { %><p><small>🖼 With frame</small></p><% } %>
+              <% if (o.custom_requirements) { %><p><small>✏️ Custom requirements — check the notes</small></p><% } %>
+              <% if (o.country) { %><p><small>🌍 Ship to <strong><%= o.country %></strong> · zone <%= o.shipping_zone || '—' %> · delivery <%= rupee(num(o.shipping_charge)) %></small></p><% } %>
+            <% } else if (o.estimated_price) { %><p><small>Price <%= rupee(price) %><% if (o.discount_percent_applied > 0) { %> (<%= o.discount_percent_applied %>% off)<% } %><% if (o.coupon_code) { %> · coupon <%= o.coupon_code %><% } %></small></p><% } %>
             <% if (o.delivery_date) { %><p><small>🗓 Wanted by <strong><%= o.delivery_date %></strong></small></p><% } %>
             <% if (o.notes) { %><p><small>📝 <%= o.notes %></small></p><% } %>
             <p style="margin-top:8px;">
