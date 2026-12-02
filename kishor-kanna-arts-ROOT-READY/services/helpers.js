@@ -38,15 +38,20 @@ const memoryUpload = multer({
   }
 });
 
+const { looksLikeImage } = require('./pure');
+// [P1] Upload hardening: verify the real file signature, cap pixel size, strip embedded profile/EXIF data.
+const UPLOAD_TRANSFORM = [{ width: 4000, height: 4000, crop: 'limit' }, { flags: 'strip_profile' }];
+
 async function uploadImage(file, folder) {
   if (!file) return null;
+  if (!looksLikeImage(file.buffer)) throw new Error('INVALID_FILE_TYPE');
   if (!process.env.CLOUDINARY_CLOUD_NAME) {
     console.log('[uploads] Cloudinary not configured - image not saved. See README.');
     return null;
   }
   const b64 = file.buffer.toString('base64');
   const dataURI = `data:${file.mimetype};base64,${b64}`;
-  const result = await cloudinary.uploader.upload(dataURI, { folder: `kishor-kanna-arts/${folder}` });
+  const result = await cloudinary.uploader.upload(dataURI, { folder: `kishor-kanna-arts/${folder}`, transformation: UPLOAD_TRANSFORM });
   return result.secure_url;
 }
 
@@ -60,7 +65,7 @@ async function uploadImageDataUri(dataUri, folder) {
     console.log('[uploads] Cloudinary not configured - image not saved. See README.');
     return null;
   }
-  const result = await cloudinary.uploader.upload(dataUri, { folder: `kishor-kanna-arts/${folder}` });
+  const result = await cloudinary.uploader.upload(dataUri, { folder: `kishor-kanna-arts/${folder}`, transformation: UPLOAD_TRANSFORM });
   return result.secure_url;
 }
 

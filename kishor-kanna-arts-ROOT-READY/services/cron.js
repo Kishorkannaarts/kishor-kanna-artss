@@ -17,7 +17,9 @@ function jobsSiteUrl() {
 async function sendAbandonedReminder(p, settings) {
   const continueUrl = `${jobsSiteUrl()}/order?` + new URLSearchParams({
     name: p.name || '', phone: p.phone || '', email: p.email || '',
-    art_type: p.art_type || '', size: p.size || ''
+    art_type: p.art_type || '', size: p.size || '',
+    frame: p.frame || '', faces: p.faces_count || '', country: p.country || '', occasion: p.occasion || '',
+    city: p.city || '', state: p.state || '', pincode: p.pincode || ''
   }).toString();
   const data = { name: p.name || 'there', art_type: p.art_type || 'your artwork', continue_url: continueUrl, site_name: settings.site_name };
 
@@ -53,7 +55,10 @@ async function runAbandonedRecoveryJob() {
       updated_at: { $lte: cutoff }
     }).toArray();
 
+    const optouts = new Set((await mdb.collection('email_optouts').find({}).project({ email: 1 }).toArray()).map(o => o.email));
     for (const p of pending) {
+      // [P1] Promotional follow-up stops immediately on opt-out.
+      if (p.email && optouts.has(String(p.email).toLowerCase())) { await mdb.collection('order_progress').updateOne({ _id: p._id }, { $set: { reminder_sent: true, skipped_optout: true } }); continue; }
       await sendAbandonedReminder(p, settings).catch(err =>
         console.error(`[abandoned-recovery] reminder failed for ${p.email}:`, err.message));
     }
