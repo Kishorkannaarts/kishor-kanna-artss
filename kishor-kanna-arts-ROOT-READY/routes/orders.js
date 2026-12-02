@@ -5,7 +5,7 @@ const mailer = require('../mailer');
 const notify = require('../notify');
 const razorpay = require('../razorpay');
 const referral = require('../referral');
-const { FACE_LABELS, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, genOrderCode, getAllServices, getBuyableOriginal, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
+const { FACE_LABELS, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, genOrderCode, getAllServices, getBuyableOriginal, getPricedCommission, commissionOverridePrice, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
 const { loginLimiter, trackLimiter, uploadLimiter } = require('../services/limiters');
 const pricing = require('../services/pricing');
 const trackauth = require('../services/trackauth');
@@ -51,6 +51,16 @@ module.exports = function registerOrdersRoutes(app) {
       old.size = original.size;
       old.artwork_id = original.id;
       presetPrice = String(original.price || '').replace(/[^0-9.]/g, '');
+    } else if (req.query.artwork_id) {
+      // A commission artwork: pre-fill its art type + size (unless the customer already switched size
+      // via the link) and carry its own price. They can still change size, frame or number of faces.
+      const ref = await getPricedCommission(req.query.artwork_id);
+      if (ref) {
+        res.locals.commissionRef = ref;
+        old.ref_artwork_id = ref.id;
+        if (!req.query.art_type) old.art_type = ref.category;
+        if (!req.query.size && ref.size) old.size = ref.size;
+      }
     }
     res.render('order', { success: null, error: null, blockedDates: blocked.map(r => r.date), old, services, offerDiscount, presetPrice });
   }));
@@ -70,6 +80,7 @@ module.exports = function registerOrdersRoutes(app) {
           ? 'That file doesn\'t look like a photo. Please upload a JPG or PNG image.'
           : 'That photo is too large to upload. Please choose a smaller photo (under 15MB).';
         res.locals.originalArtwork = await getBuyableOriginal(req.body && req.body.artwork_id);
+        res.locals.commissionRef = (req.body && req.body.ref_artwork_id) ? await getPricedCommission(req.body.ref_artwork_id) : null;
         res.render('order', { success: null, error: message, blockedDates: blocked.map(r => r.date), old: req.body, services, offerDiscount, presetPrice: req.body.preset_price || '' });
       })().catch(next);
     });
@@ -89,6 +100,13 @@ module.exports = function registerOrdersRoutes(app) {
       art_type = originalArtwork.category;
       size = originalArtwork.size;
       res.locals.originalArtwork = originalArtwork;
+    }
+    // ---- Commission artwork reference: its own price applies to its own category + size only ----
+    let commissionRef = null, basePriceOverride = null;
+    if (!originalArtwork && req.body.ref_artwork_id) {
+      commissionRef = await getPricedCommission(req.body.ref_artwork_id);
+      basePriceOverride = commissionOverridePrice(commissionRef, art_type, size);
+      res.locals.commissionRef = commissionRef;
     }
     // Validate frame + number of people against what the admin allows.
     frame = pcfg.frame.enabled ? pricing.core.normalizeFrame(frame) : 'No Frame';
@@ -140,6 +158,7 @@ module.exports = function registerOrdersRoutes(app) {
     const quote = pricing.quote({
       services, artType: art_type, size,
       originalPrice: originalArtwork ? originalArtwork.price : undefined,
+      basePriceOverride,
       subjects: facesKey, frame, customRequirements: wantsCustom, express: wantsExpress,
       country, discountPercent: discount_percent_applied
     }, pcfg);
@@ -154,6 +173,7 @@ module.exports = function registerOrdersRoutes(app) {
     if (frame === 'With Frame') extraNoteParts.push(`Frame: With Frame (+₹${framePrice})`);
     if (wantsExpress) extraNoteParts.push(`EXPRESS PRIORITY (+₹${quote.expressFee})`);
     if (wantsCustom) extraNoteParts.push(`CUSTOM REQUIREMENTS${quote.customFee ? ` (+₹${quote.customFee})` : ' — please review before starting'}`);
+    if (commissionRef) extraNoteParts.push(`Based on artwork: "${commissionRef.title}" (ID ${commissionRef.id})${basePriceOverride ? ` — artwork price ₹${basePriceOverride}` : ''}`);
     if (!originalArtwork && facesKey !== '1') extraNoteParts.push(`Faces: ${FACE_LABELS[facesKey]}`);
     if (occasion) extraNoteParts.push(`Occasion: ${occasion}`);
     extraNoteParts.push(`Delivery to ${country} (${quote.shippingZone}: +₹${quote.shippingCharge})`);
@@ -207,7 +227,7 @@ module.exports = function registerOrdersRoutes(app) {
     };
     let newOrder;
     try {
-    newOrder = await db.insertOne('orders', { checkout_token: checkoutToken || undefined, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null });
+    newOrder = await db.insertOne('orders', { checkout_token: checkoutToken || undefined, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null });
     } catch (e) {
       await undoClaims();
       if (e && e.code === 11000 && originalArtwork && /original_lock/.test(String(e.message))) {
