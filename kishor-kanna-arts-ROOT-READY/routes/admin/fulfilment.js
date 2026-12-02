@@ -21,6 +21,7 @@ module.exports = function registerFulfilmentRoutes(app) {
     const pending = await mdb.collection('refund_requests').countDocuments({ order_id: order.id, status: { $in: ['requested', 'approved'] } });
     if (pending > 0) return false;
     if (paid > 0 && refunded === 0) return false; // money held and no refund recorded: keep reserved
+    if (order.original_conflict) return true;      // this buyer lost the race: the artwork belongs to the first payer, never relist it
     await mdb.collection('orders').updateOne({ _id: new db.ObjectId(order.id) }, { $unset: { original_lock: '' } });
     if (order.order_type === 'original' && order.artwork_id) await db.updateById('artworks', order.artwork_id, { sold: false });
     return true;

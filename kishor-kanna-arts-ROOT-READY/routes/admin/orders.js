@@ -9,6 +9,7 @@ const { sendAbandonedReminder, sendGiftReminder } = require('../../services/cron
 
 const audit = require('../../services/audit');
 const ledger = require('../../services/ledger');
+const originals = require('../../services/originals');
 const { dispatchBlocked } = require('../../services/pure');
 
 module.exports = function registerAdminOrdersRoutes(app) {
@@ -175,6 +176,13 @@ module.exports = function registerAdminOrdersRoutes(app) {
   app.post('/admin/orders/:id/advance-paid', requireAdmin, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
+    if (order.order_type === 'original' && order.artwork_id) {
+      const claim = await originals.claimOriginal(order);
+      if (!claim.ok) {
+        await originals.flagConflict(order);
+        return res.redirect('/admin/orders');
+      }
+    }
     await db.updateById('orders', req.params.id, { advance_paid: true, status: 'In Progress', payment_status: 'advance_paid', manual_paid_at: new Date().toISOString(), manual_paid_by: 'admin' });
     audit.log(req, 'order.advance_paid_manual', 'order', req.params.id, { amount: order.advance_amount });
     ledger.recordPayment({ order, stage: 'advance', amountMinor: ledger.toMinor(order.advance_amount), provider: 'manual', providerEventId: null, providerRef: null, expectedMinor: null })
