@@ -101,7 +101,8 @@
     var expressFee = (!isOriginal && input.express) ? Math.round(num(cfg.expressFee)) : 0;
 
     var itemsSubtotal = withSubjects + framePrice + customFee + expressFee;
-    var pct = Math.max(0, Math.min(100, num(input.discountPercent)));
+    var pctRaw = parseFloat(input.discountPercent); // not num(): it strips the minus sign, turning -50 into 50
+    var pct = isFinite(pctRaw) ? Math.max(0, Math.min(100, pctRaw)) : 0;
     var discountAmount = Math.round(itemsSubtotal * pct / 100);
     var itemsAfterDiscount = itemsSubtotal - discountAmount;
 
