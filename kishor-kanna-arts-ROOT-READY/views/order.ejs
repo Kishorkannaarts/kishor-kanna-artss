@@ -179,6 +179,7 @@
                 <small style="display:block; margin-top:8px;">Unsure about your photo? <a href="https://wa.me/<%= String(settings.whatsapp_number).replace(/\D/g,'') %>?text=<%= encodeURIComponent('Hi, can you check if my photo is good for a portrait?') %>" target="_blank" rel="noopener">Send it on WhatsApp for a free quick check</a>.</small>
                 <% } %>
               </div>
+              <% if (!_orig) { %><%- include('partials/frame-preview') %><% } %>
               <div class="form-group"><label>Notes / Special Instructions</label><textarea name="notes"><%= old.notes || '' %></textarea></div>
               <div class="wizard-nav">
                 <button type="button" class="btn btn-outline wizard-back" data-back="1">← Back</button>
