@@ -380,8 +380,12 @@ Give a gift they'll treasure forever — a custom hand-made portrait from {{site
 
   // Indexes for fast lookups
   await db.collection('orders').createIndex({ order_code: 1 }, { unique: true, background: true });
-  // [P0] One live order per original artwork (see routes/orders.js; lock is $unset on cancel).
+  // [P0] One PAID order per original artwork (see services/originals.js; lock is $unset on cancel).
   await db.collection('orders').createIndex({ original_lock: 1 }, { unique: true, sparse: true, background: true });
+  // One-time cleanup: originals are now locked only on payment, so unpaid orders created under the old rule stop holding them.
+  await db.collection('orders').updateMany(
+    { original_lock: { $exists: true }, advance_paid: { $ne: true }, balance_paid: { $ne: true } },
+    { $unset: { original_lock: '' } });
   // [P0] Checkout idempotency: the same form submission can never create two orders.
   await db.collection('orders').createIndex({ checkout_token: 1 }, { unique: true, sparse: true, background: true });
   await db.collection('orders').createIndex({ advance_payment_link_id: 1 }, { sparse: true, background: true });
