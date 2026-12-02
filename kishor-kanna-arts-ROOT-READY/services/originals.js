@@ -29,4 +29,14 @@ async function flagConflict(order) {
     { $set: { advance_paid: true, payment_status: 'refund_needed', original_conflict: true, original_conflict_at: new Date().toISOString() } });
 }
 
-module.exports = { claimOriginal, flagConflict };
+// Put an original back on sale ONLY if this very order is the one holding it.
+// (Unpaid or losing orders never held it, so cancelling them must not relist a piece someone else bought.)
+async function relistIfHolder(order) {
+  if (!order || !order.original_lock || !order.artwork_id) return false;
+  const mdb = await db.getDB();
+  await mdb.collection('orders').updateOne({ _id: new db.ObjectId(order.id) }, { $unset: { original_lock: '' } });
+  await db.updateById('artworks', order.artwork_id, { sold: false });
+  return true;
+}
+
+module.exports = { claimOriginal, flagConflict, relistIfHolder };
