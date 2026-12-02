@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const db = require('../db');
-const { claimOriginal, flagConflict } = require('../services/originals');
+const { claimOriginal, flagConflict, relistIfHolder } = require('../services/originals');
 
 // In-memory stand-in for MongoDB that enforces the same unique-sparse rule on orders.original_lock.
 function fakeDb(artworks) {
@@ -17,11 +17,13 @@ function fakeDb(artworks) {
         for (const o of orders.values()) if (o !== doc && o.original_lock === set.original_lock) { const e = new Error('E11000 duplicate key'); e.code = 11000; throw e; }
       }
       Object.assign(doc, set);
+      for (const k of Object.keys(update.$unset || {})) delete doc[k];
       return { matchedCount: 1, modifiedCount: 1 };
     }
   };
   db.getDB = async () => ({ collection: () => col });
   db.findById = async (c, id) => artworks[id] || null;
+  db.updateById = async (c, id, patch) => { Object.assign(artworks[id], patch); };
   return { orders, add(o) { orders.set(o._id.toString(), o); return { ...o, id: o._id.toString() }; } };
 }
 
@@ -76,4 +78,24 @@ test('flagConflict marks the loser for refund, once', async () => {
   assert.equal(doc.payment_status, 'refund_needed');
   assert.equal(doc.original_conflict, true);
   assert.equal(doc.original_lock, undefined); // loser never holds the lock
+});
+
+test('cancelling an UNPAID order never relists an original someone else bought', async () => {
+  const art = { ART1: { _id: 'ART1', sold: true } };
+  const f = fakeDb(art);
+  const winner = f.add({ _id: oid(), artwork_id: 'ART1' });
+  const unpaid = f.add({ _id: oid(), artwork_id: 'ART1' });
+  await claimOriginal(winner);
+  assert.equal(await relistIfHolder(unpaid), false);
+  assert.equal(art.ART1.sold, true);
+});
+
+test('cancelling the order that holds the original does relist it', async () => {
+  const art = { ART1: { _id: 'ART1', sold: true } };
+  const f = fakeDb(art);
+  const winner = f.add({ _id: oid(), artwork_id: 'ART1' });
+  await claimOriginal(winner);
+  assert.equal(await relistIfHolder({ ...winner, original_lock: 'ART1' }), true);
+  assert.equal(art.ART1.sold, false);
+  assert.equal(f.orders.get(winner.id).original_lock, undefined);
 });
