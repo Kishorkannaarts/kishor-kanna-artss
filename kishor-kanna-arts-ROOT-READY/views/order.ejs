@@ -42,6 +42,14 @@
                   <div><strong>Original artwork: <%= _orig.title %></strong><br><small>One-of-a-kind piece · fixed price · no photo needed</small></div>
                 </div>
               <% } %>
+              <% const _ref = (!_orig && typeof commissionRef !== 'undefined' && commissionRef) ? commissionRef : null; %>
+              <% if (_ref) { %>
+                <input type="hidden" name="ref_artwork_id" value="<%= _ref.id %>">
+                <div class="form-group" style="background:#faf6f0; border:1px solid #e6dcc8; border-radius:8px; padding:12px 16px; display:flex; gap:12px; align-items:center;">
+                  <% if (_ref.image) { %><img src="<%= cld(_ref.image, 'w_200') %>" alt="" style="width:64px; height:64px; object-fit:cover; border-radius:6px;"><% } %>
+                  <div><strong>Based on: <%= _ref.title %></strong><br><small>You can change the size, frame or number of faces below. Next, upload your own photo.</small></div>
+                </div>
+              <% } %>
               <div class="form-row">
                 <div class="form-group">
                   <label>Art Type</label>
@@ -292,6 +300,13 @@
 
   const IS_ORIGINAL = <%- (typeof originalArtwork !== 'undefined' && originalArtwork) ? 'true' : 'false' %>;
   const presetPrice = <%- safeJson(typeof presetPrice !== 'undefined' ? presetPrice : '') %>;
+  // A commission artwork's own price: applies only to its own art type + size (everything else uses the price list).
+  const COMMISSION_REF = <%- safeJson((typeof commissionRef !== 'undefined' && commissionRef && parseFloat(String(commissionRef.price || '').replace(/[^0-9.]/g, '')) > 0) ? { category: commissionRef.category, size: commissionRef.size, price: String(commissionRef.price).replace(/[^0-9.]/g, '') } : null) %>;
+  function refPriceFor(type, size) {
+    if (!COMMISSION_REF) return 0;
+    const same = function (a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); };
+    return (same(COMMISSION_REF.category, type) && same(COMMISSION_REF.size, size)) ? KKAPricing.num(COMMISSION_REF.price) : 0;
+  }
   const facesSelect = document.getElementById('facesSelect');
   if (IS_ORIGINAL) { artTypeSelect.disabled = true; sizeSelect.disabled = true; }
   const frameSelect = document.getElementById('frameSelect');
@@ -304,7 +319,7 @@
     if (IS_ORIGINAL && presetPrice) {
       basePrice = KKAPricing.num(presetPrice);
     } else {
-      basePrice = KKAPricing.servicePrice(KKAPricing.findService(servicesData, artTypeSelect.value), sizeSelect.value);
+      basePrice = refPriceFor(artTypeSelect.value, sizeSelect.value) || KKAPricing.servicePrice(KKAPricing.findService(servicesData, artTypeSelect.value), sizeSelect.value);
     }
     return KKAPricing.calculate({
       basePrice: basePrice,
@@ -346,7 +361,7 @@
     Array.prototype.forEach.call(sizeSelect.options, function (opt) {
       const sz = opt.value;
       if (sz.toLowerCase() === 'custom') { opt.textContent = sz + ' — price on request'; return; }
-      const p = KKAPricing.servicePrice(svc, sz);
+      const p = refPriceFor(artTypeSelect.value, sz) || KKAPricing.servicePrice(svc, sz);
       opt.textContent = p ? sz + ' — ' + rupee(p) : sz + ' — price not set';
       opt.disabled = !p; // sizes with no price can't be picked
     });
