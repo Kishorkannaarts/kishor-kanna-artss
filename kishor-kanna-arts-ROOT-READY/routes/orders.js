@@ -103,6 +103,8 @@ module.exports = function registerOrdersRoutes(app) {
     const fail = (message) => res.render('order', { success: null, error: message, blockedDates, old: req.body, services, offerDiscount, presetPrice: req.body.preset_price || '' });
 
     if (delivery_date && blockedDates.includes(delivery_date)) return fail('Sorry, that delivery date is not available. Please choose a different date.');
+    email = String(email || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) return fail('Please enter a valid email address - we send your order confirmation and tracking code there.');
     if (!/^\+?\d{7,15}$/.test(phone)) return fail('Please enter a valid phone number (7-15 digits, with country code if outside India).');
     if (!country) return fail('Please choose the country we should deliver to.');
     if (!address_line || !city || !state || !pincode) return fail('Please fill in your full delivery address.');
