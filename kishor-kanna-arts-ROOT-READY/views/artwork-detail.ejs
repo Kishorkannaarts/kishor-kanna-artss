@@ -17,11 +17,14 @@
           <img class="pd-main-img" id="pdMainImg" src="<%= artwork.image ? cld(artwork.image, 'w_1200') : 'https://placehold.co/600x600?text=Artwork' %>" alt="<%= artwork.title %>" decoding="async">
           <span style="position:absolute; bottom:12px; right:12px; background:rgba(0,0,0,0.55); color:#fff; font-size:0.75rem; padding:5px 10px; border-radius:100px; pointer-events:none;">🔍 Click to Zoom</span>
         </div>
-        <% if (artwork.before_image) { %>
-          <div class="pd-thumbs">
-            <img class="pd-thumb active" data-full="<%= cld(artwork.image, 'w_1200') %>" src="<%= cld(artwork.image, 'w_300') %>" alt="Finished artwork">
-            <img class="pd-thumb" data-full="<%= cld(artwork.before_image, 'w_1200') %>" src="<%= cld(artwork.before_image, 'w_300') %>" alt="Original reference photo">
+        <% var _gal = Array.isArray(artwork.gallery_images) ? artwork.gallery_images : []; %>
+        <% if (artwork.before_image || _gal.length) { %>
+          <div class="pd-thumbs" role="group" aria-label="Artwork photos">
+            <img class="pd-thumb active" tabindex="0" role="button" data-full="<%= cld(artwork.image, 'w_1200') %>" src="<%= cld(artwork.image, 'w_300') %>" alt="Finished artwork">
+            <% if (artwork.before_image) { %><img class="pd-thumb" tabindex="0" role="button" data-full="<%= cld(artwork.before_image, 'w_1200') %>" src="<%= cld(artwork.before_image, 'w_300') %>" alt="Original reference photo"><% } %>
+            <% _gal.forEach(function(g) { %><img class="pd-thumb" tabindex="0" role="button" loading="lazy" data-full="<%= cld(g.url, 'w_1200') %>" src="<%= cld(g.url, 'w_300') %>" alt="<%= g.alt || artwork.title %>"><% }) %>
           </div>
+          <script>document.querySelectorAll('.pd-thumb[tabindex]').forEach(function(t){t.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();t.click();}});});</script>
         <% } %>
       </div>
 

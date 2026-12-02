@@ -29,6 +29,7 @@
         <div class="wizard-eta" id="wizardEta">⏱ About 60 seconds — you're on step <span id="wizardEtaStep">1</span> of 4</div>
 
         <form action="/order" method="POST" enctype="multipart/form-data" id="orderForm">
+          <input type="hidden" name="checkout_token" value="<%= (typeof old !== 'undefined' && old && old.checkout_token) ? old.checkout_token : newCheckoutToken() %>">
           <div id="orderFields">
 
             <!-- STEP 1: Art type + size + contact -->

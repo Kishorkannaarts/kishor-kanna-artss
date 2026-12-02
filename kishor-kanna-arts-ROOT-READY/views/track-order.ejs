@@ -58,7 +58,7 @@
                 <%- include('partials/price-breakdown', { order: order }) %>
               <% } else if (order.estimated_price) { %><p><strong>Estimated Price:</strong> ₹<%= order.estimated_price %><% if (order.discount_percent_applied > 0) { %> (<%= order.discount_percent_applied %>% off applied)<% } %></p><% } %>
               <% if (order.delivery_date) { %><p><strong>Preferred Delivery:</strong> <%= order.delivery_date %></p><% } %>
-              <% if (order.address_line || order.city) { %><p><strong>Delivery Address:</strong> <%= [order.address_line, order.city, order.state, order.pincode, order.country].filter(Boolean).join(', ') %></p><% } %>
+              <% if (order.city) { %><p><strong>Delivering to:</strong> <%= [order.city, order.state, order.country].filter(Boolean).join(', ') %></p><% } %>
               <% if (order.notes) { %><p><strong>Notes:</strong> <%= order.notes %></p><% } %>
             </div>
 
@@ -93,6 +93,21 @@
                   <div class="track-payment-box paid">✓ You confirmed this artwork on <%= new Date(order.customer_confirmed_at).toLocaleDateString() %>. We'll proceed with packing &amp; delivery!</div>
                 <% } else { %>
                   <p style="color:var(--text-secondary,#777); font-size:0.9rem; margin-bottom:10px;">Please review the photo above. If it looks good, tap the button below to confirm — we'll then proceed with packing &amp; delivery.</p>
+                  <% if (typeof otpNeeded !== 'undefined' && otpNeeded) { %>
+                    <div class="track-payment-box" style="margin-bottom:12px;">
+                      <p style="margin-bottom:8px;">🔒 For your security, verify it's you before confirming or requesting changes. We'll email a 6-digit code to <strong><%= maskedEmail %></strong>.</p>
+                      <% if (typeof otpMessage !== 'undefined' && otpMessage) { %><div class="alert <%= otpMessage.error ? 'alert-error' : 'alert-success' %>" style="margin-bottom:8px;"><%= otpMessage.error || otpMessage.ok %></div><% } %>
+                      <form action="/track-order/otp/send" method="POST" style="margin-bottom:8px;">
+                        <input type="hidden" name="order_code" value="<%= order.order_code %>"><input type="hidden" name="phone" value="<%= order.phone %>">
+                        <button class="btn btn-outline" type="submit">Email me a code</button>
+                      </form>
+                      <form action="/track-order/otp/verify" method="POST" style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <input type="hidden" name="order_code" value="<%= order.order_code %>"><input type="hidden" name="phone" value="<%= order.phone %>">
+                        <input type="text" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="6-digit code" style="max-width:160px;">
+                        <button class="btn btn-gold" type="submit">Verify</button>
+                      </form>
+                    </div>
+                  <% } else { %>
                   <form action="/track-order/confirm" method="POST">
                     <input type="hidden" name="order_code" value="<%= order.order_code %>">
                     <input type="hidden" name="phone" value="<%= order.phone %>">
@@ -115,6 +130,7 @@
                     </form>
                   </details>
                   <% } %>
+                  <% } /* end otp gate */ %>
                 <% } %>
               </div>
             <% } %>
