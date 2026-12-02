@@ -40,7 +40,7 @@
   "url": siteUrl,
   "telephone": settings.contact_phone,
   "email": settings.contact_email,
-  "address": settings.contact_address,
+  "address": settings.contact_address ? { "@type": "PostalAddress", "streetAddress": settings.contact_address } : undefined,
   "priceRange": "₹₹"
 }) %>
 </script>
