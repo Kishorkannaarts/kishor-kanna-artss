@@ -245,7 +245,7 @@
     "@type": "Offer",
     "priceCurrency": "INR",
     "price": String(artwork.price).replace(/[^0-9.]/g, ''),
-    "availability": "https://schema.org/InStock",
+    "availability": (artwork.artwork_mode === 'original' && artwork.sold) ? "https://schema.org/SoldOut" : "https://schema.org/InStock",
     "url": siteUrl + currentPath
   } : undefined
 }) %>
