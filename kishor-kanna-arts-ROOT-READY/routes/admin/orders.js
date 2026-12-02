@@ -7,6 +7,10 @@ const referral = require('../../referral');
 const { ORDER_STATUSES, ah, csrfCheck, memoryUpload, renderTemplate, requireAdmin, toCsv, uploadImage } = require('../../services/helpers');
 const { sendAbandonedReminder, sendGiftReminder } = require('../../services/cron');
 
+const audit = require('../../services/audit');
+const ledger = require('../../services/ledger');
+const { dispatchBlocked } = require('../../services/pure');
+
 module.exports = function registerAdminOrdersRoutes(app) {
 
 
@@ -95,7 +99,18 @@ module.exports = function registerAdminOrdersRoutes(app) {
   }));
 
   app.post('/admin/orders/:id/status', requireAdmin, ah(async (req, res) => {
+    if (req.body.status === 'Shipped') {
+      const o = db.normalize(await db.findById('orders', req.params.id));
+      const why = dispatchBlocked(o);
+      if (why) return res.redirect('/admin/production?msg=' + encodeURIComponent(`${o.order_code} cannot be shipped yet: ${why}. Complete QC, or record an authorised override.`));
+    }
     await db.updateById('orders', req.params.id, { status: req.body.status });
+    audit.log(req, 'order.status', 'order', req.params.id, { status: req.body.status });
+    // [P0] Cancelling frees the one-of-a-kind artwork for sale again (releases the unique lock).
+    if (req.body.status === 'Cancelled') {
+      const mdb = await db.getDB();
+      await mdb.collection('orders').updateOne({ _id: new db.ObjectId(req.params.id) }, { $unset: { original_lock: '' } });
+    }
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (order) {
       const s = res.locals.settings;
@@ -145,7 +160,8 @@ module.exports = function registerAdminOrdersRoutes(app) {
       return res.render('admin/order-action', { order, actionType: 'advance', title: 'Request Advance Payment', actionUrl: `/admin/orders/${order.id}/advance`, defaultLink: res.locals.settings.default_payment_link, suggestedAmount: null, error: 'Enter a payment link, or configure Razorpay (see README) so one is generated automatically.' });
     }
 
-    await db.updateById('orders', req.params.id, { status: 'Confirmed', advance_amount: amount, advance_payment_link: payment_link, advance_payment_link_id, advance_paid: false });
+    await db.updateById('orders', req.params.id, { status: 'Confirmed', payment_status: 'pending', advance_amount: amount, advance_payment_link: payment_link, advance_payment_link_id, advance_paid: false });
+    audit.log(req, 'order.advance_link_created', 'order', req.params.id, { amount });
     const s = res.locals.settings;
     const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, amount, payment_link, track_url: trackUrl, site_name: s.site_name };
@@ -159,7 +175,10 @@ module.exports = function registerAdminOrdersRoutes(app) {
   app.post('/admin/orders/:id/advance-paid', requireAdmin, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
-    await db.updateById('orders', req.params.id, { advance_paid: true, status: 'In Progress' });
+    await db.updateById('orders', req.params.id, { advance_paid: true, status: 'In Progress', payment_status: 'advance_paid', manual_paid_at: new Date().toISOString(), manual_paid_by: 'admin' });
+    audit.log(req, 'order.advance_paid_manual', 'order', req.params.id, { amount: order.advance_amount });
+    ledger.recordPayment({ order, stage: 'advance', amountMinor: ledger.toMinor(order.advance_amount), provider: 'manual', providerEventId: null, providerRef: null, expectedMinor: null })
+      .catch(e => console.error('[ledger] manual advance:', e.message));
     if (order.order_type === 'original' && order.artwork_id) await db.updateById('artworks', order.artwork_id, { sold: true });
     const s = res.locals.settings;
     const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
@@ -230,6 +249,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     }
 
     await db.updateById('orders', req.params.id, { status: 'Completed', balance_amount: amount, balance_payment_link: payment_link, balance_payment_link_id, balance_paid: false });
+    audit.log(req, 'order.balance_link_created', 'order', req.params.id, { amount });
     const s = res.locals.settings;
     const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
     const data = { name: order.name, order_code: order.order_code, amount, payment_link, track_url: trackUrl, site_name: s.site_name };
@@ -277,7 +297,9 @@ module.exports = function registerAdminOrdersRoutes(app) {
   app.post('/admin/orders/:id/shipped', requireAdmin, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
+    { const why = dispatchBlocked(order); if (why) return res.redirect('/admin/production?msg=' + encodeURIComponent(`${order.order_code} cannot be shipped yet: ${why}. Complete QC, or record an authorised override.`)); }
     await db.updateById('orders', req.params.id, { status: 'Shipped' });
+    audit.log(req, 'order.shipped', 'order', req.params.id);
     const s = res.locals.settings;
     const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
     const data = { name: order.name, order_code: order.order_code, track_url: trackUrl, site_name: s.site_name };
@@ -302,7 +324,9 @@ module.exports = function registerAdminOrdersRoutes(app) {
     if (!tracking_number && !tracking_url) {
       return res.render('admin/tracking', { order, error: 'Enter a tracking number or a tracking link.' });
     }
-    await db.updateById('orders', req.params.id, { status: 'Shipped', courier_name, tracking_number, tracking_url });
+    { const why = dispatchBlocked(order); if (why) return res.render('admin/tracking', { order, error: `Cannot dispatch yet: ${why}. Complete QC on the Production Queue, or record an authorised override there.` }); }
+    await db.updateById('orders', req.params.id, { status: 'Shipped', courier_name, tracking_number, tracking_url, dispatched_at: new Date().toISOString() });
+    audit.log(req, 'order.dispatched', 'order', req.params.id, { courier_name, tracking_number });
     const s = res.locals.settings;
     const data = { name: order.name, order_code: order.order_code, courier_name, tracking_number, tracking_url, site_name: s.site_name };
     if (order.email) {

@@ -2,6 +2,7 @@
 const cloudinaryTransform = require('../../cloudinary-transform');
 const db = require('../../db');
 const pricing = require('../../services/pricing');
+const audit = require('../../services/audit');
 const { ah, csrfCheck, extractPrices, getAllServices, memoryUpload, requireAdmin, uploadImage } = require('../../services/helpers');
 
 module.exports = function registerAdminCatalogRoutes(app) {
@@ -63,7 +64,7 @@ module.exports = function registerAdminCatalogRoutes(app) {
     res.redirect(`/admin/artworks/${req.params.id}/edit?ai=revert_ok`);
   }));
 
-  app.post('/admin/artworks/save', requireAdmin, memoryUpload.fields([{ name: 'image', maxCount: 1 }, { name: 'before_image', maxCount: 1 }]), csrfCheck, ah(async (req, res) => {
+  app.post('/admin/artworks/save', requireAdmin, memoryUpload.fields([{ name: 'image', maxCount: 1 }, { name: 'before_image', maxCount: 1 }, { name: 'gallery', maxCount: 8 }]), csrfCheck, ah(async (req, res) => {
     const { id, title, category, description, story, size, price, featured, materials, estimated_creation_time } = req.body;
     const artwork_mode = req.body.artwork_mode === 'original' ? 'original' : 'commission';
     const sold = !!req.body.sold;
@@ -72,18 +73,35 @@ module.exports = function registerAdminCatalogRoutes(app) {
     const uploadedUrl = await uploadImage(imageFile, 'artworks');
     const uploadedBeforeUrl = await uploadImage(beforeFile, 'artworks');
     const featuredVal = !!featured;
+
+    // [P1] Multi-photo gallery. Existing image/before_image stay untouched; gallery_images is additive.
+    const KINDS = ['detail', 'texture', 'framed', 'scale', 'other'];
+    const kind = KINDS.includes(req.body.gallery_kind) ? req.body.gallery_kind : 'detail';
+    const alts = String(req.body.gallery_alts || '').split(/\r?\n/).map(x => x.trim().slice(0, 160));
+    const prev = id ? await db.findById('artworks', id) : null;
+    let gallery = Array.isArray(prev && prev.gallery_images) ? prev.gallery_images.slice() : [];
+    const removeIdx = [].concat(req.body.gallery_remove || []).map(n => parseInt(n, 10));
+    gallery = gallery.filter((g, i) => !removeIdx.includes(i)); // removing from the list never deletes the cover or a shared asset
+    const newFiles = (req.files && req.files.gallery) || [];
+    for (let i = 0; i < newFiles.length && gallery.length < 10; i++) {
+      const url = await uploadImage(newFiles[i], 'artworks');
+      if (url) gallery.push({ url, alt: alts[i] || `${title} - ${kind} view`, kind, caption: '' });
+    }
+
     if (id) {
       const existing = await db.findById('artworks', id);
       const image = uploadedUrl || (existing ? existing.image : null);
       const before_image = uploadedBeforeUrl || (existing ? existing.before_image : null);
-      await db.updateById('artworks', id, { title, category, description, story, size, price, image, before_image, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold });
+      await db.updateById('artworks', id, { title, category, description, story, size, price, image, before_image, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold, gallery_images: gallery });
     } else {
-      await db.insertOne('artworks', { title, category, description, story, size, price, image: uploadedUrl, before_image: uploadedBeforeUrl || null, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold });
+      await db.insertOne('artworks', { title, category, description, story, size, price, image: uploadedUrl, before_image: uploadedBeforeUrl || null, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold, gallery_images: gallery });
     }
     // Keep the price list in step: "Blood Art + A4 + 4000" on an artwork becomes the
     // Blood Art / A4 price on the shop cards and order form straight away.
     const priceNum = String(price || '').replace(/[^0-9.]/g, '');
-    if (artwork_mode !== 'original' && category && size && priceNum && parseFloat(priceNum) > 0) {
+    // [P1] Only touch the shared category/size price list when the admin explicitly ticks
+    // "Also update category default price". Saving one artwork never silently changes all commissions.
+    if (req.body.update_category_price === '1' && artwork_mode !== 'original' && category && size && priceNum && parseFloat(priceNum) > 0) {
       const key = (v) => String(v || '').trim().toLowerCase();
       const sizeList = await db.getSizes();
       const sizeName = sizeList.find(sz => key(sz) === key(size));
@@ -99,11 +117,13 @@ module.exports = function registerAdminCatalogRoutes(app) {
         }
       }
     }
+    audit.log(req, id ? 'artwork.update' : 'artwork.create', 'artwork', id || null, { title, price, artwork_mode });
     res.redirect('/admin/artworks');
   }));
 
   app.post('/admin/artworks/:id/delete', requireAdmin, ah(async (req, res) => {
     await db.deleteById('artworks', req.params.id);
+    audit.log(req, 'artwork.delete', 'artwork', req.params.id);
     res.redirect('/admin/artworks');
   }));
 
