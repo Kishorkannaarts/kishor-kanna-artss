@@ -66,7 +66,7 @@ module.exports = function registerAdminCoreRoutes(app) {
     res.render('admin/login', { error: 'Invalid username or password' });
   });
 
-  app.post('/admin/logout', requireAdmin, (req, res) => req.session.destroy(() => res.redirect('/admin/login')));
+  app.post('/admin/logout', requireAdmin, (req, res) => req.session.destroy(() => { res.clearCookie('connect.sid'); res.redirect('/admin/login'); }));
 
   app.get('/admin/dashboard', requireAdmin, ah(async (req, res) => {
     const counts = {
