@@ -16,7 +16,10 @@ function isSpamBot(req) {
 
 function csrfCheck(req, res, next) {
   const sent = (req.body && req.body._csrf) || req.headers['x-csrf-token'];
-  if (!sent || sent !== req.session.csrfToken) {
+  const expected = req.session && req.session.csrfToken;
+  const same = typeof sent === 'string' && typeof expected === 'string' && sent.length === expected.length &&
+    require('crypto').timingSafeEqual(Buffer.from(sent), Buffer.from(expected));
+  if (!same) {
     return res.status(403).send('Your session expired or the form was submitted incorrectly. Please go back, refresh the page, and try again.');
   }
   next();
