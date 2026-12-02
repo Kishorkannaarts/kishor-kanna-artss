@@ -4,7 +4,7 @@ const db = require('../db');
 const pricing = require('../services/pricing');
 const mailer = require('../mailer');
 const { GALLERY_PAGE_SIZE, ah, csrfCheck, getAllServices, isSpamBot, memoryUpload, renderTemplate, uploadImage, videoEmbedUrl } = require('../services/helpers');
-const { chatLimiter } = require('../services/limiters');
+const { chatLimiter, contactLimiter } = require('../services/limiters');
 
 module.exports = function registerPublicRoutes(app) {
 
@@ -238,10 +238,12 @@ module.exports = function registerPublicRoutes(app) {
 
   app.get('/contact', (req, res) => res.render('contact', { sent: false }));
 
-  app.post('/contact', ah(async (req, res) => {
+  app.post('/contact', contactLimiter, ah(async (req, res) => {
     if (isSpamBot(req)) return res.render('contact', { sent: true }); // silently drop, no tell for bots
     const { name, email, phone, subject, message } = req.body;
     await db.insertOne('messages', { name, email, phone, subject, message, read: false });
+    // [P2] Every enquiry also becomes a lead with a status and follow-up trail (no automatic messaging).
+    await db.insertOne('leads', { name, email, phone, source: 'contact_form', message: String(message || '').slice(0, 1000), status: 'new', follow_up_date: '' }).catch(() => {});
     if (process.env.NOTIFY_EMAIL) {
       const s = res.locals.settings;
       const data = { name, email: email || '-', phone: phone || '-', subject: subject || '(no subject)', message, site_name: s.site_name };
@@ -282,7 +284,7 @@ module.exports = function registerPublicRoutes(app) {
       res.json({ reply: "Sorry, I'm having trouble replying right now — please reach us via the Contact page or WhatsApp instead." });
     }
   }));
-  app.post('/newsletter', ah(async (req, res) => {
+  app.post('/newsletter', contactLimiter, ah(async (req, res) => {
     if (isSpamBot(req)) return res.redirect(req.get('Referrer') || '/'); // silently drop, no tell for bots
     try { await db.insertOne('newsletter', { email: req.body.email }); } catch (e) {}
     res.redirect(req.get('Referrer') || '/');

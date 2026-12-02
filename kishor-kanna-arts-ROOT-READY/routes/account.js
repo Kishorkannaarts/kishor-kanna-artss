@@ -11,6 +11,16 @@ const { loginLimiter } = require('../services/limiters');
 // Only allow redirects to pages on this site (blocks https://evil.com style links)
 const safeNext = n => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//')) ? n : '';
 
+// [P0] New session ID on every successful login/signup (prevents session fixation).
+function startCustomerSession(req, res, customer, redirectTo) {
+  req.session.regenerate((err) => {
+    if (err) { console.error('[session regenerate]', err); return res.redirect('/account/login'); }
+    req.session.customerId = customer._id ? customer._id.toString() : customer.id;
+    req.session.customerName = customer.name;
+    req.session.save(() => res.redirect(redirectTo));
+  });
+}
+
 module.exports = function registerAccountRoutes(app) {
 
 
@@ -35,9 +45,7 @@ module.exports = function registerAccountRoutes(app) {
     const referral_code = await referral.generateUniqueReferralCode(name);
     const customer = await db.insertOne('customers', { name, email: email.toLowerCase().trim(), phone: phone || '', password_hash, referral_code, referred_by: null, wallet_balance: 0 });
     if (ref_code) await referral.linkReferralIfAny(customer, ref_code);
-    req.session.customerId = customer.id;
-    req.session.customerName = customer.name;
-    res.redirect(safeNext(req.query.next) || '/account/dashboard');
+    return startCustomerSession(req, res, customer, safeNext(req.query.next) || '/account/dashboard');
   }));
 
   app.get('/account/login', (req, res) => {
@@ -51,9 +59,7 @@ module.exports = function registerAccountRoutes(app) {
     if (!customer || !bcrypt.compareSync(password || '', customer.password_hash)) {
       return res.render('account/login', { error: 'Incorrect email or password.', oldEmail: email || '', next: safeNext(req.query.next) });
     }
-    req.session.customerId = customer._id.toString();
-    req.session.customerName = customer.name;
-    res.redirect(safeNext(req.query.next || req.body.next) || '/account/dashboard');
+    return startCustomerSession(req, res, customer, safeNext(req.query.next || req.body.next) || '/account/dashboard');
   }));
 
   // ---- Forgot / reset password ----
@@ -109,9 +115,8 @@ module.exports = function registerAccountRoutes(app) {
   }));
 
   app.post('/account/logout', (req, res) => {
-    req.session.customerId = null;
-    req.session.customerName = null;
-    res.redirect('/');
+    // [P0] Destroy the server-side session and clear the cookie.
+    req.session.destroy(() => { res.clearCookie('connect.sid'); res.redirect('/'); });
   });
 
   app.get('/account/dashboard', requireCustomer, ah(async (req, res) => {
