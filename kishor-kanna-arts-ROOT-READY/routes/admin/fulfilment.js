@@ -3,6 +3,7 @@ const db = require('../../db');
 const audit = require('../../services/audit');
 const ledger = require('../../services/ledger');
 const outbox = require('../../services/outbox');
+const originals = require('../../services/originals');
 const { computeRefund } = require('../../services/pure');
 const { ah, csrfCheck, escapeHtml, requireAdmin } = require('../../services/helpers');
 
@@ -22,8 +23,7 @@ module.exports = function registerFulfilmentRoutes(app) {
     if (pending > 0) return false;
     if (paid > 0 && refunded === 0) return false; // money held and no refund recorded: keep reserved
     if (order.original_conflict) return true;      // this buyer lost the race: the artwork belongs to the first payer, never relist it
-    await mdb.collection('orders').updateOne({ _id: new db.ObjectId(order.id) }, { $unset: { original_lock: '' } });
-    if (order.order_type === 'original' && order.artwork_id) await db.updateById('artworks', order.artwork_id, { sold: false });
+    await originals.relistIfHolder(order);
     return true;
   }
 
@@ -51,7 +51,7 @@ module.exports = function registerFulfilmentRoutes(app) {
     const { paid, refunded } = await ledger.totalsForOrder(order.id);
     const hoursSincePaid = order.advance_paid_at ? (Date.now() - new Date(order.advance_paid_at).getTime()) / 3600000 : 0;
     const started = !!order.production_stage && order.production_stage !== 'Not started';
-    const feeApplies = paid > 0 && (started || hoursSincePaid > FREE_HOURS);
+    const feeApplies = paid > 0 && !order.original_conflict && (started || hoursSincePaid > FREE_HOURS);
     const calc = computeRefund({ paidMinor: paid, refundedMinor: refunded, feePercent: FEE_PERCENT, feeApplies });
     await mdb.collection('orders').updateOne({ _id: new db.ObjectId(order.id) },
       { $set: { status: 'Cancelled', cancelled_at: new Date().toISOString(), cancel_reason: String(req.body.reason || '').slice(0, 300) } });
