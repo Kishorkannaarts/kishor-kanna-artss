@@ -2,6 +2,7 @@
 const db = require('../db');
 const ledger = require('../services/ledger');
 const outbox = require('../services/outbox');
+const originals = require('../services/originals');
 const mailer = require('../mailer');
 const notify = require('../notify');
 const razorpay = require('../razorpay');
@@ -80,6 +81,17 @@ module.exports = function registerWebhooksRoutes(app) {
       });
 
       if (stage === 'advance') {
+        // [P0] First verified payment wins the original. A later payer is flagged for refund.
+        if (order.order_type === 'original' && order.artwork_id) {
+          const claim = await originals.claimOriginal(order);
+          if (!claim.ok) {
+            await originals.flagConflict(order);
+            if (process.env.NOTIFY_EMAIL) await outbox.enqueueMail({ to: process.env.NOTIFY_EMAIL, kind: 'original_conflict_admin', dedupeKey: `orig-conflict:${order.id}`,
+              subject: `ACTION NEEDED: refund ${order.order_code} - original already sold`,
+              html: `<p>Order <b>${order.order_code}</b> (${order.name}, ${order.phone || ''}) paid for "${order.artwork_title || 'an original artwork'}", but another customer had already paid for it.</p><p>Please refund this customer from Admin and let them know.</p>` });
+            return res.json({ ok: true });
+          }
+        }
         // [P0] Conditional transition: only ONE delivery can flip advance_paid false -> true.
         const r = await mdb.collection('orders').updateOne(
           { _id: new db.ObjectId(order.id), advance_paid: { $ne: true } },
