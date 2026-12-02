@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Production Queue | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'production' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Production Queue (<%= orders.length %>)</h1></div>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Paid commission orders still being made. Overdue first, then by due date. Tick every QC item before marking an artwork “QC passed”.</p>
+    <% if (msg) { %><div class="alert alert-success" style="margin-bottom:12px;"><%= msg %></div><% } %>
+    <% orders.forEach(o => { %>
+      <form method="POST" action="/admin/orders/<%= o.id %>/production" style="background:var(--panel); border:1px solid <%= o._overdue ? '#c0392b' : 'var(--border)' %>; border-radius:10px; padding:14px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <strong><%= o.order_code %> · <%= o.name %></strong>
+          <span><%= o.art_type %> / <%= o.size %> <% if (o._overdue) { %><b style="color:#e74c3c;">· OVERDUE</b><% } %> <% if (o.qc_passed) { %><b style="color:#2ecc71;">· QC ✓</b><% } %></span>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin:10px 0;">
+          <label>Stage <select name="production_stage"><% STAGES.forEach(s => { %><option <%= o._stage === s ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
+          <label>Due <input type="date" name="due_date" value="<%= o._due %>"></label>
+          <label>Artist <input type="text" name="assigned_to" maxlength="80" value="<%= o.assigned_to || '' %>" style="max-width:130px;"></label>
+          <label>Planned start <input type="date" name="planned_start" value="<%= o.planned_start || '' %>"></label>
+          <label>Completed <input type="date" name="actual_completion" value="<%= o.actual_completion || '' %>"></label>
+          <label>Delay reason <input type="text" name="delay_reason" maxlength="300" value="<%= o.delay_reason || '' %>" style="min-width:160px;"></label>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:4px; margin-bottom:10px;">
+          <% QC_ITEMS.forEach(([k, label]) => { %>
+            <label style="font-weight:normal;"><input type="checkbox" name="qc_<%= k %>" value="1" <%= (o.qc_checks && o.qc_checks[k]) ? 'checked' : '' %>> <%= label %></label>
+          <% }) %>
+        </div>
+        <textarea name="production_notes" rows="2" maxlength="1000" placeholder="Internal notes (not shown to customer)" style="width:100%;"><%= o.production_notes || '' %></textarea>
+        <button class="btn btn-primary btn-sm" type="submit" style="margin-top:8px;">Save</button>
+      </form>
+      <% if (!o.qc_passed && !(o.dispatch_override && o.dispatch_override.reason)) { %>
+        <form method="POST" action="/admin/orders/<%= o.id %>/dispatch-override" style="margin:-8px 0 14px; display:flex; gap:8px; flex-wrap:wrap;">
+          <input type="text" name="override_reason" placeholder="Authorised override: why ship without QC?" style="flex:1; min-width:200px;">
+          <button class="btn btn-ghost btn-sm" type="submit">Record override</button>
+        </form>
+      <% } else if (o.dispatch_override && o.dispatch_override.reason) { %>
+        <p style="margin:-8px 0 14px; color:#e0a030; font-size:0.85rem;">⚠ Dispatch override recorded: <%= o.dispatch_override.reason %></p>
+      <% } %>
+    <% }) %>
+    <% if (!orders.length) { %><div class="empty-state"><strong>Nothing in production</strong>Paid commission orders appear here.</div><% } %>
+  </div>
+</div>
+<script>document.querySelectorAll('form[method="POST"]').forEach(function(f){if(!f.querySelector('[name=_csrf]')){var i=document.createElement('input');i.type='hidden';i.name='_csrf';i.value="<%= csrfToken %>";f.appendChild(i);}});</script>
+</body></html>

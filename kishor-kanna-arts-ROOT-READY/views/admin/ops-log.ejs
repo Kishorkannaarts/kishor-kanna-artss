@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title><%= title %> | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1><%= title %></h1></div>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;"><%= intro %></p>
+    <% if (flash) { %><div class="alert alert-success" style="margin-bottom:12px;"><%= flash %></div><% } %>
+    <%- formHtml %>
+    <div style="overflow-x:auto;">
+    <table>
+      <tr><% cols.forEach(c => { %><th><%= c %></th><% }) %></tr>
+      <% rows.forEach(r => { %>
+        <tr><% r.forEach(cell => { %><td><% if (cell && typeof cell === 'object') { %><%- cell.html %><% } else { %><%= cell %><% } %></td><% }) %></tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="<%= cols.length %>" style="color:var(--muted);">Nothing here yet.</td></tr><% } %>
+    </table>
+    </div>
+  </div>
+</div>
+<script>document.querySelectorAll('form[method="POST"]').forEach(function(f){if(!f.querySelector('[name=_csrf]')){var i=document.createElement('input');i.type='hidden';i.name='_csrf';i.value="<%= csrfToken %>";f.appendChild(i);}});</script>
+</body></html>

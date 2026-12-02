@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cancellations & Refunds | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Cancellations, Refunds &amp; Parcel Claims</h1></div>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Policy currently in force: free cancellation for <%= FREE_HOURS %> hours after payment; after that, or once painting has started, a <%= FEE_PERCENT %>% fee is kept. Refund amounts always come from the payment ledger. (Change with CANCEL_FREE_HOURS / CANCEL_FEE_PERCENT.)</p>
+    <% if (msg) { %><div class="alert alert-success" style="margin-bottom:12px;"><%= msg %></div><% } %>
+
+    <h2 style="font-size:1.1rem;">Cancel an order</h2>
+    <form method="POST" action="/admin/orders/cancel" id="cancelForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px;">
+      <input name="order_code" placeholder="Order ID (e.g. KKA-123456-AB3DE)" required style="padding:8px;min-width:240px;">
+      <input name="reason" placeholder="Reason" style="padding:8px;flex:1;min-width:160px;">
+      <button class="btn btn-ghost btn-sm" type="submit">Cancel order</button>
+    </form>
+
+    <h2 style="font-size:1.1rem;">Refund requests</h2>
+    <div style="overflow-x:auto;"><table>
+      <tr><th>When</th><th>Order</th><th>Refund</th><th>Fee</th><th>Status</th><th>Reason</th><th>Action</th></tr>
+      <% refundRows.forEach(r => { %><tr><% r.forEach(c => { %><td><% if (c && typeof c === 'object') { %><%- c.html %><% } else { %><%= c %><% } %></td><% }) %></tr><% }) %>
+      <% if (!refundRows.length) { %><tr><td colspan="7" style="color:var(--muted);">No refund requests.</td></tr><% } %>
+    </table></div>
+
+    <h2 style="font-size:1.1rem; margin-top:24px;">Damaged / lost parcel claims</h2>
+    <form method="POST" action="/admin/claims" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+      <input name="order_code" placeholder="Order ID" required style="padding:8px;">
+      <select name="type"><option value="damaged">Damaged</option><option value="lost">Lost</option></select>
+      <input name="description" placeholder="What happened" style="padding:8px;flex:1;min-width:160px;">
+      <input name="photo_urls" placeholder="Photo links (space separated)" style="padding:8px;min-width:160px;">
+      <button class="btn btn-primary btn-sm" type="submit">Open claim</button>
+    </form>
+    <div style="overflow-x:auto;"><table>
+      <tr><th>When</th><th>Order</th><th>Type</th><th>Details</th><th>Status</th><th>Resolution</th><th>Action</th></tr>
+      <% claimRows.forEach(r => { %><tr><% r.forEach(c => { %><td><% if (c && typeof c === 'object') { %><%- c.html %><% } else { %><%= c %><% } %></td><% }) %></tr><% }) %>
+      <% if (!claimRows.length) { %><tr><td colspan="7" style="color:var(--muted);">No claims.</td></tr><% } %>
+    </table></div>
+  </div>
+</div>
+<script>
+document.getElementById('cancelForm').addEventListener('submit', function(e){ if (!confirm('Cancel this order? Refund due is calculated from the payment ledger.')) e.preventDefault(); });
+document.querySelectorAll('form[method="POST"]').forEach(function(f){if(!f.querySelector('[name=_csrf]')){var i=document.createElement('input');i.type='hidden';i.name='_csrf';i.value="<%= csrfToken %>";f.appendChild(i);}});
+</script>
+</body></html>
