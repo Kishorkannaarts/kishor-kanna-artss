@@ -128,10 +128,10 @@
               </div>
               <h3 style="margin:18px 0 8px; font-size:1.05rem;">Your details</h3>
               <div class="form-row">
-                <div class="form-group"><label>Full Name</label><input type="text" name="name" value="<%= old.name || '' %>" required></div>
-                <div class="form-group"><label>Phone Number</label><input type="tel" name="phone" id="phoneInput" inputmode="tel" pattern="\+?[0-9]{7,15}" maxlength="16" placeholder="Mobile, with country code if outside India" value="<%= old.phone || '' %>" required></div>
+                <div class="form-group"><label>Full Name</label><input type="text" name="name" autocomplete="name" value="<%= old.name || '' %>" required></div>
+                <div class="form-group"><label>Phone Number</label><input type="tel" name="phone" id="phoneInput" autocomplete="tel" inputmode="tel" pattern="\+?[0-9]{7,15}" maxlength="16" placeholder="Mobile, with country code if outside India" value="<%= old.phone || '' %>" required></div>
               </div>
-              <div class="form-group"><label>Email</label><input type="email" name="email" value="<%= old.email || '' %>"></div>
+              <div class="form-group"><label>Email <small style="font-weight:400;opacity:.75;">(for order updates and tracking)</small></label><input type="email" name="email" autocomplete="email" inputmode="email" value="<%= old.email || '' %>" required></div>
               <input type="hidden" name="estimated_price" id="estimatedPriceInput">
               <input type="hidden" name="discount_percent_applied" id="discountAppliedInput">
               <input type="hidden" name="preset_price" id="presetPriceInput" value="<%= typeof presetPrice !== 'undefined' ? presetPrice : '' %>">
@@ -182,11 +182,11 @@
             <div class="wizard-panel" data-panel="3">
               <p class="sub" style="margin:0 0 10px;">🌍 Delivering to <strong id="shipCountryLabel"><%= old.country || 'India' %></strong> · <span id="shipChargeLabel"></span> <a href="#" id="changeCountryLink">change country</a></p>
               <div class="form-group"><label>Delivery Address</label>
-                <input type="text" name="address_line" placeholder="House / Street / Area" value="<%= old.address_line || '' %>" required>
+                <input type="text" name="address_line" autocomplete="address-line1" placeholder="House / Street / Area" value="<%= old.address_line || '' %>" required>
               </div>
               <div class="form-row">
-                <div class="form-group"><label>City</label><input type="text" name="city" value="<%= old.city || '' %>" required></div>
-                <div class="form-group"><label>State / Province</label><input type="text" name="state" value="<%= old.state || '' %>" required></div>
+                <div class="form-group"><label>City</label><input type="text" name="city" autocomplete="address-level2" value="<%= old.city || '' %>" required></div>
+                <div class="form-group"><label>State / Province</label><input type="text" name="state" autocomplete="address-level1" value="<%= old.state || '' %>" required></div>
               </div>
               <div class="form-group"><label>Postal / ZIP code</label>
                 <input type="text" name="pincode" maxlength="12" autocomplete="postal-code" value="<%= old.pincode || '' %>" required>
