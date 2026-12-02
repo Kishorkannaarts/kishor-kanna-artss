@@ -133,6 +133,25 @@ async function getBuyableOriginal(artworkId) {
   return artwork;
 }
 
+// A commission artwork that carries its own price (e.g. Blood Art A2 = 3000). Used to pre-fill the
+// order form and to price the matching art type + size. Originals are handled by getBuyableOriginal().
+async function getPricedCommission(artworkId) {
+  if (!artworkId || !/^[a-f0-9]{24}$/i.test(String(artworkId))) return null;
+  const artwork = db.normalize(await db.findById('artworks', artworkId));
+  if (!artwork || artwork.artwork_mode === 'original') return null;
+  return artwork;
+}
+
+// Per-artwork price override: applies only to the artwork's own category + saved size.
+// Any other size falls back to the category price list. Returns a number, or null.
+function commissionOverridePrice(artwork, artType, size) {
+  if (!artwork) return null;
+  const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  if (!same(artwork.category, artType) || !same(artwork.size, size)) return null;
+  const n = parseFloat(String(artwork.price || '').replace(/[^0-9.]/g, ''));
+  return n > 0 ? n : null;
+}
+
 // Shared fetch for the full services/art-types list, used across the
 // homepage, portfolio, order form, chatbot, and admin services page —
 // previously duplicated inline as db.find('services', ...) 7 times.
@@ -294,6 +313,8 @@ async function checkCoupon(codeRaw) {
 module.exports = {
   isSpamBot,
   csrfCheck,
+  getPricedCommission,
+  commissionOverridePrice,
   memoryUpload,
   uploadImage,
   uploadImageDataUri,
@@ -321,3 +342,4 @@ module.exports = {
   parseJsonField,
   checkCoupon
 };
+  
