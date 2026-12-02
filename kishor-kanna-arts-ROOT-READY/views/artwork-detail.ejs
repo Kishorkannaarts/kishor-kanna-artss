@@ -96,30 +96,47 @@
           if (_std[_sz]) _dims = _std[_sz];
           else { var _m = _sz.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(cm|in|inch|inches|")?/);
                  if (_m) { var _k = (_m[3] && _m[3] !== 'cm') ? 2.54 : 1; _dims = [parseFloat(_m[1]) * _k, parseFloat(_m[2]) * _k]; } }
+          if (!_dims) { (_sizeList || []).some(function (z) { var k = String(z).toLowerCase().trim(); if (_std[k]) { _dims = _std[k]; return true; } return false; }); }
           var _waDigits = String(settings.whatsapp_number || '').replace(/\D/g, '');
         %>
         <% if (_dims && artwork.image) { %>
         <div class="pd-wall" style="margin:16px 0;">
           <button type="button" class="btn btn-outline" id="pdWallToggle" aria-expanded="false">🖼 View on Wall</button>
           <div id="pdWallBox" style="display:none; margin-top:12px;">
-            <div id="pdWallScene" style="position:relative; background:#ece6dc; border-radius:10px; overflow:hidden; height:260px;">
-              <div id="pdWallArt" style="position:absolute; left:50%; transform:translateX(-50%); background:#fff url('<%= cld(artwork.image, 'w_800') %>') center/cover; box-shadow:0 6px 18px rgba(0,0,0,.35); border:3px solid #1a1614;"></div>
-              <div style="position:absolute; left:50%; transform:translateX(-50%); bottom:0; width:90%; height:34%; background:#6b5d4f; border-radius:14px 14px 0 0;"></div>
+            <div id="pdWallScene" style="position:relative; background:#ece6dc; border-radius:10px; overflow:hidden; height:260px; transition:height .25s ease;">
+              <div id="pdWallArt" style="position:absolute; left:50%; transform:translateX(-50%); background:#fff url('<%= cld(artwork.image, 'w_800') %>') center/cover; box-shadow:0 6px 18px rgba(0,0,0,.35); border:2px solid #1a1614; box-sizing:border-box; transition:width .25s ease, height .25s ease, bottom .25s ease;"></div>
+              <div id="pdWallSofa" style="position:absolute; left:50%; transform:translateX(-50%); bottom:0; width:90%; height:34%; background:#6b5d4f; border-radius:14px 14px 0 0;"></div>
             </div>
-            <small style="color:var(--text-secondary);">Shown to scale above a 2 m sofa. Actual size: <%= Math.round(_dims[0]) %> × <%= Math.round(_dims[1]) %> cm.</small>
+            <small id="pdWallNote" style="color:var(--text-secondary);">Shown to scale above a 2 m sofa. Actual size: <%= Math.round(_dims[0]) %> × <%= Math.round(_dims[1]) %> cm.</small>
           </div>
         </div>
         <script>
           (function () {
-            var btn = document.getElementById('pdWallToggle'), box = document.getElementById('pdWallBox'), art = document.getElementById('pdWallArt'), scene = document.getElementById('pdWallScene');
+            var btn = document.getElementById('pdWallToggle'), box = document.getElementById('pdWallBox'),
+                art = document.getElementById('pdWallArt'), scene = document.getElementById('pdWallScene'),
+                sofa = document.getElementById('pdWallSofa'), note = document.getElementById('pdWallNote');
             if (!btn) return;
-            var w = <%= _dims[0] %>, h = <%= _dims[1] %>;
+            var STD = { a5:[14.8,21], a4:[21,29.7], a3:[29.7,42], a2:[42,59.4], a1:[59.4,84.1] };
+            function dimsFor(sz) {
+              var k = String(sz || '').toLowerCase().trim();
+              if (STD[k]) return STD[k];
+              var m = k.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(cm|in|inch|inches|")?/);
+              if (!m) return null;
+              var f = (m[3] && m[3] !== 'cm') ? 2.54 : 1;
+              return [parseFloat(m[1]) * f, parseFloat(m[2]) * f];
+            }
+            var dims = [<%= _dims[0] %>, <%= _dims[1] %>];
+            var SOFA_W = 200, SOFA_H = 85, GAP = 25, TOP = 30; // all in cm
             function draw() {
-              var sceneW = scene.clientWidth, pxPerCm = (sceneW * 0.9) / 200; // sofa = 200 cm
-              var aw = w * pxPerCm, ah = h * pxPerCm, maxH = scene.clientHeight * 0.62;
-              if (ah > maxH) { var k = maxH / ah; aw *= k; ah *= k; }
-              art.style.width = aw + 'px'; art.style.height = ah + 'px';
-              art.style.bottom = (scene.clientHeight * 0.34 + 16) + 'px';
+              var pxPerCm = (scene.clientWidth * 0.9) / SOFA_W;   // sofa = 200 cm wide
+              var aw = dims[0] * pxPerCm, ah = dims[1] * pxPerCm;
+              var sofaPx = SOFA_H * pxPerCm;
+              scene.style.height = Math.round((SOFA_H + GAP + dims[1] + TOP) * pxPerCm) + 'px'; // wall grows so big sizes are never squashed
+              sofa.style.height = Math.round(sofaPx) + 'px';
+              art.style.width = Math.round(aw) + 'px';
+              art.style.height = Math.round(ah) + 'px';
+              art.style.bottom = Math.round(sofaPx + GAP * pxPerCm) + 'px';
+              note.textContent = 'Shown to scale above a 2 m sofa. Actual size: ' + Math.round(dims[0]) + ' × ' + Math.round(dims[1]) + ' cm.';
             }
             btn.addEventListener('click', function () {
               var open = box.style.display === 'none';
@@ -127,6 +144,18 @@
               btn.setAttribute('aria-expanded', open ? 'true' : 'false');
               if (open) draw();
             });
+            // Re-draw whenever a different size is picked
+            document.querySelectorAll('#pdSizeOptions .pd-size-btn').forEach(function (b) {
+              b.addEventListener('click', function () {
+                var d = dimsFor(b.dataset.size);
+                if (!d) return;
+                dims = d;
+                if (box.style.display !== 'none') draw();
+              });
+            });
+            // If the page opens with a size other than the saved one selected, sync to it
+            var act = document.querySelector('#pdSizeOptions .pd-size-btn.active');
+            if (act) { var d0 = dimsFor(act.dataset.size); if (d0) dims = d0; }
             window.addEventListener('resize', function () { if (box.style.display !== 'none') draw(); });
           })();
         </script>
