@@ -86,9 +86,11 @@ function publicConfig(cfg) {
 
 // Server-side price for an order: looks up the art-type service itself, so
 // nothing the browser sends (price, frame cost, shipping) is ever trusted.
-function quote({ services, artType, size, originalPrice, subjects, frame, customRequirements, express, country, discountPercent }, cfg) {
+function quote({ services, artType, size, originalPrice, basePriceOverride, subjects, frame, customRequirements, express, country, discountPercent }, cfg) {
   const isOriginal = originalPrice !== undefined && originalPrice !== null;
-  const basePrice = isOriginal ? core.num(originalPrice) : core.servicePrice(core.findService(services, artType), size);
+  // basePriceOverride: a commission artwork's own price for its own size (people/frame/etc. still apply).
+  const hasOverride = !isOriginal && basePriceOverride !== undefined && basePriceOverride !== null && core.num(basePriceOverride) > 0;
+  const basePrice = isOriginal ? core.num(originalPrice) : hasOverride ? core.num(basePriceOverride) : core.servicePrice(core.findService(services, artType), size);
   return core.calculate({ basePrice, isOriginal, subjects, frame, customRequirements, express, country, discountPercent }, publicConfig(cfg));
 }
 
