@@ -174,7 +174,7 @@ module.exports = function registerPublicRoutes(app) {
 
   app.get('/portfolio/:id', ah(async (req, res) => {
     const artwork = db.normalize(await db.findById('artworks', req.params.id));
-    if (!artwork) return res.status(404).send('Artwork not found');
+    if (!artwork) return res.status(404).render('404');
   // Best-effort match: a Service titled the same as this artwork's category
     // (e.g. "Pencil Art") carries the real per-size price table.
     const allServices = await getAllServices();
@@ -363,7 +363,7 @@ module.exports = function registerPublicRoutes(app) {
 
   app.get('/blog/:slug', ah(async (req, res) => {
     const post = db.normalize(await db.findOne('posts', { slug: req.params.slug, published: true }));
-    if (!post) return res.status(404).send('Post not found');
+    if (!post) return res.status(404).render('404');
     res.render('blog_post', { post });
   }));
 
