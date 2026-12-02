@@ -11,7 +11,7 @@ async function getDB() {
   if (_db) return _db;
   client = new MongoClient(process.env.MONGODB_URI);
   await client.connect();
-  _db = client.db('kishorkannaarts');
+  _db = client.db(process.env.MONGODB_DB || 'kishorkannaarts'); // staging uses MONGODB_DB so it never touches live data
   return _db;
 }
 
@@ -380,6 +380,20 @@ Give a gift they'll treasure forever — a custom hand-made portrait from {{site
 
   // Indexes for fast lookups
   await db.collection('orders').createIndex({ order_code: 1 }, { unique: true, background: true });
+  // [P0] One live order per original artwork (see routes/orders.js; lock is $unset on cancel).
+  await db.collection('orders').createIndex({ original_lock: 1 }, { unique: true, sparse: true, background: true });
+  // [P0] Checkout idempotency: the same form submission can never create two orders.
+  await db.collection('orders').createIndex({ checkout_token: 1 }, { unique: true, sparse: true, background: true });
+  await db.collection('orders').createIndex({ advance_payment_link_id: 1 }, { sparse: true, background: true });
+  await db.collection('orders').createIndex({ balance_payment_link_id: 1 }, { sparse: true, background: true });
+  await db.collection('orders').createIndex({ status: 1, created_at: -1 }, { background: true });
+  await db.collection('wallet_transactions').createIndex({ customer_id: 1, created_at: -1 }, { background: true });
+  await db.collection('payment_transactions').createIndex({ order_id: 1, created_at: -1 }, { background: true });
+  await db.collection('outbox').createIndex({ dedupe_key: 1 }, { unique: true, sparse: true, background: true });
+  await db.collection('outbox').createIndex({ status: 1, next_attempt_at: 1 }, { background: true });
+  await db.collection('audit_log').createIndex({ at: -1 }, { background: true });
+  await db.collection('track_otps').createIndex({ order_id: 1 }, { unique: true, background: true });
+  // payment_events uses the provider event id as _id, so it is unique by construction.
   await db.collection('newsletter').createIndex({ email: 1 }, { unique: true, background: true });
   await db.collection('blocked_dates').createIndex({ date: 1 }, { unique: true, background: true });
   await db.collection('settings').createIndex({ key: 1 }, { unique: true, background: true });

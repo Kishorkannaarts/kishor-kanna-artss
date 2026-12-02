@@ -4,7 +4,8 @@
   "description": "Kishor Kanna Arts - full website with public site + admin panel",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

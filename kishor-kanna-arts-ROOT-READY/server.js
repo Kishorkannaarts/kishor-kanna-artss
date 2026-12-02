@@ -13,6 +13,7 @@ const homeConfig = require('./home-config');
 const { priceForSize, csrfCheck, FACE_LABELS } = require('./services/helpers');
 const pricing = require('./services/pricing');
 const { runAbandonedRecoveryJob, runGiftReminderJob } = require('./services/cron');
+const { processOutbox } = require('./services/outbox');
 const { generalLimiter } = require('./services/limiters');
 
 const app = express();
@@ -39,6 +40,25 @@ app.locals.safeJson = function (value) {
 // Simple health check for Render and uptime pingers. Registered before the
 // session/settings middleware so it stays fast and never touches MongoDB.
 app.get('/healthz', (req, res) => res.type('text/plain').send('ok'));
+
+// [P1] Readiness: confirms the database actually answers (use this for deeper monitoring).
+app.get('/readyz', async (req, res) => {
+  try { const mdb = await require('./db').getDB(); await mdb.command({ ping: 1 }); res.json({ ok: true }); }
+  catch (e) { res.status(503).json({ ok: false }); }
+});
+
+// [P1] Correlation ID + one structured log line per request (path only - never query strings,
+// customer photo URLs or secrets). Lets a failed payment/upload be traced by request ID.
+app.use((req, res, next) => {
+  req.id = req.get('x-request-id') || crypto.randomUUID();
+  res.setHeader('X-Request-Id', req.id);
+  const t0 = process.hrtime.bigint();
+  res.on('finish', () => {
+    if (req.path.startsWith('/public/') || req.path === '/healthz') return;
+    console.log(JSON.stringify({ t: new Date().toISOString(), id: req.id, m: req.method, p: req.path, s: res.statusCode, ms: Number((process.hrtime.bigint() - t0) / 1000000n) }));
+  });
+  next();
+});
 
 // Gzip/Brotli-style compression for every response — meaningful win for
 // Lighthouse/Core Web Vitals with near-zero code cost.
@@ -103,10 +123,11 @@ app.use('/public', express.static(path.join(__dirname, 'public'), {
 // admin/customer session cookie. This doesn't stop the server (some hosts
 // don't let you set env vars before first boot), but it makes the risk loud
 // and impossible to miss in the logs instead of failing silently.
-if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
-  console.warn('\n*** SECURITY WARNING: SESSION_SECRET is not set. Set a long random ' +
-    'SESSION_SECRET environment variable in your hosting platform now — without it, ' +
-    'sessions are signed with a public fallback value and can be forged. ***\n');
+if (process.env.NODE_ENV === 'production' &&
+    (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32)) {
+  // [P0] Fail closed: never run production with a missing/short/public secret.
+  console.error('\n*** FATAL: SESSION_SECRET must be set to a random value of 32+ characters in production. Generate one with: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'hex\'))" ***\n');
+  process.exit(1);
 }
 
 if (!process.env.MONGODB_URI) {
@@ -126,7 +147,7 @@ sessionStore.on('error', (err) => {
 
 app.use(session({
   store: sessionStore,
-  secret: process.env.SESSION_SECRET || 'insecure_dev_secret_change_me',
+  secret: process.env.SESSION_SECRET || 'insecure_dev_secret_change_me', // dev only: production exits above if unset
   resave: false,
   saveUninitialized: false,
   cookie: {
@@ -167,6 +188,7 @@ app.use(async (req, res, next) => {
     res.locals.pricingCfg = await pricing.getConfig();
     res.locals.pricingPublic = pricing.publicConfig(res.locals.pricingCfg);
     res.locals.priceForSize = priceForSize;
+    res.locals.newCheckoutToken = () => crypto.randomUUID(); // [P0] idempotency token for checkout form
     res.locals.siteUrl = (process.env.SITE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
     res.locals.currentPath = req.originalUrl.split('?')[0];
     res.locals.statusBadgeClass = function (status) {
@@ -226,8 +248,15 @@ require('./routes/orders')(app);
 require('./routes/academy')(app);
 require('./routes/webhooks')(app);
 require('./routes/account')(app);
+require('./routes/privacy')(app);
+require('./routes/account-link')(app);
+require('./routes/quotes')(app);
 require('./routes/admin/core')(app);
 require('./routes/admin/orders')(app);
+require('./routes/admin/finance')(app);
+require('./routes/admin/production')(app);
+require('./routes/admin/fulfilment')(app);
+require('./routes/admin/leads')(app);
 require('./routes/admin/catalog')(app);
 require('./routes/admin/content')(app);
 
@@ -247,7 +276,7 @@ app.use((req, res) => {
 // not by position relative to the 404 route.
 // =========================================================
 app.use((err, req, res, next) => {
-  console.error('[unhandled error]', req.method, req.originalUrl, err);
+  console.error('[unhandled error]', req.id, req.method, req.path, err && err.message, err && err.stack);
   if (res.headersSent) return next(err);
   res.status(err.status || 500);
   if (req.accepts('html')) {
@@ -290,6 +319,8 @@ initDbWithRetry()
       // after ~15 min without visitors - see README).
       const safeJob = (name, fn) => () => fn().catch(err => console.error(`[${name}] job error:`, err.message));
       const abandonedTimer = setInterval(safeJob('abandoned-recovery', runAbandonedRecoveryJob), 30 * 60 * 1000);
+      const outboxTimer = setInterval(safeJob('outbox', () => processOutbox(20)), 60 * 1000);
+      if (outboxTimer.unref) outboxTimer.unref();
       const giftTimer = setInterval(safeJob('gift-reminder', runGiftReminderJob), 6 * 60 * 60 * 1000);
       abandonedTimer.unref();
       giftTimer.unref();
