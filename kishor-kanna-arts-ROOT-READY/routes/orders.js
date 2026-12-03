@@ -176,6 +176,7 @@ module.exports = function registerOrdersRoutes(app) {
     if (commissionRef) extraNoteParts.push(`Based on artwork: "${commissionRef.title}" (ID ${commissionRef.id})${basePriceOverride ? ` — artwork price ₹${basePriceOverride}` : ''}`);
     if (!originalArtwork && facesKey !== '1') extraNoteParts.push(`Faces: ${FACE_LABELS[facesKey]}`);
     if (occasion) extraNoteParts.push(`Occasion: ${occasion}`);
+    if (!originalArtwork && !req.body.compressed_image_data && !req.file) extraNoteParts.push('NO REFERENCE PHOTO — ask the customer to send it');
     extraNoteParts.push(`Delivery to ${country} (${quote.shippingZone}: +₹${quote.shippingCharge})`);
     const notes = [extraNoteParts.join(' · '), req.body.notes].filter(Boolean).join(' — ');
 
