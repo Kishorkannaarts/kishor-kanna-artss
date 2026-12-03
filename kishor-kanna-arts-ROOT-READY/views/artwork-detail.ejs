@@ -206,7 +206,7 @@
       <p class="sub">No reviews yet for this artwork — be the first to share yours.</p>
     <% } %>
     <div class="pd-trust-row" style="justify-content:flex-start; gap:24px; margin-top:16px;">
-      <span>⭐ <%= (settings.stat_rating || "4.9") %>/5 average rating</span>
+      <span>⭐ <%= (settings.stat_rating || "4.9") %>/5 overall rating from our customers</span>
       <a href="/#reviewsTrack" style="text-decoration:underline;">Read all reviews</a>
     </div>
 
@@ -287,6 +287,35 @@
 }) %>
 </script>
 
+<% if (!(isOriginal && artwork.sold)) {
+  var _sp = isOriginal ? artwork.price : ((typeof _priceFor === 'function' && _priceFor(artwork.size)) || artwork.price);
+  _sp = String(_sp || '').replace(/[^0-9.]/g, '');
+%>
+<style>
+.pd-sticky-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: var(--bg-primary); border-top: 1px solid var(--border-color); box-shadow: 0 -8px 24px rgba(0,0,0,.08); padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); transform: translateY(110%); transition: transform .25s ease; }
+.pd-sticky-bar.show { transform: none; }
+.pd-sticky-inner { max-width: 1100px; margin: 0 auto; display: flex; align-items: center; gap: 14px; }
+.pd-sticky-thumb { width: 44px; height: 56px; border-radius: 6px; object-fit: cover; flex: none; border: 1px solid var(--border-color); }
+.pd-sticky-info { flex: 1; min-width: 0; line-height: 1.25; }
+.pd-sticky-title { font-weight: 600; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-sticky-price { font-size: 1.15rem; font-weight: 700; color: var(--accent, #b5451b); }
+.pd-sticky-bar .btn { white-space: nowrap; }
+body.pd-sticky-on .float-stack { bottom: 92px; }
+@media (max-width: 680px) { .pd-sticky-thumb, .pd-sticky-title { display: none; } .pd-sticky-bar .btn { flex: none; } }
+@media (prefers-reduced-motion: reduce) { .pd-sticky-bar { transition: none; } }
+</style>
+<div class="pd-sticky-bar" id="pdStickyBar" aria-hidden="true">
+  <div class="pd-sticky-inner">
+    <img class="pd-sticky-thumb" src="<%= cld(artwork.image, 'w_120') %>" alt="" width="44" height="56">
+    <div class="pd-sticky-info">
+      <div class="pd-sticky-title"><%= artwork.title %></div>
+      <div class="pd-sticky-price" id="pdStickyPrice">₹<%= _sp %></div>
+    </div>
+    <a class="btn btn-gold" id="pdStickyBtn" href="#" tabindex="-1"><%= isOriginal ? 'Buy This Original' : 'Order Now' %></a>
+  </div>
+</div>
+<% } %>
+
 <script>
   (function () {
     document.querySelectorAll('.pd-thumb').forEach(function (t) {
@@ -319,8 +348,28 @@
     var params = new URLSearchParams(orderBtn.href.split('?')[1] || '');
     var priceEl = document.getElementById('pdPrice');
 
+    var stickyBar = document.getElementById('pdStickyBar'),
+        stickyBtn = document.getElementById('pdStickyBtn'),
+        stickyPrice = document.getElementById('pdStickyPrice');
+
     function syncOrderLink() {
       orderBtn.href = baseUrl + '?' + params.toString();
+      if (stickyBtn) stickyBtn.href = orderBtn.href;
+    }
+    syncOrderLink();
+
+    // Show the sticky bar (mobile + desktop) whenever the main Order button is off-screen
+    function setSticky(on) {
+      if (!stickyBar) return;
+      stickyBar.classList.toggle('show', on);
+      stickyBar.setAttribute('aria-hidden', on ? 'false' : 'true');
+      if (stickyBtn) stickyBtn.tabIndex = on ? 0 : -1;
+      document.body.classList.toggle('pd-sticky-on', on);
+    }
+    if (stickyBar) {
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(function (entries) { setSticky(!entries[0].isIntersecting); }).observe(orderBtn);
+      } else { setSticky(true); }
     }
 
     document.querySelectorAll('#pdSizeOptions .pd-size-btn').forEach(function (btn) {
@@ -330,6 +379,7 @@
         var price = btn.dataset.price;
         var size = btn.dataset.size;
         if (priceEl) priceEl.textContent = '₹' + price;
+        if (stickyPrice) stickyPrice.textContent = '₹' + price;
         params.set('size', size);
         params.set('price', price);
         syncOrderLink();
