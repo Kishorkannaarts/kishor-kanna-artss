@@ -41,7 +41,7 @@
 </style>
 <section class="kkh">
   <% if (_heroImg) { %><img class="kkh-bg" src="<%= cld(_heroImg, 'c_limit,w_1600') %>" alt="Handmade portrait by <%= settings.site_name %>" fetchpriority="high" decoding="async"><% } %>
-  <% if (_heroImg) { %><img class="kkh-art" src="<%= cld(_heroImg, 'c_limit,w_1100') %>" alt="" aria-hidden="true" decoding="async"><% } %>
+  <% if (_heroImg) { %><img class="kkh-art" src="<%= cld(_heroImg, 'c_limit,w_1100') %>" alt="" aria-hidden="true" loading="lazy" decoding="async"><% } %>
   <div class="kkh-shade"></div>
   <div class="kkh-inner">
     <div class="kkh-copy">
