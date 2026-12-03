@@ -12,8 +12,17 @@
             <div class="card-body">
               <h3><%= v.title %></h3>
               <% if (v.embed_url) { %>
+                <% var _yt = String(v.embed_url).match(/youtube\.com\/embed\/([A-Za-z0-9_-]+)/); %>
                 <div class="video-facade">
+                  <% if (_yt) { %>
+                    <%# YouTube: show a light thumbnail and only load the heavy player when someone taps play %>
+                    <button type="button" class="video-thumb-btn" data-embed="<%= String(v.embed_url).replace('mute=1', 'mute=0') %>" data-title="<%= v.title %>" aria-label="Play video: <%= v.title %>" style="position:absolute; inset:0; width:100%; height:100%; border:0; padding:0; background:#000; cursor:pointer;">
+                      <img src="https://i.ytimg.com/vi/<%= _yt[1] %>/hqdefault.jpg" alt="" loading="lazy" decoding="async" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;">
+                      <span aria-hidden="true" style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:58px; height:58px; border-radius:50%; background:rgba(0,0,0,.65); display:grid; place-items:center;"><svg width="24" height="24" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg></span>
+                    </button>
+                  <% } else { %>
                   <iframe referrerpolicy="strict-origin-when-cross-origin" src="<%= v.embed_url %>" title="<%= v.title %>" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="position:absolute; inset:0; width:100%; height:100%; border:0;"></iframe>
+                  <% } %>
                 </div>
               <% } else { %>
                 <div class="video-fallback">
@@ -33,6 +42,19 @@
     if (!m || !t) return;
     // Pause the scroll while a viewer is watching a video; duplicate cards for a seamless loop.
     Array.from(t.children).forEach(function (c) { t.appendChild(c.cloneNode(true)); });
+    // Tap a thumbnail -> swap it for the real player (with sound; the tap counts as permission to play)
+    m.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('.video-thumb-btn');
+      if (!b) return;
+      var f = document.createElement('iframe');
+      f.src = b.getAttribute('data-embed');
+      f.title = b.getAttribute('data-title') || 'Video';
+      f.allow = 'autoplay; encrypted-media; picture-in-picture';
+      f.allowFullscreen = true;
+      f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+      f.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; border:0;';
+      b.replaceWith(f);
+    });
     m.addEventListener('click', function () { m.classList.add('playing'); });
     document.addEventListener('click', function (e) { if (!m.contains(e.target)) m.classList.remove('playing'); });
   })();
