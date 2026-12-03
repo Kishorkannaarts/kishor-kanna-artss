@@ -508,6 +508,18 @@
       const panel = btn.closest('.wizard-panel');
       const requiredFields = panel.querySelectorAll('[required]');
       for (const f of requiredFields) { if (!f.reportValidity()) return; }
+      // Commission orders need a reference photo. Warn once instead of silently letting the order through without one.
+      if (btn.dataset.next === '3' && panel.querySelector('#refImageInput')) {
+        const hasPhoto = (compressedImageDataInput && compressedImageDataInput.value) || (refImageInput.files && refImageInput.files.length);
+        const err = document.getElementById('uploadError');
+        if (!hasPhoto && !btn.dataset.warned) {
+          btn.dataset.warned = '1';
+          if (err) { err.textContent = 'No photo added yet. Tap "Next" again to continue without one — you can send it on WhatsApp after ordering.'; err.style.display = 'block'; }
+          if (dropzone) dropzone.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        if (hasPhoto) { delete btn.dataset.warned; if (err && err.textContent.indexOf('No photo added yet') === 0) err.style.display = 'none'; }
+      }
       goToStep(parseInt(btn.dataset.next, 10));
     });
   });
