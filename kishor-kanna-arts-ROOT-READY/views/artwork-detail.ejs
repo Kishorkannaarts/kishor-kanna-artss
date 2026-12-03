@@ -14,7 +14,7 @@
       <!-- Gallery -->
       <div class="pd-gallery">
         <div class="pd-zoom-wrap" style="position:relative; cursor:zoom-in;" id="pdZoomWrap">
-          <img class="pd-main-img" id="pdMainImg" src="<%= artwork.image ? cld(artwork.image, 'w_1200') : 'https://placehold.co/600x600?text=Artwork' %>" alt="<%= artwork.title %>" decoding="async">
+          <img class="pd-main-img" id="pdMainImg" src="<%= artwork.image ? cld(artwork.image, 'w_1200') : 'https://placehold.co/600x600?text=Artwork' %>" alt="<%= artwork.title %>" decoding="async" fetchpriority="high">
           <span style="position:absolute; bottom:12px; right:12px; background:rgba(0,0,0,0.55); color:#fff; font-size:0.75rem; padding:5px 10px; border-radius:100px; pointer-events:none;">🔍 Click to Zoom</span>
         </div>
         <% var _gal = Array.isArray(artwork.gallery_images) ? artwork.gallery_images : []; %>
@@ -218,6 +218,30 @@
           <span>🔒 Secure Payment</span>
           <span>✔ You approve the artwork before final payment</span>
         </div>
+
+        <% if (!isOriginal) { %>
+        <style>
+          .pd-how { margin-top: 18px; border: 1px solid var(--border-color); border-radius: 12px; padding: 16px 18px; background: var(--bg-secondary, transparent); }
+          .pd-how h4 { margin: 0 0 12px; }
+          .pd-how ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; counter-reset: pdstep; }
+          .pd-how li { display: flex; gap: 12px; align-items: flex-start; font-size: .92rem; line-height: 1.4; color: var(--text-secondary); counter-increment: pdstep; }
+          .pd-how li::before { content: counter(pdstep); flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-gold, #f5c518); color: #1a1614; font-weight: 700; font-size: .8rem; display: grid; place-items: center; }
+          .pd-how li strong { color: var(--text-primary); }
+          .pd-how-links { margin: 14px 0 0; font-size: .85rem; color: var(--text-secondary); }
+          .pd-how-links a { text-decoration: underline; }
+        </style>
+        <div class="pd-how">
+          <h4>How your artwork is made</h4>
+          <ol>
+            <li><span><strong>Share your photo.</strong> Choose your size and frame, then send the reference photo you'd like painted.</span></li>
+            <li><span><strong>You approve before we start.</strong> We confirm your reference photo, size and style with you first.</span></li>
+            <li><span><strong>Hand-made for you.</strong> Every piece is made by hand to order<% if (artwork.estimated_creation_time) { %>, usually in <%= artwork.estimated_creation_time %><% } %>.</span></li>
+            <li><span><strong>You approve the finished piece.</strong> We send a photo/video of the finished artwork, and you pay the balance only once you're happy.</span></li>
+            <li><span><strong>Packed &amp; tracked.</strong> It's carefully packed and shipped worldwide, and you can follow it on the Track Order page.</span></li>
+          </ol>
+          <p class="pd-how-links">Delivery charge for your country is shown before you pay. If it arrives damaged, tell us within 48 hours with photos. See our <a href="/shipping-policy">shipping policy</a> and <a href="/refund-policy">refund policy</a>.</p>
+        </div>
+        <% } %>
       </div>
     </div>
   </div>
@@ -381,6 +405,7 @@ body.pd-sticky-on .float-stack { bottom: 92px; }
       var main = document.getElementById('pdMainImg'); if (main) main.src = im.full;
       var t0 = document.querySelector('.pd-thumb'); if (t0) { t0.setAttribute('data-full', im.full); t0.src = im.thumb; }
       document.dispatchEvent(new CustomEvent('pd:image', { detail: im.wall }));
+      var st = document.querySelector('.pd-sticky-thumb'); if (st) st.src = im.thumb;
     }
     var _act = document.querySelector('#pdSizeOptions .pd-size-btn.active');
     if (_act) showSizePhoto(_act.dataset.size);
