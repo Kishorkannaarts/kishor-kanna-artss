@@ -26,7 +26,7 @@
         matches.forEach(function (it) { used.push(it); finalCards.push({ a: it, size: sz, price: p, kind: 'size', category: g.category }); });
       } else {
         // priced size with no artwork yet -> card with the art type's image
-        var fb = Object.assign({}, g.items[0], { id: '', title: g.category, image: (svc.image || g.items[0].image || ''), description: '' });
+        var fb = Object.assign({}, g.items[0], { id: '', linkId: g.items[0].id, title: g.category, image: (svc.image || g.items[0].image || ''), description: '' });
         finalCards.push({ a: fb, size: sz, price: p, kind: 'size', category: g.category });
       }
     });
@@ -112,9 +112,14 @@
         <div class="grid grid-2 grid-arts" id="shopGrid">
           <% finalCards.forEach(function (card, i) {
               var a = card.a, _isSize = card.kind === 'size', _size = card.size || '', _price = Number(card.price) || 0;
+              // Where the image/title should open: the artwork page; for a priced size with no artwork of its own,
+              // the category's artwork page opened on that size; with no artwork at all, the order page.
+              var _href = a.id ? '/portfolio/' + a.id
+                : (a.linkId ? '/portfolio/' + a.linkId + '?size=' + encodeURIComponent(_size)
+                : '/order?art_type=' + encodeURIComponent(a.category || '') + '&size=' + encodeURIComponent(_size));
           %>
             <div class="card" style="position:relative;" data-category="<%= a.category %>" data-size="<%= _size %>" data-price="<%= _price %>" data-order="<%= i %>">
-              <a href="<%= a.id ? '/portfolio/' + a.id : '#' %>" class="card-img-link">
+              <a href="<%= _href %>" class="card-img-link">
                 <img src="<%= a.image ? cld(a.image, 'w_800') : 'https://placehold.co/400x300?text=Artwork' %>" alt="<%= a.title %>" loading="lazy" decoding="async" class="lightbox-trigger card-img" data-full="<%= a.image ? cld(a.image, 'w_1500') : 'https://placehold.co/1200x1200?text=Artwork' %>" data-title="<%= a.title %>" data-category="<%= a.category %>">
               </a>
               <button type="button" class="lightbox-open-btn" aria-label="View <%= a.title %> fullscreen" data-full="<%= a.image ? cld(a.image, 'w_1500') : 'https://placehold.co/1200x1200?text=Artwork' %>" data-title="<%= a.title %>" data-category="<%= a.category %>">
@@ -133,7 +138,7 @@
                 <span class="tag"><%= a.category %></span>
                 <% if (a.sold) { %><span style="margin-left:8px; color:#a2231d; font-weight:600; font-size:.85rem;">● Sold</span>
                 <% } else if (a.artwork_mode === 'original') { %><span style="margin-left:8px; color:#2f7a4a; font-weight:600; font-size:.85rem;">● Available original</span><% } %>
-                <h3><a href="<%= a.id ? '/portfolio/' + a.id : '#' %>" class="card-title-link" style="color:inherit; text-decoration:none;"><%= a.title %><% if (_isSize && _size && String(a.title).toLowerCase().indexOf(String(_size).toLowerCase()) === -1) { %> · <%= _size %><% } %></a></h3>
+                <h3><a href="<%= _href %>" class="card-title-link" style="color:inherit; text-decoration:none;"><%= a.title %><% if (_isSize && _size && String(a.title).toLowerCase().indexOf(String(_size).toLowerCase()) === -1) { %> · <%= _size %><% } %></a></h3>
                 <p class="card-desc"><%= a.description %></p>
                 <% if (_isSize) { %>
                   <div class="spp">

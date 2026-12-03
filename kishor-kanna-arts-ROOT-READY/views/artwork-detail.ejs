@@ -49,6 +49,9 @@
           function _priceFor(sz) { return (_own && sz === artwork.size) ? _own : (matchedService ? priceForSize(matchedService, sz) : ''); }
           var _sizeList = (sizes || []).slice();
           if (_own && artwork.size && _sizeList.indexOf(artwork.size) === -1) _sizeList.unshift(artwork.size);
+          // Arriving from a Shop card for another size (?size=A1) opens the page with that size selected
+          var _selSize = artwork.size;
+          if (!isOriginal && typeof selectedSize !== 'undefined' && selectedSize && _sizeList.indexOf(selectedSize) !== -1 && _priceFor(selectedSize)) _selSize = selectedSize;
         %>
         <% if (isOriginal) { %>
           <div class="pd-price-box">
@@ -65,12 +68,12 @@
                    var p = _priceFor(sz);
                    if (!p) return;
               %>
-                <button type="button" class="pd-size-btn <%= sz === artwork.size ? 'active' : '' %>" data-size="<%= sz %>" data-price="<%= String(p).replace(/[^0-9.]/g,'') %>"><%= sz %></button>
+                <button type="button" class="pd-size-btn <%= sz === _selSize ? 'active' : '' %>" data-size="<%= sz %>" data-price="<%= String(p).replace(/[^0-9.]/g,'') %>"><%= sz %></button>
               <% }) %>
             </div>
           </div>
           <div class="pd-price-box">
-            <span class="pd-price" id="pdPrice">₹<%= String(_priceFor(artwork.size) || artwork.price || '').replace(/[^0-9.]/g,'') %></span>
+            <span class="pd-price" id="pdPrice">₹<%= String(_priceFor(_selSize) || artwork.price || '').replace(/[^0-9.]/g,'') %></span>
           </div>
         <% } else if (artwork.price) { %>
           <div class="pd-price-box"><span class="pd-price">₹<%= artwork.price %></span></div>
@@ -171,7 +174,7 @@
           <% } else if (isOriginal) { %>
             <a class="btn btn-gold" id="pdOrderBtn" href="/order?artwork_id=<%= artwork.id %>&frame=<%= encodeURIComponent('No Frame') %>">Buy This Original</a>
           <% } else { %>
-          <a class="btn btn-gold" id="pdOrderBtn" href="/order?artwork_id=<%= artwork.id %>&art_type=<%= encodeURIComponent(artwork.category) %>&size=<%= encodeURIComponent(artwork.size || '') %>&price=<%= encodeURIComponent(artwork.price || '') %>&frame=<%= encodeURIComponent('No Frame') %>">Order Now</a>
+          <a class="btn btn-gold" id="pdOrderBtn" href="/order?artwork_id=<%= artwork.id %>&art_type=<%= encodeURIComponent(artwork.category) %>&size=<%= encodeURIComponent(_selSize || '') %>&price=<%= encodeURIComponent((_selSize !== artwork.size && _priceFor(_selSize)) ? _priceFor(_selSize) : (artwork.price || '')) %>&frame=<%= encodeURIComponent('No Frame') %>">Order Now</a>
           <% } %>
           <% if (isCustomer) { %>
             <form action="/wishlist/<%= artwork.id %>/toggle" method="POST">
@@ -288,7 +291,7 @@
 </script>
 
 <% if (!(isOriginal && artwork.sold)) {
-  var _sp = isOriginal ? artwork.price : ((typeof _priceFor === 'function' && _priceFor(artwork.size)) || artwork.price);
+  var _sp = isOriginal ? artwork.price : ((typeof _priceFor === 'function' && _priceFor(_selSize)) || artwork.price);
   _sp = String(_sp || '').replace(/[^0-9.]/g, '');
 %>
 <style>
