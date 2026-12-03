@@ -254,6 +254,7 @@ require('./routes/quotes')(app);
 require('./routes/admin/core')(app);
 require('./routes/admin/orders')(app);
 require('./routes/admin/finance')(app);
+require('./routes/admin/payment-settings')(app);
 require('./routes/admin/production')(app);
 require('./routes/admin/fulfilment')(app);
 require('./routes/admin/leads')(app);
