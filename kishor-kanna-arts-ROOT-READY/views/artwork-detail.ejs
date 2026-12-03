@@ -106,9 +106,16 @@
         <div class="pd-wall" style="margin:16px 0;">
           <button type="button" class="btn btn-outline" id="pdWallToggle" aria-expanded="false">🖼 View on Wall</button>
           <div id="pdWallBox" style="display:none; margin-top:12px;">
-            <div id="pdWallScene" style="position:relative; background:#ece6dc; border-radius:10px; overflow:hidden; height:260px; transition:height .25s ease;">
+            <div class="pd-size-options" id="pdWallRooms" style="margin-bottom:10px;">
+              <button type="button" class="pd-size-btn active" data-room="sofa">Living room</button>
+              <button type="button" class="pd-size-btn" data-room="bed">Bedroom</button>
+              <button type="button" class="pd-size-btn" data-room="desk">Study</button>
+              <button type="button" class="pd-size-btn" data-room="console">Hallway</button>
+            </div>
+            <div id="pdWallScene" style="position:relative; background:#ece6dc; transition:background .25s ease; border-radius:10px; overflow:hidden; height:260px; transition:height .25s ease;">
               <div id="pdWallArt" style="position:absolute; left:50%; transform:translateX(-50%); background:#fff url('<%= cld(artwork.image, 'w_800') %>') center/cover; box-shadow:0 6px 18px rgba(0,0,0,.35); border:2px solid #1a1614; box-sizing:border-box; transition:width .25s ease, height .25s ease, bottom .25s ease;"></div>
-              <div id="pdWallSofa" style="position:absolute; left:50%; transform:translateX(-50%); bottom:0; width:90%; height:34%; background:#6b5d4f; border-radius:14px 14px 0 0;"></div>
+              <div id="pdWallSofa" style="position:absolute; left:50%; transform:translateX(-50%); bottom:0; transition:width .25s ease, height .25s ease;"></div>
+              <div id="pdWallFloor" style="position:absolute; left:0; right:0; bottom:0; height:0; background:rgba(0,0,0,.08);"></div>
             </div>
             <small id="pdWallNote" style="color:var(--text-secondary);">Shown to scale above a 2 m sofa. Actual size: <%= Math.round(_dims[0]) %> × <%= Math.round(_dims[1]) %> cm.</small>
           </div>
@@ -129,18 +136,37 @@
               return [parseFloat(m[1]) * f, parseFloat(m[2]) * f];
             }
             var dims = [<%= _dims[0] %>, <%= _dims[1] %>];
-            var SOFA_W = 200, SOFA_H = 85, GAP = 25, TOP = 30; // all in cm
+            var WALL_W = 260, GAP_DEFAULT = 25, TOP = 30; // cm — the visible wall is 2.6 m wide in every room
+            // Real-world furniture sizes (cm) so the art is always shown to true scale
+            var ROOMS = {
+              sofa:    { label: 'a 2 m sofa',        w: 200, h: 85,  gap: 25, wall: '#ece6dc', css: 'background:#6b5d4f; border-radius:14px 14px 0 0;' },
+              bed:     { label: 'a king-size bed',   w: 180, h: 110, gap: 20, wall: '#e3e8ec', css: 'background:linear-gradient(#8a7766 0 100%); border-radius:8px 8px 0 0; box-shadow:inset 0 -52px 0 #f4efe8, inset 0 -58px 0 #d8cfc2;' },
+              desk:    { label: 'a 1.4 m study desk', w: 140, h: 75,  gap: 45, wall: '#e9e4d8', css: 'background:linear-gradient(#7a5c3e 0 8%, transparent 8%); border-left:6px solid #7a5c3e; border-right:6px solid #7a5c3e; box-sizing:border-box;' },
+              console: { label: 'a 1 m console table', w: 100, h: 80,  gap: 40, wall: '#ddd5ca', css: 'background:linear-gradient(#3f3a36 0 7%, transparent 7%); border-left:5px solid #3f3a36; border-right:5px solid #3f3a36; box-sizing:border-box;' }
+            };
+            var room = ROOMS.sofa;
             function draw() {
-              var pxPerCm = (scene.clientWidth * 0.9) / SOFA_W;   // sofa = 200 cm wide
+              var pxPerCm = scene.clientWidth / WALL_W;
               var aw = dims[0] * pxPerCm, ah = dims[1] * pxPerCm;
-              var sofaPx = SOFA_H * pxPerCm;
-              scene.style.height = Math.round((SOFA_H + GAP + dims[1] + TOP) * pxPerCm) + 'px'; // wall grows so big sizes are never squashed
-              sofa.style.height = Math.round(sofaPx) + 'px';
+              var fw = room.w * pxPerCm, fh = room.h * pxPerCm;
+              scene.style.background = room.wall;
+              scene.style.height = Math.round((room.h + room.gap + dims[1] + TOP) * pxPerCm) + 'px'; // wall grows so big sizes are never squashed
+              sofa.style.cssText = 'position:absolute; left:50%; transform:translateX(-50%); bottom:0; transition:width .25s ease, height .25s ease; ' + room.css;
+              sofa.style.width = Math.round(fw) + 'px';
+              sofa.style.height = Math.round(fh) + 'px';
               art.style.width = Math.round(aw) + 'px';
               art.style.height = Math.round(ah) + 'px';
-              art.style.bottom = Math.round(sofaPx + GAP * pxPerCm) + 'px';
-              note.textContent = 'Shown to scale above a 2 m sofa. Actual size: ' + Math.round(dims[0]) + ' × ' + Math.round(dims[1]) + ' cm.';
+              art.style.bottom = Math.round(fh + room.gap * pxPerCm) + 'px';
+              note.textContent = 'Shown to scale above ' + room.label + '. Actual size: ' + Math.round(dims[0]) + ' × ' + Math.round(dims[1]) + ' cm.';
             }
+            document.querySelectorAll('#pdWallRooms .pd-size-btn').forEach(function (rb) {
+              rb.addEventListener('click', function () {
+                document.querySelectorAll('#pdWallRooms .pd-size-btn').forEach(function (x) { x.classList.remove('active'); });
+                rb.classList.add('active');
+                room = ROOMS[rb.dataset.room] || ROOMS.sofa;
+                draw();
+              });
+            });
             btn.addEventListener('click', function () {
               var open = box.style.display === 'none';
               box.style.display = open ? 'block' : 'none';
@@ -159,6 +185,7 @@
             // If the page opens with a size other than the saved one selected, sync to it
             var act = document.querySelector('#pdSizeOptions .pd-size-btn.active');
             if (act) { var d0 = dimsFor(act.dataset.size); if (d0) dims = d0; }
+            document.addEventListener('pd:image', function (e) { if (e.detail) art.style.backgroundImage = "url('" + e.detail + "')"; });
             window.addEventListener('resize', function () { if (box.style.display !== 'none') draw(); });
           })();
         </script>
@@ -345,6 +372,19 @@ body.pd-sticky-on .float-stack { bottom: 92px; }
     if (lightbox) lightbox.addEventListener('click', function (e) { if (e.target === lightbox) closeLightbox(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeLightbox(); });
 
+    // Per-size photos: show the photo for the chosen size (falls back to the main image)
+    var SIZE_IMGS = <%- safeJson(Object.keys(artwork.size_images || {}).reduce(function (o, k) { o[k] = { full: cld(artwork.size_images[k], 'w_1200'), thumb: cld(artwork.size_images[k], 'w_300'), wall: cld(artwork.size_images[k], 'w_800') }; return o; }, {})) %>;
+    var DEFAULT_IMG = { full: <%- safeJson(artwork.image ? cld(artwork.image, 'w_1200') : '') %>, thumb: <%- safeJson(artwork.image ? cld(artwork.image, 'w_300') : '') %>, wall: <%- safeJson(artwork.image ? cld(artwork.image, 'w_800') : '') %> };
+    function showSizePhoto(size) {
+      var im = SIZE_IMGS[size] || DEFAULT_IMG;
+      if (!im.full) return;
+      var main = document.getElementById('pdMainImg'); if (main) main.src = im.full;
+      var t0 = document.querySelector('.pd-thumb'); if (t0) { t0.setAttribute('data-full', im.full); t0.src = im.thumb; }
+      document.dispatchEvent(new CustomEvent('pd:image', { detail: im.wall }));
+    }
+    var _act = document.querySelector('#pdSizeOptions .pd-size-btn.active');
+    if (_act) showSizePhoto(_act.dataset.size);
+
     var orderBtn = document.getElementById('pdOrderBtn');
     if (!orderBtn) return;
     var baseUrl = orderBtn.href.split('?')[0];
@@ -383,6 +423,7 @@ body.pd-sticky-on .float-stack { bottom: 92px; }
         var size = btn.dataset.size;
         if (priceEl) priceEl.textContent = '₹' + price;
         if (stickyPrice) stickyPrice.textContent = '₹' + price;
+        showSizePhoto(size);
         params.set('size', size);
         params.set('price', price);
         syncOrderLink();
