@@ -64,7 +64,11 @@ module.exports = function registerAdminCatalogRoutes(app) {
     res.redirect(`/admin/artworks/${req.params.id}/edit?ai=revert_ok`);
   }));
 
-  app.post('/admin/artworks/save', requireAdmin, memoryUpload.fields([{ name: 'image', maxCount: 1 }, { name: 'before_image', maxCount: 1 }, { name: 'gallery', maxCount: 8 }]), csrfCheck, ah(async (req, res) => {
+  // Per-size photos: the form has one optional file input per size (size_image_0, size_image_1, ...).
+  const MAX_SIZE_PHOTOS = 12;
+  const artworkUpload = memoryUpload.fields([{ name: 'image', maxCount: 1 }, { name: 'before_image', maxCount: 1 }, { name: 'gallery', maxCount: 8 }]
+    .concat(Array.from({ length: MAX_SIZE_PHOTOS }, (_, i) => ({ name: 'size_image_' + i, maxCount: 1 }))));
+  app.post('/admin/artworks/save', requireAdmin, artworkUpload, csrfCheck, ah(async (req, res) => {
     const { id, title, category, description, story, size, price, featured, materials, estimated_creation_time } = req.body;
     const artwork_mode = req.body.artwork_mode === 'original' ? 'original' : 'commission';
     const sold = !!req.body.sold;
@@ -88,13 +92,24 @@ module.exports = function registerAdminCatalogRoutes(app) {
       if (url) gallery.push({ url, alt: alts[i] || `${title} - ${kind} view`, kind, caption: '' });
     }
 
+    // Photo per size: merge new uploads / removals into the artwork's size_images ({ "A1": url, ... })
+    const sizeImages = Object.assign({}, (prev && prev.size_images) || {});
+    for (let i = 0; i < MAX_SIZE_PHOTOS; i++) {
+      const szName = String(req.body['size_image_name_' + i] || '').trim().slice(0, 40);
+      if (!szName) continue;
+      if (req.body['size_image_remove_' + i]) { delete sizeImages[szName]; continue; }
+      const f = req.files && req.files['size_image_' + i] && req.files['size_image_' + i][0];
+      const url = await uploadImage(f, 'artworks');
+      if (url) sizeImages[szName] = url;
+    }
+
     if (id) {
       const existing = await db.findById('artworks', id);
       const image = uploadedUrl || (existing ? existing.image : null);
       const before_image = uploadedBeforeUrl || (existing ? existing.before_image : null);
-      await db.updateById('artworks', id, { title, category, description, story, size, price, image, before_image, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold, gallery_images: gallery });
+      await db.updateById('artworks', id, { title, category, description, story, size, price, image, before_image, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold, gallery_images: gallery, size_images: sizeImages });
     } else {
-      await db.insertOne('artworks', { title, category, description, story, size, price, image: uploadedUrl, before_image: uploadedBeforeUrl || null, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold, gallery_images: gallery });
+      await db.insertOne('artworks', { title, category, description, story, size, price, image: uploadedUrl, before_image: uploadedBeforeUrl || null, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold, gallery_images: gallery, size_images: sizeImages });
     }
     // Keep the price list in step: "Blood Art + A4 + 4000" on an artwork becomes the
     // Blood Art / A4 price on the shop cards and order form straight away.
