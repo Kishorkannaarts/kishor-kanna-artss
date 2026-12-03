@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment Settings (UPI) | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'payment-settings' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Payment Settings (UPI)</h1></div>
+    <p class="le-intro">Customers pay you by UPI QR code or UPI ID. You check your bank, then approve each payment by hand. These details are shown to a customer only on their own order page, after you confirm their order.</p>
+
+    <% if (saved) { %><div class="le-flash ok">✔ Saved.</div><% } %>
+    <% if (uploadFailed) { %><div class="le-flash warn">⚠ Your settings were saved, but the QR image could not be uploaded. Image uploads need Cloudinary (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET).</div><% } %>
+    <% if (!cloudinaryReady) { %><div class="le-flash warn">⚠ Cloudinary is not set up, so a QR code image cannot be saved yet.</div><% } %>
+    <% if (!ready) { %><div class="le-flash warn">⚠ Payments are not ready: enter a valid UPI ID below. Until then customers will not be shown payment details.</div><% } %>
+    <% errors.forEach(function (e) { %><div class="le-flash warn">⚠ <%= e %></div><% }) %>
+
+    <form class="le-wrap" action="/admin/payment-settings/save" method="POST" enctype="multipart/form-data">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+      <section class="le-card">
+        <h2>Where customers pay</h2>
+        <p class="le-help">Use a UPI ID and QR code only. Do not enter bank account numbers or IFSC codes anywhere on this page. Your savings account stays private.</p>
+        <div class="le-grid2">
+          <div class="form-group"><label>UPI ID</label>
+            <input type="text" name="upi_id" value="<%= cfg.upi_id %>" placeholder="yourname@bank" autocomplete="off">
+            <small class="le-help">You can leave this blank for now and fill it in later.</small></div>
+          <div class="form-group"><label>Payee name shown to customers</label>
+            <input type="text" name="payee_name" value="<%= cfg.payee_name %>" maxlength="60"></div>
+        </div>
+        <div class="form-group"><label>QR code image</label>
+          <% if (cfg.qr_url) { %>
+            <div style="margin-bottom:10px;"><img src="<%= cfg.qr_url %>" alt="Current payment QR code" style="max-width:200px;border-radius:8px;background:#fff;padding:6px;"></div>
+            <label class="ma-radio"><input type="checkbox" name="remove_qr" value="on"> Remove current QR code</label>
+          <% } %>
+          <input type="file" name="qr_image" accept="image/png,image/jpeg,image/webp">
+          <small class="le-help">Upload the QR code from your UPI app. A static QR has no amount, so customers are told to type the exact amount.</small></div>
+      </section>
+
+      <section class="le-card">
+        <h2>Advance payment</h2>
+        <p class="le-help">The advance is worked out from each order's total. The remaining balance is the total minus the payments you have verified.</p>
+        <div class="form-group">
+          <label class="ma-radio"><input type="radio" name="advance_mode" value="percent" <%= cfg.advance_mode !== 'fixed' ? 'checked' : '' %>> Percentage of the order total</label>
+          <label class="ma-radio"><input type="radio" name="advance_mode" value="fixed" <%= cfg.advance_mode === 'fixed' ? 'checked' : '' %>> Fixed amount</label>
+        </div>
+        <div class="le-grid2">
+          <div class="form-group"><label>Advance percentage (%)</label>
+            <input type="number" name="advance_percent" min="1" max="100" step="0.01" value="<%= cfg.advance_percent %>"></div>
+          <div class="form-group"><label>Fixed advance amount (₹)</label>
+            <input type="number" name="advance_fixed" min="1" step="0.01" value="<%= cfg.advance_fixed_minor ? (cfg.advance_fixed_minor / 100) : '' %>"></div>
+        </div>
+        <p class="le-help">Example: on a ₹10,000 order the advance would be ₹<%= (sample / 100).toLocaleString('en-IN') %> and the balance ₹<%= ((1000000 - sample) / 100).toLocaleString('en-IN') %>. (Shows the last saved rule.)</p>
+      </section>
+
+      <section class="le-card">
+        <h2>Instructions and contact</h2>
+        <div class="form-group"><label>Payment instructions shown to customers</label>
+          <textarea name="instructions" rows="5" maxlength="1500"><%= cfg.instructions %></textarea></div>
+        <div class="le-grid2">
+          <div class="form-group"><label>Contact phone for payment help</label>
+            <input type="text" name="contact_phone" value="<%= cfg.contact_phone %>"></div>
+          <div class="form-group"><label>Contact email for payment help</label>
+            <input type="text" name="contact_email" value="<%= cfg.contact_email %>"></div>
+        </div>
+      </section>
+
+      <button class="btn btn-primary" type="submit">Save payment settings</button>
+    </form>
+  </div>
+</div>
+</body></html>
