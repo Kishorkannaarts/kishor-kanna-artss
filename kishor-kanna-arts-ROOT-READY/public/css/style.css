@@ -1295,7 +1295,7 @@ h1.section-title { margin: 8px 0 28px; }
 .card[style*="align-items:center"] { flex-direction: row; }
 
 /* --- Artwork detail: same width as the rest of the page, calmer title --- */
-.pd-layout { gap: 48px; align-items: center; }
+.pd-layout { gap: 48px; align-items: start; }
 .pd-layout h1 { font-size: clamp(1.7rem, 3vw, 2.2rem); margin: 6px 0 10px; }
 .pd-layout .sub { text-align: left; margin: 10px 0 0; font-size: 0.92rem; max-width: none; }
 .pd-main-img { max-height: 560px; }
@@ -1642,4 +1642,24 @@ main:has(> .cta-final:last-child) ~ .site-footer { margin-top: 0; }
 /* Mobile: 16px fields so iOS Safari does not zoom the page on focus */
 @media (max-width: 680px) {
   .form-group input, .form-group select, .form-group textarea { font-size: 16px; }
+}
+
+
+/* --- Shop filters on phones: category chips scroll sideways; Size/Price open from a "Filters" button --- */
+.filter-toggle { display: none; }
+.filter-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 100px; background: var(--color-accent, #b5451b); color: #fff; font-size: .72rem; font-weight: 700; align-items: center; justify-content: center; margin-left: 8px; }
+@media (max-width: 800px) {
+  .shop-layout { grid-template-columns: minmax(0, 1fr); } /* lets the chip row scroll instead of widening the page */
+  .shop-layout > * { min-width: 0; }
+  .shop-sidebar { display: block; padding: 12px 14px; }
+  .shop-sidebar > .filter-group:first-child { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; margin: 0 -14px 10px; padding: 0 14px 4px; border-bottom: none; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .shop-sidebar > .filter-group:first-child::-webkit-scrollbar { display: none; }
+  .shop-sidebar > .filter-group:first-child h4 { display: none; }
+  .shop-sidebar > .filter-group:first-child .filter-link { flex: none; white-space: nowrap; }
+  /* Size / Price groups inside the opened panel keep their normal look */
+  .filter-more .filter-group { display: block; overflow: visible; margin: 0 0 12px; padding: 0 0 12px; border-bottom: 1px solid var(--border-color); }
+  .filter-more .filter-group h4 { display: block; width: auto; margin-bottom: 6px; }
+  .filter-toggle { display: flex; align-items: center; justify-content: center; width: 100%; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 100px; background: var(--bg-primary); color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer; }
+  .filter-more { display: none; margin-top: 14px; }
+  .filter-more.open { display: block; }
 }
