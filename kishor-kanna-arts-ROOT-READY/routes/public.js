@@ -208,7 +208,7 @@ module.exports = function registerPublicRoutes(app) {
     const artworkReviews = db.normalize(await db.find('testimonials', { artwork_id: artwork.id, approved: true }, { created_at: -1 }))
       .map(t => ({ ...t, embed_url: videoEmbedUrl(t.video_url) }));
 
-    res.render('artwork-detail', { artwork, related, isWishlisted, matchedService, artworkReviews });
+    res.render('artwork-detail', { artwork, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40) });
   }));
 
   // Retired as a separate page — Services and the Shop/Portfolio catalog were
