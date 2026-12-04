@@ -23,9 +23,13 @@ async function sendViaBrevo({ to, subject, html }) {
   });
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    throw new Error(`Brevo API error (${res.status}): ${errText}`);
+    const e = new Error(`Brevo API error (${res.status}): ${errText}`);
+    e.status = res.status;
+    throw e;
   }
-  return true;
+  // Brevo answers 201 with a messageId once it has ACCEPTED the message (inbox delivery is not confirmed here).
+  const j = await res.json().catch(() => ({}));
+  return { messageId: j.messageId || null };
 }
 
 // ---------- Option B: Plain SMTP (works locally, often blocked on free hosts) ----------
@@ -55,11 +59,12 @@ async function sendMail({ to, subject, html }) {
   // Prefer Brevo if its API key is set - most reliable on free hosting
   if (process.env.BREVO_API_KEY) {
     try {
-      await sendViaBrevo({ to, subject, html });
-      return { sent: true };
+      const r = await sendViaBrevo({ to, subject, html });
+      return { sent: true, messageId: r.messageId };
     } catch (err) {
       console.error('[mailer] Brevo send failed:', err.message);
-      return { error: err.message };
+      // 4xx (except rate limits) will never succeed on retry: bad address, bad sender, bad key.
+      return { error: err.message, permanent: !!(err.status && err.status >= 400 && err.status < 500 && err.status !== 429 && err.status !== 408) };
     }
   }
 
@@ -70,13 +75,15 @@ async function sendMail({ to, subject, html }) {
     return { skipped: true };
   }
   try {
-    await t.sendMail({
+    const info = await t.sendMail({
       from: `"${process.env.MAIL_FROM_NAME || 'Kishor Kanna Arts'}" <${process.env.SMTP_USER}>`,
       to,
       subject,
       html
     });
-    return { sent: true };
+    // Only report success if the SMTP server actually accepted the recipient.
+    if (info && Array.isArray(info.accepted) && info.accepted.length === 0) return { error: 'SMTP server rejected the recipient', permanent: true };
+    return { sent: true, messageId: (info && info.messageId) || null };
   } catch (err) {
     console.error('[mailer] SMTP send failed:', err.message);
     return { error: err.message };

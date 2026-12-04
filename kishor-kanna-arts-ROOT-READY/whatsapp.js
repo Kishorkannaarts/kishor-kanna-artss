@@ -56,9 +56,16 @@ async function sendTemplate({ to, template, params, language }) {
   });
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    throw new Error(`WhatsApp API error (${res.status}): ${errText}`);
+    const e = new Error(`WhatsApp API error (${res.status}): ${errText}`);
+    e.status = res.status;
+    try { e.code = JSON.parse(errText).error.code; } catch (_) { /* body was not JSON */ }
+    throw e;
   }
-  return res.json();
+  const out = await res.json();
+  // Success means Meta ACCEPTED the message and gave it an id. No id = not accepted, whatever the HTTP status said.
+  const id = out && out.messages && out.messages[0] && out.messages[0].id;
+  if (!id) throw Object.assign(new Error('WhatsApp API did not return a message id'), { status: 502 });
+  return { id, raw: out };
 }
 
 module.exports = { isConfigured, sendTemplate };

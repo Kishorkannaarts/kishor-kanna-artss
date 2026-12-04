@@ -393,8 +393,15 @@ Give a gift they'll treasure forever — a custom hand-made portrait from {{site
   await db.collection('orders').createIndex({ status: 1, created_at: -1 }, { background: true });
   await db.collection('wallet_transactions').createIndex({ customer_id: 1, created_at: -1 }, { background: true });
   await db.collection('payment_transactions').createIndex({ order_id: 1, created_at: -1 }, { background: true });
+  // Manual UPI payments: one record per submission. utr_lock is set only while a payment is pending/approved, so the same
+  // UTR can never back two live payments, while a rejected record stays on file without blocking a corrected resubmission.
+  await db.collection('manual_payments').createIndex({ utr_lock: 1 }, { unique: true, sparse: true, background: true });
+  await db.collection('manual_payments').createIndex({ order_id: 1, submitted_at: 1 }, { background: true });
+  await db.collection('manual_payments').createIndex({ status: 1, submitted_at: 1 }, { background: true });
   await db.collection('outbox').createIndex({ dedupe_key: 1 }, { unique: true, sparse: true, background: true });
   await db.collection('outbox').createIndex({ status: 1, next_attempt_at: 1 }, { background: true });
+  await db.collection('outbox').createIndex({ order_code: 1, created_at: -1 }, { background: true });
+  await db.collection('outbox').createIndex({ provider_id: 1 }, { sparse: true, background: true });
   await db.collection('audit_log').createIndex({ at: -1 }, { background: true });
   await db.collection('track_otps').createIndex({ order_id: 1 }, { unique: true, background: true });
   // payment_events uses the provider event id as _id, so it is unique by construction.
