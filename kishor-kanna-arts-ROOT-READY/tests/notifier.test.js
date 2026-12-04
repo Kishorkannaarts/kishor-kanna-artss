@@ -29,6 +29,9 @@ let dbBroken = false;
 const dbPath = require.resolve('../db');
 require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: { getDB: async () => { if (dbBroken) throw new Error('db down'); return { collection: () => col }; } } };
 
+// These tests exercise delivery mechanics for every event, so switch every message on.
+const pcPath = require.resolve('../services/paymentconfig');
+require.cache[pcPath] = { id: pcPath, filename: pcPath, loaded: true, exports: { getConfig: async () => ({ notify_events: { advance_instructions: true, payment_submitted: true, payment_verified: true, payment_rejected: true, production_started: true, balance_request: true, final_payment: true, shipped: true, delivered: true } }) } };
 const notifier = require('../services/notifier');
 const order = { id: 'o1', order_code: 'KKA-1', name: 'Asha', email: 'asha@example.com', phone: '9999999999' };
 const ctx = { payUrl: 'https://x.test/pay', trackUrl: 'https://x.test/track', stage: 'advance', amountMinor: 400000, pay: { upi_id: 'k@ybl', payee_name: 'Kishor Kanna Arts' } };

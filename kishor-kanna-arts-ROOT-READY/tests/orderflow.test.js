@@ -61,7 +61,7 @@ const mp = require('../services/manualpay');
 const reset = async (cfg) => {
   waDown = false;
   Object.values(cols).forEach(c => { c.docs.length = 0; });
-  cols.payment_config.docs.push({ _id: 'upi', value: Object.assign({ upi_id: 'kishor@okhdfcbank', payee_name: 'Kishor Kanna Arts', advance_mode: 'percent', advance_percent: 40 }, cfg || {}) });
+  cols.payment_config.docs.push({ _id: 'upi', value: Object.assign({ notify_events: { advance_instructions: true, payment_submitted: true, payment_verified: true, payment_rejected: true, production_started: true, balance_request: true, final_payment: true, shipped: true, delivered: true }, upi_id: 'kishor@okhdfcbank', payee_name: 'Kishor Kanna Arts', advance_mode: 'percent', advance_percent: 40 }, cfg || {}) });
   cols.orders.docs.push({ _id: 'o1', order_code: 'KKA-1', name: 'Asha', email: 'asha@example.com', phone: '9999999999', estimated_price: '10000', status: 'Received', flow_status: 'Awaiting Admin Confirmation' });
 };
 const get = async () => fakeDb.normalize(await fakeDb.findById('orders', 'o1'));
@@ -100,6 +100,12 @@ test('full happy path: advance, production, balance, dispatch', async () => {
   // Dispatch is blocked while only the advance is paid.
   assert.ok(await flow.dispatchGate(o));
   await assert.rejects(flow.transition(o, 'Packing', { by: 'admin' }), { code: 'BAD_TRANSITION' });
+
+  // Final check: the balance cannot be requested until the customer has seen and approved the finished artwork.
+  await assert.rejects(flow.requestBalance(o, 'admin'), { code: 'ART_NOT_SENT' });
+  cols.orders.docs[0].final_artwork_image = 'https://x.test/art.jpg'; o = await get();
+  await assert.rejects(flow.requestBalance(o, 'admin'), { code: 'ART_NOT_APPROVED' });
+  cols.orders.docs[0].customer_confirmed = true; o = await get();
 
   // Admin requests the balance: server computes it.
   await flow.requestBalance(o, 'admin'); o = await get();
@@ -236,6 +242,7 @@ test('every required notification is sent on BOTH channels across the whole jour
   await flow.verifySubmission(o, sub._id, { verifiedMinor: 400000, admin: 'admin' }, ctx); o = await get();
   await flow.startProduction(o, 'admin', ctx); o = await get();
   await flow.markArtworkCompleted(o, 'admin', ctx); o = await get();
+  cols.orders.docs[0].final_artwork_image = 'https://x.test/art.jpg'; cols.orders.docs[0].customer_confirmed = true; o = await get();
   await flow.requestBalance(o, 'admin', ctx); o = await get();
   const sub2 = await flow.submitPayment(o, 'balance', { utr: '999999999999', screenshotId: 's2' }, ctx); o = await get();
   await flow.verifySubmission(o, sub2._id, { verifiedMinor: 600000, admin: 'admin' }, ctx);

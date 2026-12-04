@@ -19,13 +19,21 @@ try { H = require('../services/helpers'); pricing = require('../services/pricing
 const services = [{ title: 'Blood Art', prices: { A2: '2500', A3: '3500', A4: '6000' } }];
 const cfg = pricing.DEFAULT_CONFIG;
 
-test('commissionOverridePrice applies only to the artwork\'s own category + size', () => {
-  const art = { category: 'Blood Art', size: 'A2', price: '₹3,000', artwork_mode: 'commission' };
-  assert.equal(H.commissionOverridePrice(art, 'blood art', 'A2'), 3000);
-  assert.equal(H.commissionOverridePrice(art, 'Blood Art', 'A3'), null);
-  assert.equal(H.commissionOverridePrice(art, 'Pencil Art', 'A2'), null);
-  assert.equal(H.commissionOverridePrice({ ...art, price: '' }, 'Blood Art', 'A2'), null);
+test('an artwork never overrides the Pricing grid: commissionOverridePrice is always null', () => {
+  const art = { category: 'Blood Art', size: 'A2', price: '3000', artwork_mode: 'commission' };
+  assert.equal(H.commissionOverridePrice(art, 'Blood Art', 'A2'), null);
   assert.equal(H.commissionOverridePrice(null, 'Blood Art', 'A2'), null);
+});
+
+test('withGridPrices: commission artworks show the grid price, originals keep their own', () => {
+  const svc = [{ title: 'Blood Art', prices: { A2: '2500', A4: '3000' } }];
+  const [c1, c2, o] = H.withGridPrices([
+    { category: 'blood art', size: 'A4', price: '1', artwork_mode: 'commission' },
+    { category: 'Blood Art', size: 'A1', price: '999', artwork_mode: 'commission' },
+    { category: 'Blood Art', size: 'A4', price: '8000', artwork_mode: 'original' }], svc);
+  assert.equal(c1.price, '3000');   // grid wins over the stale 1
+  assert.equal(c2.price, '');       // size not priced in the grid shows no price
+  assert.equal(o.price, '8000');
 });
 
 test('quote uses the artwork price for its size, the price list for other sizes', () => {

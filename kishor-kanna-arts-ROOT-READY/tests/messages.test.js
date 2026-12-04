@@ -58,3 +58,11 @@ test('WhatsApp template texts follow Meta rules: sequential placeholders, none r
     assert.ok(!/^\s*\{\{/.test(text) && !/\}\}\s*$/.test(text), name + ' must not start or end with a placeholder');
   });
 });
+
+test('by default only action, payment-received and shipping messages are sent; admin switches override', () => {
+  const m = require('../services/messages');
+  ['advance_instructions', 'payment_verified', 'balance_request', 'final_payment', 'payment_rejected', 'shipped'].forEach(e => assert.equal(m.eventEnabled({}, e), true, e));
+  ['payment_submitted', 'production_started', 'delivered'].forEach(e => assert.equal(m.eventEnabled({}, e), false, e));
+  assert.equal(m.eventEnabled({ notify_events: { delivered: true } }, 'delivered'), true);
+  assert.equal(m.eventEnabled({ notify_events: { shipped: false } }, 'shipped'), false);
+});

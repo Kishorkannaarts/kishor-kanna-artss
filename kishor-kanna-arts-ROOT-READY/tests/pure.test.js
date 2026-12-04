@@ -23,9 +23,9 @@ test('looksLikeImage checks real file signatures', () => {
   assert.equal(looksLikeImage(null), false);
 });
 
-test('dispatchBlocked: commissions need QC and approval, originals do not', () => {
+test('dispatchBlocked: commissions need customer approval (no QC step), originals do not', () => {
   assert.equal(dispatchBlocked({ order_type: 'original' }), null);
-  assert.match(dispatchBlocked({ order_type: 'commission' }), /QC/);
+  assert.equal(dispatchBlocked({ order_type: 'commission' }), null);
   assert.equal(dispatchBlocked({ order_type: 'commission', qc_passed: true }), null);
   assert.match(dispatchBlocked({ order_type: 'commission', qc_passed: true, final_artwork_image: 'x.jpg' }), /approved/);
   assert.equal(dispatchBlocked({ order_type: 'commission', qc_passed: true, final_artwork_image: 'x.jpg', customer_confirmed: true }), null);
@@ -33,7 +33,7 @@ test('dispatchBlocked: commissions need QC and approval, originals do not', () =
 
 test('dispatchBlocked: override needs a recorded reason', () => {
   assert.equal(dispatchBlocked({ order_type: 'commission', dispatch_override: { reason: 'Customer approved by phone' } }), null);
-  assert.ok(dispatchBlocked({ order_type: 'commission', dispatch_override: {} }));
+  assert.ok(dispatchBlocked({ order_type: 'commission', final_artwork_image: 'x.jpg', dispatch_override: {} }));
 });
 
 test('computeRefund works from ledger totals', () => {

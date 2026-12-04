@@ -78,7 +78,7 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 const shot = { buffer: PNG, mimetype: 'image/png', originalname: 's.png' };
 const getOrder = async (id = 'o1') => fakeDb.normalize(await fakeDb.findById('orders', id));
 const reset = () => { Object.values(cols).forEach(c => { c.docs.length = 0; }); uploaded.length = 0; destroyed.length = 0; waDown = false;
-  cols.payment_config.docs.push({ _id: 'upi', value: { upi_id: 'kishor@okhdfcbank', payee_name: 'Kishor Kanna Arts', qr_url: 'https://img/qr.png', advance_mode: 'percent', advance_percent: 50, instructions: 'Pay exactly.' } });
+  cols.payment_config.docs.push({ _id: 'upi', value: { notify_events: { advance_instructions: true, payment_submitted: true, payment_verified: true, payment_rejected: true, production_started: true, balance_request: true, final_payment: true, shipped: true, delivered: true }, upi_id: 'kishor@okhdfcbank', payee_name: 'Kishor Kanna Arts', qr_url: 'https://img/qr.png', advance_mode: 'percent', advance_percent: 50, instructions: 'Pay exactly.' } });
   cols.orders.docs.push({ _id: 'o1', order_code: 'KKA-1', name: 'Asha', email: 'asha@example.com', phone: '9999999999', estimated_price: '2000', status: 'Received', flow_status: 'Awaiting Admin Confirmation' }); };
 
 test('the whole journey through the real routes, with the page data the customer and admin would see', async () => {
@@ -147,6 +147,10 @@ test('the whole journey through the real routes, with the page data the customer
 
   r = await call('POST /admin/orders/:id/flow/artwork-completed', { params: { id: 'o1' } });
   assert.equal((await getOrder()).flow_status, 'Artwork Completed');
+  r = await call('POST /admin/orders/:id/flow/request-balance', { params: { id: 'o1' } });
+  assert.match(r.redirected, /err=/);                       // customer has not approved the artwork yet
+  assert.equal((await getOrder()).flow_status, 'Artwork Completed');
+  await fakeDb.updateById('orders', 'o1', { final_artwork_image: 'https://x.test/art.jpg', customer_confirmed: true });
   r = await call('POST /admin/orders/:id/flow/request-balance', { params: { id: 'o1' } });
   assert.equal((await getOrder()).flow_status, 'Balance Payment Pending');
 
