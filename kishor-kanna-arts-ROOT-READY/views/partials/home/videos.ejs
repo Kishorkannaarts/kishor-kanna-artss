@@ -69,7 +69,7 @@
       } catch (e) {}
     }
     // Play the card's video; when it ends, the next video starts by itself.
-    function play(b) {
+    function play(b, auto) {
       var card = b.closest('.video-card');
       var u;
       try { u = new URL(b.getAttribute('data-embed'), location.href); } catch (e) { return; }
@@ -86,7 +86,16 @@
       b.replaceWith(f);
       m.classList.add('playing');
       loadYT(function () {
-        new YT.Player(f.id, { events: { onStateChange: function (e) { if (e.data === 0) playNext(card); } } });
+        new YT.Player(f.id, { events: {
+          onReady: function (e) {
+            if (!auto) return;
+            try { e.target.playVideo(); } catch (x) {}
+            // If the browser blocks sound-on autoplay (iPhone / Safari), start the next video muted instead of leaving a dead player.
+            setTimeout(function () { try { var st = e.target.getPlayerState(); if (st !== 1 && st !== 3) { e.target.mute(); e.target.playVideo(); } } catch (x) {} }, 3000);
+          },
+          onAutoplayBlocked: function (e) { try { e.target.mute(); e.target.playVideo(); } catch (x) {} },
+          onStateChange: function (e) { if (e.data === 0) playNext(card); }
+        } });
       });
     }
     function playNext(card) {
@@ -95,7 +104,7 @@
       for (var k = 1; k <= cards.length; k++) {
         var c = cards[(i + k) % cards.length];
         var nb = c.querySelector('.video-thumb-btn');
-        if (nb) { center(c); play(nb); return; }
+        if (nb) { center(c); play(nb, true); return; }
       }
     }
     // Tap a thumbnail -> swap it for the real player (with sound; the tap counts as permission to play)
@@ -105,7 +114,8 @@
       play(b);
     });
     m.addEventListener('click', function () { m.classList.add('playing'); });
-    document.addEventListener('click', function (e) { if (!m.contains(e.target)) m.classList.remove('playing'); });
+    // (the tapped thumbnail was just swapped for the player, so it is no longer in the page: do not treat that tap as "outside")
+    document.addEventListener('click', function (e) { if (e.target.isConnected && !m.contains(e.target)) m.classList.remove('playing'); });
   })();
 </script>
 <% } %>
