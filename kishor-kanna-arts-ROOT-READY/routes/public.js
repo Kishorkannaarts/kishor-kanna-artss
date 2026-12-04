@@ -3,7 +3,7 @@ const chatbot = require('../chatbot');
 const db = require('../db');
 const pricing = require('../services/pricing');
 const mailer = require('../mailer');
-const { GALLERY_PAGE_SIZE, ah, csrfCheck, getAllServices, isSpamBot, memoryUpload, renderTemplate, uploadImage, videoEmbedUrl } = require('../services/helpers');
+const { GALLERY_PAGE_SIZE, ah, csrfCheck, getAllServices, withGridPrices, isSpamBot, memoryUpload, renderTemplate, uploadImage, videoEmbedUrl } = require('../services/helpers');
 const { chatLimiter, contactLimiter } = require('../services/limiters');
 
 module.exports = function registerPublicRoutes(app) {
@@ -89,7 +89,7 @@ module.exports = function registerPublicRoutes(app) {
       db.getHowItWorks()
     ]);
 
-    const featured = db.normalize(featuredRaw);
+    const featured = withGridPrices(db.normalize(featuredRaw), services);
     const testimonials = db.normalize(testimonialsRaw).map(t => ({ ...t, embed_url: videoEmbedUrl(t.video_url) }));
     const videos = db.normalize(videosRaw).map(v => ({ ...v, embed_url: videoEmbedUrl(v.video_url) }));
     const recentPostsNorm = db.normalize(recentPosts);
@@ -169,6 +169,7 @@ module.exports = function registerPublicRoutes(app) {
       wishlistIds = wishRows.map(w => w.artwork_id);
     }
     const services = await getAllServices();
+    artworks = withGridPrices(artworks, services);
     res.render('portfolio', { artworks, categories, activeCategory: category, searchQuery: search, wishlistIds, services });
   }));
 
@@ -208,7 +209,8 @@ module.exports = function registerPublicRoutes(app) {
     const artworkReviews = db.normalize(await db.find('testimonials', { artwork_id: artwork.id, approved: true }, { created_at: -1 }))
       .map(t => ({ ...t, embed_url: videoEmbedUrl(t.video_url) }));
 
-    res.render('artwork-detail', { artwork, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40) });
+    related = withGridPrices(related, allServices);
+    res.render('artwork-detail', { artwork: withGridPrices(artwork, allServices), related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40) });
   }));
 
   // Retired as a separate page — Services and the Shop/Portfolio catalog were
