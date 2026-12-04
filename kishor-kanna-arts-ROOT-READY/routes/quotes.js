@@ -82,7 +82,9 @@ module.exports = function registerQuoteRoutes(app) {
     const s = res.locals.settings;
     const pct = parseFloat(s.checkout_advance_percent); const percent = isNaN(pct) ? 100 : pct;
     const payAmount = Math.round(order.quote.amount_minor / 100 * percent / 100);
-    if (payAmount > 0 && razorpay.isConfigured()) {
+    // Manual UPI is the active payment method: the admin confirms the order, then the customer pays on /pay.
+    const ONLINE_GATEWAY_CHECKOUT = false;
+    if (ONLINE_GATEWAY_CHECKOUT && payAmount > 0 && razorpay.isConfigured()) {
       try {
         const link = await razorpay.createPaymentLink({ amount: String(payAmount), description: `${percent >= 100 ? 'Payment' : 'Advance payment'} - ${order.order_code}`,
           name: order.name, phone: order.phone, email: order.email, referenceId: `${order.order_code}-quote-${Date.now()}`,
@@ -93,7 +95,7 @@ module.exports = function registerQuoteRoutes(app) {
         }
       } catch (e) { console.error('[quote] payment link failed:', req.id, e.message); }
     }
-    page(req, res, await loadQuote(req.params.token), { notice: 'Quote accepted. We will send your payment link shortly.' });
+    page(req, res, await loadQuote(req.params.token), { notice: 'Quote accepted. We will confirm your order and send you the payment details shortly.' });
   }));
 
   app.post('/quote/:token/decline', trackLimiter, csrfCheck, ah(async (req, res) => {
