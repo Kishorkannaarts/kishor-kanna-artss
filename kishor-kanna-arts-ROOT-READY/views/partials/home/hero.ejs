@@ -17,6 +17,8 @@
 .kkh-fg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 25%;display:block}
 .kkh-shade{position:absolute;z-index:1;inset:0;background:linear-gradient(90deg,rgba(15,10,7,.72) 0%,rgba(15,10,7,.3) 45%,rgba(15,10,7,0) 75%),linear-gradient(0deg,rgba(15,10,7,.6) 0%,rgba(15,10,7,0) 28%)}
 .kkh-inner{position:absolute;z-index:2;left:clamp(20px,5vw,96px);bottom:112px;width:min(540px,calc(100% - 40px))}
+.kkh-eyebrow{display:none;align-items:center;gap:12px;margin:0 0 16px;font-size:.78rem;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--color-gold-light,#E4C878)}
+.kkh-eyebrow:before{content:'';width:36px;height:1.5px;background:currentColor}
 .kkh h1{font-family:'Playfair Display',Georgia,serif;font-weight:700;font-size:clamp(1.9rem,3vw,2.9rem);line-height:1.14;margin:0 0 12px;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.55)}
 .kkh h1 .kkh-script{font-family:'Great Vibes','Playfair Display',cursive;font-weight:400;font-size:1.35em;line-height:.8;color:var(--color-gold-light,#E4C878);padding:0 .06em}
 .kkh-lead{font-size:1rem;line-height:1.55;margin:0 0 20px;color:rgba(255,255,255,.95);max-width:480px;text-shadow:0 1px 10px rgba(0,0,0,.55)}
@@ -37,19 +39,25 @@
 .kkh-arrow:hover{background:#fff;transform:scale(1.06)}
 @media(min-width:900px){
  /* A tall portrait photo fills the right side, sharp, framed on the painting; the text sits on the dark left that fades into it. */
- .kkh-slide.portrait{background:#17120E}
+ .kkh-inner{bottom:auto;top:calc(50% - 30px);transform:translateY(-50%);width:min(620px,52%)}
+ .kkh-eyebrow{display:flex}
+ .kkh h1{font-size:clamp(2.2rem,3.7vw,3.6rem);line-height:1.1;margin-bottom:16px}
+ .kkh-lead{font-size:1.08rem;max-width:500px;margin-bottom:26px}
+ .kkh-btn{padding:14px 28px;font-size:.95rem}
+ .kkh-slide.portrait{background:radial-gradient(ellipse 60% 70% at 24% 48%,#3b2a1a 0%,#1d1610 55%,#140f0b 100%)}
  .kkh-slide.portrait .kkh-fg{left:auto;right:0;width:min(54%,calc((100vh - var(--kkh-off,130px)) * 1));width:min(54%,calc((100svh - var(--kkh-off,130px)) * 1));object-fit:cover;object-position:center 50%;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 24%);mask-image:linear-gradient(90deg,transparent 0,#000 24%)}
 }
 @media(max-width:899px){
  .kkh{height:auto;max-height:none;min-height:0}
- .kkh-stage{position:relative;inset:auto;height:calc(100vh - var(--kkh-off,120px));height:calc(100svh - var(--kkh-off,120px));min-height:460px;max-height:860px}
+ .kkh-stage{position:relative;inset:auto;height:calc(100vh - var(--kkh-off,120px) - 66px);height:calc(100svh - var(--kkh-off,120px) - 66px);min-height:460px;max-height:860px}
  .kkh-fg{object-position:center top}
  .kkh-shade{background:linear-gradient(0deg,rgba(12,8,5,.92) 0%,rgba(12,8,5,.7) 30%,rgba(12,8,5,0) 62%)}
- .kkh-inner{left:16px;right:16px;bottom:18px;width:auto}
- .kkh h1{font-size:clamp(1.5rem,6.4vw,2rem);margin-bottom:8px}
- .kkh-lead{font-size:.88rem;line-height:1.45;margin-bottom:14px}
+ .kkh-inner{left:16px;right:68px;bottom:14px;top:auto;transform:none;width:auto}
+ .kkh h1{font-size:clamp(1.4rem,6vw,1.8rem);line-height:1.15;margin-bottom:8px}
+ .kkh-eyebrow{display:none}
+ .kkh-lead{font-size:.84rem;line-height:1.4;margin-bottom:12px}
  .kkh-actions{flex-wrap:nowrap;gap:10px}
- .kkh-btn{flex:1;padding:12px 10px;font-size:.8rem;gap:6px;white-space:normal;text-align:center;line-height:1.2}
+ .kkh-btn{flex:1;padding:11px 8px;font-size:.76rem;gap:6px;white-space:normal;text-align:center;line-height:1.2}
  .kkh-btn svg{width:15px;height:15px}
  .kkh-bar{position:relative;padding:14px 16px}
  .kkh-feats{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}
@@ -66,6 +74,7 @@
   </div>
   <div class="kkh-shade"></div>
   <div class="kkh-inner">
+    <div class="kkh-eyebrow">Custom Handmade Portraits</div>
     <h1>Your Favourite Memories, Drawn by <span class="kkh-script">Hand</span> and Made to Last.</h1>
     <p class="kkh-lead">Your photographs, turned into handcrafted portraits made to be treasured.</p>
     <div class="kkh-actions">
