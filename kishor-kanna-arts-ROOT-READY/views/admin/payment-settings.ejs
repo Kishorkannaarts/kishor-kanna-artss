@@ -65,6 +65,15 @@
         </div>
       </section>
 
+      <section class="le-card">
+        <h2>Messages to the customer</h2>
+        <p class="le-help">Tick only the messages you want to send. Fewer messages means customers are less likely to ignore the important ones. Each ticked message goes by email and WhatsApp.</p>
+        <input type="hidden" name="notify_form" value="1">
+        <% var NE = (typeof notifyEvents !== 'undefined') ? notifyEvents : []; NE.forEach(function (ev) { %>
+          <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;"><input type="checkbox" name="notify_<%= ev.key %>" value="1" <%= ev.on ? 'checked' : '' %>> <span><%= ev.label %></span></label>
+        <% }) %>
+      </section>
+
       <button class="btn btn-primary" type="submit">Save payment settings</button>
     </form>
   </div>
