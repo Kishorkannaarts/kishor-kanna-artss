@@ -192,6 +192,7 @@
   // wait for the whole page to finish loading before it can find them.
   window.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('form[method="POST"], form[method="post"]').forEach(function (f) {
+      if (f.querySelector('input[name="_csrf"]')) return; // form already carries its own token - never send two
       var i = document.createElement('input');
       i.type = 'hidden';
       i.name = '_csrf';
