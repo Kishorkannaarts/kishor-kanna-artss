@@ -3,14 +3,14 @@ const cloudinaryTransform = require('../../cloudinary-transform');
 const db = require('../../db');
 const pricing = require('../../services/pricing');
 const audit = require('../../services/audit');
-const { ah, csrfCheck, extractPrices, getAllServices, memoryUpload, requireAdmin, uploadImage } = require('../../services/helpers');
+const { ah, csrfCheck, extractPrices, getAllServices, withGridPrices, memoryUpload, requireAdmin, uploadImage } = require('../../services/helpers');
 
 module.exports = function registerAdminCatalogRoutes(app) {
 
 
   // ---- Artworks ----
   app.get('/admin/artworks', requireAdmin, ah(async (req, res) => {
-    res.render('admin/artworks', { artworks: db.normalize(await db.find('artworks', {}, { created_at: -1 })) });
+    res.render('admin/artworks', { artworks: withGridPrices(db.normalize(await db.find('artworks', {}, { created_at: -1 })), await getAllServices()) });
   }));
 
   app.get('/admin/artworks/new', requireAdmin, (req, res) => res.render('admin/artwork-form', { artwork: null, ai: null }));
@@ -69,8 +69,10 @@ module.exports = function registerAdminCatalogRoutes(app) {
   const artworkUpload = memoryUpload.fields([{ name: 'image', maxCount: 1 }, { name: 'before_image', maxCount: 1 }, { name: 'gallery', maxCount: 8 }]
     .concat(Array.from({ length: MAX_SIZE_PHOTOS }, (_, i) => ({ name: 'size_image_' + i, maxCount: 1 }))));
   app.post('/admin/artworks/save', requireAdmin, artworkUpload, csrfCheck, ah(async (req, res) => {
-    const { id, title, category, description, story, size, price, featured, materials, estimated_creation_time } = req.body;
+    const { id, title, category, description, story, size, featured, materials, estimated_creation_time } = req.body;
     const artwork_mode = req.body.artwork_mode === 'original' ? 'original' : 'commission';
+    // Commission prices live only in Pricing (art type x size). Only one-of-a-kind originals carry their own price.
+    const price = artwork_mode === 'original' ? req.body.price : '';
     const sold = !!req.body.sold;
     const imageFile = req.files && req.files.image && req.files.image[0];
     const beforeFile = req.files && req.files.before_image && req.files.before_image[0];
@@ -110,27 +112,6 @@ module.exports = function registerAdminCatalogRoutes(app) {
       await db.updateById('artworks', id, { title, category, description, story, size, price, image, before_image, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold, gallery_images: gallery, size_images: sizeImages });
     } else {
       await db.insertOne('artworks', { title, category, description, story, size, price, image: uploadedUrl, before_image: uploadedBeforeUrl || null, featured: featuredVal, materials, estimated_creation_time, artwork_mode, sold, gallery_images: gallery, size_images: sizeImages });
-    }
-    // Keep the price list in step: "Blood Art + A4 + 4000" on an artwork becomes the
-    // Blood Art / A4 price on the shop cards and order form straight away.
-    const priceNum = String(price || '').replace(/[^0-9.]/g, '');
-    // [P1] Only touch the shared category/size price list when the admin explicitly ticks
-    // "Also update category default price". Saving one artwork never silently changes all commissions.
-    if (req.body.update_category_price === '1' && artwork_mode !== 'original' && category && size && priceNum && parseFloat(priceNum) > 0) {
-      const key = (v) => String(v || '').trim().toLowerCase();
-      const sizeList = await db.getSizes();
-      const sizeName = sizeList.find(sz => key(sz) === key(size));
-      if (sizeName && key(sizeName) !== 'custom') {
-        const allServices = await getAllServices();
-        const svc = allServices.find(sv => key(sv.title) === key(category) && !sv.virtual);
-        if (svc) {
-          const prices = Object.assign({}, svc.prices || {});
-          prices[sizeName] = priceNum;
-          for (const sid of (svc.duplicate_ids || [svc.id])) await db.updateById('services', sid, { prices });
-        } else {
-          await db.insertOne('services', { title: category, description: '', image: null, prices: { [sizeName]: priceNum } });
-        }
-      }
     }
     audit.log(req, id ? 'artwork.update' : 'artwork.create', 'artwork', id || null, { title, price, artwork_mode });
     res.redirect('/admin/artworks');
