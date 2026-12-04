@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Review Payment | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'verify-payments' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Review Payment</h1></div>
+    <p><a href="/admin/verify-payments">← All payments</a></p>
+    <% if (flash) { %><div class="le-flash <%= flashType === 'warn' ? 'warn' : 'ok' %>"><%= flash %></div><% } %>
+
+    <div class="le-wrap">
+      <section class="le-card">
+        <h2>Order <%= p.order_code %> · <%= p.stage === 'advance' ? 'Advance' : 'Balance' %> payment</h2>
+        <p><b>Customer:</b> <%= order ? order.name : p.customer_name %> <%= order && order.phone ? '· ' + order.phone : '' %> <%= order && order.email ? '· ' + order.email : '' %></p>
+        <p><b>Order total:</b> <%= rupees(totalMinor) %> · <b>Verified so far (net of refunds):</b> <%= rupees(netPaid) %></p>
+        <p><b>Amount asked this time:</b> <%= rupees(p.expected_minor) %></p>
+        <p><b>UTR / reference:</b> <code><%= p.utr %></code></p>
+        <p><b>Submitted:</b> <%= new Date(p.submitted_at).toLocaleString('en-IN') %><%= p.payer_note ? ' · Note: ' + p.payer_note : '' %></p>
+        <p><b>Status:</b> <%= p.status === 'awaiting_verification' ? 'Awaiting verification' : p.status === 'approved' ? 'Approved (' + rupees(p.verified_minor) + ')' : 'Rejected' %>
+          <% if (p.verified_at) { %> · by <%= p.verified_by %> on <%= new Date(p.verified_at).toLocaleString('en-IN') %><% } %></p>
+        <% if (p.verify_note) { %><p><b>Internal note:</b> <%= p.verify_note %></p><% } %>
+      </section>
+
+      <section class="le-card">
+        <h2>Screenshot (private)</h2>
+        <p class="le-help">Only you can see this. It proves nothing by itself: always check your bank.</p>
+        <a href="/admin/verify-payments/<%= p.id %>/screenshot" target="_blank" rel="noopener"><img src="/admin/verify-payments/<%= p.id %>/screenshot" alt="Payment screenshot" style="max-width:100%;max-height:520px;border:1px solid #444;border-radius:8px;"></a>
+      </section>
+
+      <% if (p.status === 'awaiting_verification') { %>
+      <section class="le-card">
+        <h2>Decision</h2>
+        <form action="/admin/verify-payments/<%= p.id %>/approve" method="POST" class="admin-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="form-group"><label>Amount actually credited in your bank (₹)</label>
+            <input type="text" name="verified_amount" value="<%= (p.expected_minor / 100) %>" required>
+            <small class="le-help">Less than asked = partial payment (customer is asked for the rest). More than asked = overpayment flagged for refund.</small></div>
+          <div class="form-group"><label>Internal note (optional)</label><input type="text" name="note" maxlength="500"></div>
+          <label class="ma-radio"><input type="checkbox" name="bank_checked" value="yes" required> I checked my bank account and this UTR is really credited.</label>
+          <button class="btn btn-primary" type="submit" style="margin-top:10px;">Approve payment</button>
+        </form>
+        <hr style="margin:20px 0;">
+        <form action="/admin/verify-payments/<%= p.id %>/reject" method="POST" class="admin-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="form-group"><label>Reason for rejecting (the customer will see this)</label>
+            <input type="text" name="note" maxlength="500" required placeholder="e.g. We could not find this payment in our bank account"></div>
+          <button class="btn btn-ghost" type="submit">Reject payment</button>
+        </form>
+      </section>
+      <% } %>
+
+      <% if (p.sync_pending) { %>
+        <section class="le-card"><form action="/admin/verify-payments/<%= p.id %>/resync" method="POST"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <p>This payment is approved but the order was not fully updated.</p><button class="btn btn-primary" type="submit">Retry order update</button></form></section>
+      <% } %>
+
+      <section class="le-card">
+        <h2>Audit trail for this payment</h2>
+        <% p.history.forEach(function (h) { %><p><small><%= new Date(h.at).toLocaleString('en-IN') %> · <%= h.by %> · <b><%= h.action %></b><%= h.verified_minor ? ' · ' + rupees(h.verified_minor) : '' %><%= h.note ? ' · ' + h.note : '' %></small></p><% }) %>
+        <h3>All payments on this order</h3>
+        <% siblings.forEach(function (s) { %><p><small><%= s.stage %> · <code><%= s.utr %></code> · <%= s.status %><%= s.status === 'approved' ? ' · ' + rupees(s.verified_minor) : '' %></small></p><% }) %>
+      </section>
+    </div>
+  </div>
+</div>
+</body></html>

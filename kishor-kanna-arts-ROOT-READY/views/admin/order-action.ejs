@@ -19,18 +19,22 @@
 
     <form class="admin-form" action="<%= actionUrl %>" method="POST">
       <% if (actionType === 'advance' || actionType === 'balance') { %>
-        <div class="form-group">
-          <label>Amount</label>
-          <input type="text" name="amount" value="<%= (actionType === 'balance' && suggestedAmount) ? suggestedAmount : '' %>" placeholder="e.g. ₹800" required>
-          <% if (actionType === 'balance' && suggestedAmount) { %>
-            <small style="color:var(--muted);">Auto-calculated: Estimated Price − Advance received. Edit if you need to adjust it.</small>
+        <% if (!upiReady) { %><div class="error-box">Payments are not ready. Add your UPI ID in <a href="/admin/payment-settings">Payment Settings (UPI)</a> before asking a customer to pay.</div><% } %>
+        <% if (actionType === 'advance') { %>
+          <% if (needTotal) { %>
+            <div class="form-group"><label>Order total (₹)</label><input type="text" name="total" placeholder="e.g. 6000" required>
+              <small style="color:var(--muted);">This order has no price yet. Enter the full price you agreed with the customer.</small></div>
+          <% } else { %>
+            <p>Order total: <b>₹<%= (totalMinor / 100).toLocaleString('en-IN') %></b></p>
           <% } %>
-        </div>
-        <div class="form-group">
-          <label>Payment Link (optional)</label>
-          <input type="text" name="payment_link" value="<%= defaultLink %>" placeholder="Leave blank to auto-generate a Razorpay link">
-          <small style="color:var(--muted);">Leave blank and we'll create a Razorpay payment link automatically (if Razorpay is set up — see README). Or paste your own link (https:// or upi://) to override.</small>
-        </div>
+          <div class="form-group"><label>Advance amount (₹)</label>
+            <input type="text" name="amount" value="<%= needTotal ? '' : suggestedAmount %>" placeholder="Leave blank to use your rule">
+            <small style="color:var(--muted);">Worked out from your Payment Settings rule (<%= ruleText %>). Change it only for this order if needed.</small></div>
+        <% } else { %>
+          <p>Order total: <b>₹<%= (totalMinor / 100).toLocaleString('en-IN') %></b></p>
+          <p>Remaining balance (calculated from verified payments): <b>₹<%= (outstandingMinor / 100).toLocaleString('en-IN') %></b></p>
+          <small style="color:var(--muted);">The customer is asked for exactly this amount. It cannot be edited, so it always matches what is verified.</small>
+        <% } %>
       <% } %>
       <% if (actionType === 'reject') { %>
         <div class="form-group">
@@ -39,8 +43,8 @@
         </div>
       <% } %>
       <button class="btn btn-primary" type="submit">
-        <% if (actionType === 'advance') { %>Send Advance Payment Email
-        <% } else if (actionType === 'balance') { %>Send Balance Payment Email
+        <% if (actionType === 'advance') { %>Confirm Order &amp; Send Advance Instructions
+        <% } else if (actionType === 'balance') { %>Send Balance Instructions
         <% } else { %>Send & Mark Awaiting New Date
         <% } %>
       </button>

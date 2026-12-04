@@ -29,14 +29,14 @@
         switch (o.status) {
           case 'Received':  return { label: 'Request Advance Payment', note: 'Check the photo, then ask for the advance.', href: '/admin/orders/' + id + '/advance', cls: 'btn-primary' };
           case 'Confirmed': return advPending
-              ? { label: 'Mark Advance Paid', note: 'Waiting for the advance. Tap when money arrives.', post: '/admin/orders/' + id + '/advance-paid', cls: 'btn-success' }
+              ? { label: 'Verify Advance Payment', note: 'Waiting for the advance. Check your bank, then approve.', href: '/admin/verify-payments', cls: 'btn-success' }
               : { label: 'Request Advance Payment', note: 'No advance asked yet.', href: '/admin/orders/' + id + '/advance', cls: 'btn-primary' };
           case 'In Progress': return { label: 'Send Progress Photo', note: 'Keeping customers updated builds trust.', href: '/admin/orders/' + id + '/progress', cls: 'btn-primary' };
           case 'Completed': return { label: 'Send Final Artwork', note: 'Upload the finished work for approval.', href: '/admin/orders/' + id + '/send-artwork', cls: 'btn-primary' };
           case 'Artwork Sent - Awaiting Confirmation': return { label: 'Resend Final Artwork', note: 'Waiting for the customer to approve.', href: '/admin/orders/' + id + '/send-artwork', cls: 'btn-ghost' };
           case 'Customer Confirmed':
             if (!o.balance_amount && o.estimated_price && num(o.estimated_price) > num(o.advance_amount)) return { label: 'Request Balance Payment', note: 'Customer approved. Collect the balance.', href: '/admin/orders/' + id + '/balance', cls: 'btn-primary' };
-            if (balPending) return { label: 'Mark Balance Paid', note: 'Waiting for the balance payment.', post: '/admin/orders/' + id + '/balance-paid', cls: 'btn-success' };
+            if (balPending) return { label: 'Verify Balance Payment', note: 'Waiting for the balance. Check your bank, then approve.', href: '/admin/verify-payments', cls: 'btn-success' };
             return { label: 'Mark as Packing', note: 'Pack it safely, then add tracking.', post: '/admin/orders/' + id + '/packing', cls: 'btn-primary', confirm: 'Mark as packing? The customer will be emailed.' };
           case 'Packing':   return { label: 'Add Tracking & Ship', note: 'Enter the courier and tracking number.', href: '/admin/orders/' + id + '/tracking', cls: 'btn-primary' };
           case 'Shipped':   return { label: 'Mark Delivered', note: 'Tap once the customer has received it.', post: '/admin/orders/' + id + '/delivered', cls: 'btn-success', confirm: 'Mark as delivered? The customer will be emailed.' };
@@ -174,11 +174,11 @@
               <div class="mm-title">Payments</div>
               <a href="/admin/orders/<%= o.id %>/advance">💳 Request advance payment</a>
               <% if (o.advance_amount && !o.advance_paid) { %>
-                <form action="/admin/orders/<%= o.id %>/advance-paid" method="POST"><button type="submit">✅ Mark advance as paid</button></form>
+              <a href="/admin/verify-payments">✅ Verify advance payment</a>
               <% } %>
               <a href="/admin/orders/<%= o.id %>/balance">💳 Request balance payment</a>
               <% if (o.balance_amount && !o.balance_paid) { %>
-                <form action="/admin/orders/<%= o.id %>/balance-paid" method="POST"><button type="submit">✅ Mark balance as paid</button></form>
+              <a href="/admin/verify-payments">✅ Verify balance payment</a>
               <% } %>
 
               <div class="mm-title">Keep the customer updated</div>

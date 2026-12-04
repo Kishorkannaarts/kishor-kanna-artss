@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Verify Payments | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'verify-payments' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Verify Payments</h1></div>
+    <p class="le-intro">Customers submit a UTR and screenshot after paying by UPI. Open your <b>bank app</b>, confirm the money is really there, then approve. A screenshot alone is never proof.</p>
+    <% if (flash) { %><div class="le-flash <%= flashType === 'warn' ? 'warn' : 'ok' %>"><%= flash %></div><% } %>
+
+    <h2>Waiting for you (<%= pending.length %>)</h2>
+    <% if (!pending.length) { %><p>Nothing to verify right now.</p><% } %>
+    <div class="table-wrap"><table class="admin-table">
+      <% if (pending.length) { %><tr><th>Order</th><th>Customer</th><th>Step</th><th>Asked</th><th>UTR</th><th>Submitted</th><th></th></tr><% } %>
+      <% pending.forEach(function (p) { %>
+        <tr><td><%= p.order_code %></td><td><%= p.customer_name %></td><td><%= p.stage === 'advance' ? 'Advance' : 'Balance' %></td>
+          <td><%= rupees(p.expected_minor) %></td><td><code><%= p.utr %></code></td><td><%= new Date(p.submitted_at).toLocaleString('en-IN') %></td>
+          <td><a class="btn btn-primary" href="/admin/verify-payments/<%= p.id %>">Review</a></td></tr>
+      <% }) %>
+    </table></div>
+
+    <h2 style="margin-top:30px;">Recently decided</h2>
+    <div class="table-wrap"><table class="admin-table">
+      <tr><th>Order</th><th>Step</th><th>UTR</th><th>Result</th><th>Amount seen</th><th>By</th><th>When</th><th></th></tr>
+      <% recent.forEach(function (p) { %>
+        <tr><td><%= p.order_code %></td><td><%= p.stage === 'advance' ? 'Advance' : 'Balance' %></td><td><code><%= p.utr %></code></td>
+          <td><%= p.status === 'approved' ? '✓ Approved' : '✗ Rejected' %><%= p.sync_pending ? ' (order update pending)' : '' %></td>
+          <td><%= p.status === 'approved' ? rupees(p.verified_minor) : '—' %></td><td><%= p.verified_by %></td>
+          <td><%= p.verified_at ? new Date(p.verified_at).toLocaleString('en-IN') : '' %></td>
+          <td><a href="/admin/verify-payments/<%= p.id %>">Details</a></td></tr>
+      <% }) %>
+    </table></div>
+  </div>
+</div>
+</body></html>
