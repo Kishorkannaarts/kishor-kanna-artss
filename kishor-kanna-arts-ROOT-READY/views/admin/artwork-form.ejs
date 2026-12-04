@@ -39,9 +39,9 @@
         </datalist>
       </div>
       <div class="form-group">
-        <label>Price</label>
-        <input type="text" name="price" value="<%= artwork ? artwork.price : '' %>" placeholder="e.g. 4000">
-        <label style="display:block;margin-top:6px;font-weight:normal;"><input type="checkbox" name="update_category_price" value="1"> Also update the category default price for this size (affects all commissions)</label>
+        <label>Price (only for one-of-a-kind originals)</label>
+        <input type="text" name="price" value="<%= artwork && artwork.artwork_mode === 'original' ? artwork.price : '' %>" placeholder="Originals only, e.g. 4000">
+        <small style="color:var(--muted); display:block; margin-top:4px;">Commission prices are NOT set here. They come from <a href="/admin/services">Pricing</a> (art type and size), so the shop cards, artwork page and order form always show the same price.</small>
         <div style="margin-top:14px;">
           <label style="font-weight:600;">Gallery photos (close-ups, texture, framed view, scale)</label>
           <% var _g = (artwork && Array.isArray(artwork.gallery_images)) ? artwork.gallery_images : []; %>
@@ -60,7 +60,7 @@
           <textarea name="gallery_alts" rows="2" placeholder="Alt text for each new photo, one per line (describes the image for screen readers)" style="width:100%; margin-top:6px;"></textarea>
           <small style="color:var(--muted);">Up to 8 new photos per save, 10 in total. Removing a photo here never deletes the main image.</small>
         </div>
-        <small style="color:var(--muted); display:block; margin-top:4px;">Choose a Category and a Size, then enter the price (numbers only, e.g. 4000). It is saved as that art type &amp; size's price, and shows live on the shop cards and the order form. You can see and edit all prices in <a href="/admin/services">Services</a>.</small>
+        <small style="color:var(--muted); display:block; margin-top:4px;">Choose a Category and a Size. The price shown comes from <a href="/admin/services">Pricing</a>.</small>
       </div>
       <div class="form-group">
         <label>Materials Used (shown on the artwork page)</label>
