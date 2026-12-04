@@ -7,11 +7,13 @@
 %>
 <!-- kk-hero v7: full-screen photo slider with an outlined text panel -->
 <style>
-.kkh{position:relative;overflow:hidden;background:#17120E;color:#fff;font-family:'Poppins',-apple-system,'Segoe UI',sans-serif;box-sizing:border-box;height:calc(100vh - 130px);height:calc(100svh - 130px);min-height:580px;max-height:940px}
+.kkh{position:relative;overflow:hidden;background:#17120E;color:#fff;font-family:'Poppins',-apple-system,'Segoe UI',sans-serif;box-sizing:border-box;height:calc(100vh - var(--kkh-off,130px));height:calc(100svh - var(--kkh-off,130px));min-height:580px;max-height:940px}
 .kkh *{box-sizing:border-box}
 .kkh-slides{position:absolute;inset:0}
-.kkh-slide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 22%;opacity:0;transition:opacity 1s ease;display:block}
+.kkh-slide{position:absolute;inset:0;opacity:0;transition:opacity 1s ease;overflow:hidden}
 .kkh-slide.on{opacity:1}
+.kkh-fg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 25%;display:block}
+.kkh-bg{display:none}
 .kkh-shade{position:absolute;z-index:1;inset:0;background:linear-gradient(90deg,rgba(15,10,7,.62) 0%,rgba(15,10,7,.18) 55%,rgba(15,10,7,0) 80%),linear-gradient(0deg,rgba(15,10,7,.7) 0%,rgba(15,10,7,0) 30%)}
 .kkh-inner{position:absolute;z-index:2;left:clamp(20px,5vw,96px);bottom:110px;width:min(640px,calc(100% - 40px))}
 .kkh-box{border:2px solid rgba(255,255,255,.95);padding:clamp(22px,3vw,40px);background:rgba(15,10,7,.34);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
@@ -33,6 +35,11 @@
 .kkh-arrows{position:absolute;z-index:3;right:clamp(20px,5vw,96px);bottom:100px;display:flex;gap:14px}
 .kkh-arrow{width:54px;height:54px;border-radius:50%;border:0;background:rgba(240,236,230,.88);color:#1b1510;font-size:1.4rem;line-height:1;cursor:pointer;display:grid;place-items:center;transition:background .2s,transform .2s}
 .kkh-arrow:hover{background:#fff;transform:scale(1.06)}
+@media(min-width:900px){
+ /* A tall portrait photo is shown large on the right (head and shoulders), with a soft blurred copy filling the rest. */
+ .kkh-slide.portrait .kkh-bg{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(30px) brightness(.62);transform:scale(1.2)}
+ .kkh-slide.portrait .kkh-fg{left:auto;right:0;width:60%;object-position:center 28%;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%);mask-image:linear-gradient(90deg,transparent 0,#000 22%)}
+}
 @media(max-width:899px){
  .kkh{height:auto;max-height:none;min-height:0;display:flex;flex-direction:column;justify-content:flex-end}
  .kkh-inner{position:relative;left:auto;bottom:auto;width:100%;padding:min(62vw,380px) 14px 16px}
@@ -50,7 +57,7 @@
 </style>
 <section class="kkh" aria-roledescription="carousel" aria-label="Featured portraits">
   <div class="kkh-slides">
-    <% _slides.forEach(function (src, i) { %><img class="kkh-slide<%= i === 0 ? ' on' : '' %>" src="<%= cld(src, 'c_fill,g_auto,w_1920,h_1080') %>" alt="<%= i === 0 ? 'Handmade portrait by ' + settings.site_name : '' %>" <%- i === 0 ? 'fetchpriority="high" decoding="async"' : 'loading="lazy" decoding="async" aria-hidden="true"' %>><% }) %>
+    <% _slides.forEach(function (src, i) { var _u = cld(src, 'c_limit,w_1800'); %><div class="kkh-slide<%= i === 0 ? ' on' : '' %>"<%- i === 0 ? '' : ' aria-hidden="true"' %>><img class="kkh-bg" src="<%= cld(src, 'c_limit,w_400') %>" alt="" aria-hidden="true" decoding="async"><img class="kkh-fg" src="<%= _u %>" alt="<%= i === 0 ? 'Handmade portrait by ' + settings.site_name : '' %>" <%- i === 0 ? 'fetchpriority="high"' : 'loading="lazy"' %> decoding="async"></div><% }) %>
   </div>
   <div class="kkh-shade"></div>
   <div class="kkh-inner">
@@ -78,6 +85,20 @@
       </ul>
   </div>
 </section>
+<script>
+(function () {
+  var hero = document.querySelector('.kkh'); if (!hero) return;
+  // Fit the banner to the screen below whatever header this page has.
+  function fit() { try { hero.style.setProperty('--kkh-off', Math.round(hero.getBoundingClientRect().top + window.pageYOffset) + 'px'); } catch (e) {} }
+  fit(); window.addEventListener('resize', fit); window.addEventListener('load', fit);
+  // Mark tall (portrait) photos so they get the large right-hand layout on wide screens.
+  hero.querySelectorAll('.kkh-slide').forEach(function (sl) {
+    var im = sl.querySelector('.kkh-fg');
+    function mark() { if (im.naturalWidth && im.naturalHeight > im.naturalWidth * 1.1) sl.classList.add('portrait'); }
+    if (im.complete) mark(); else im.addEventListener('load', mark);
+  });
+})();
+</script>
 <% if (_slides.length > 1) { %>
 <script>
 (function () {
@@ -87,7 +108,7 @@
     slides[cur].classList.remove('on'); slides[cur].setAttribute('aria-hidden', 'true');
     cur = (i + n) % n;
     var s = slides[cur]; s.classList.add('on'); s.removeAttribute('aria-hidden');
-    if (s.loading === 'lazy') s.loading = 'eager';
+    var fg = s.querySelector('.kkh-fg'); if (fg && fg.loading === 'lazy') fg.loading = 'eager';
   }
   function start() { stop(); if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; timer = setInterval(function () { show(cur + 1); }, 6500); }
   function stop() { if (timer) { clearInterval(timer); timer = null; } }
