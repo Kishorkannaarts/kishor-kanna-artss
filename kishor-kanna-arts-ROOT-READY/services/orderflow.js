@@ -141,6 +141,9 @@ const markArtworkCompleted = (order, by) => transition(order, 'Artwork Completed
 
 // Admin asks for the remaining balance (amount is calculated by the server, never typed).
 async function requestBalance(order, by, ctx) {
+  // The customer must see and approve the finished artwork before the final payment is requested.
+  if (!order.final_artwork_image) throw fail('ART_NOT_SENT', 'Send the finished artwork photo to the customer first. The balance can be requested after they approve it.');
+  if (!order.customer_confirmed) throw fail('ART_NOT_APPROVED', 'The customer has not approved the finished artwork yet. Ask for the balance after they approve it.');
   const received = await receivedMinor(order);
   const balance = Math.max(0, totalMinorOf(order) - received);
   if (!(balance > 0)) throw fail('NOTHING_DUE', 'The full amount has already been received.');

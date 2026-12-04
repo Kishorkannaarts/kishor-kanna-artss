@@ -17,7 +17,6 @@ function dispatchBlocked(order) {
   if (!order || order.order_type === 'original') return null;
   if (order.dispatch_override && order.dispatch_override.reason) return null;
   const missing = [];
-  if (!order.qc_passed) missing.push('QC checklist not passed');
   if (order.final_artwork_image && !order.customer_confirmed) missing.push('customer has not approved the artwork');
   return missing.length ? missing.join('; ') : null;
 }
