@@ -143,14 +143,21 @@ async function getPricedCommission(artworkId) {
   return artwork;
 }
 
-// Per-artwork price override: applies only to the artwork's own category + saved size.
-// Any other size falls back to the category price list. Returns a number, or null.
-function commissionOverridePrice(artwork, artType, size) {
-  if (!artwork) return null;
-  const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
-  if (!same(artwork.category, artType) || !same(artwork.size, size)) return null;
-  const n = parseFloat(String(artwork.price || '').replace(/[^0-9.]/g, ''));
-  return n > 0 ? n : null;
+// One price list only: commission prices come from the Pricing grid (art type x size). An artwork never
+// carries its own commission price, so this always returns null and the grid price is used everywhere.
+function commissionOverridePrice() { return null; }
+
+// Shows the Pricing-grid price on commission artworks so every page (shop cards, artwork page, home, schema)
+// agrees. Originals keep their own one-off price. An unpriced size shows no price.
+function withGridPrices(artworks, services) {
+  const pricing = require('./pricing');
+  const one = (a) => {
+    if (!a || a.artwork_mode === 'original') return a;
+    let n = 0;
+    try { n = parseFloat(String(pricing.core.servicePrice(pricing.core.findService(services || [], a.category), a.size) || '').replace(/[^0-9.]/g, '')); } catch (e) { n = 0; }
+    return Object.assign({}, a, { price: n > 0 ? String(n) : '' });
+  };
+  return Array.isArray(artworks) ? artworks.map(one) : one(artworks);
 }
 
 // Shared fetch for the full services/art-types list, used across the
@@ -179,29 +186,6 @@ async function getAllServices() {
     merged.push(Object.assign({}, list[0], { prices, image: list[0].image || (withImage && withImage.image) || null, duplicate_ids: list.map(sv => sv.id) }));
   });
 
-  // Artworks carry a category, size and price too. Use them to fill any size the price
-  // list doesn't cover, so the shop cards, order form and server quote all agree.
-  // A price typed in Services always wins over one derived from an artwork.
-  try {
-    const [artworks, sizeList] = await Promise.all([
-      db.normalize(await db.find('artworks', {}, { created_at: -1 })),
-      db.getSizes()
-    ]);
-    const norm = (v) => String(v || '').trim().toLowerCase();
-    artworks.forEach(a => {
-      if (a.artwork_mode === 'original' || a.sold || !a.category || !a.size) return;
-      const n = parseFloat(String(a.price || '').replace(/[^0-9.]/g, ''));
-      if (!(n > 0)) return;
-      const sizeName = (sizeList || []).find(sz => norm(sz) === norm(a.size));
-      if (!sizeName || norm(sizeName) === 'custom') return;
-      let sv = merged.find(m => norm(m.title) === norm(a.category));
-      if (!sv) {
-        sv = { id: null, title: a.category, description: '', image: null, prices: {}, duplicate_ids: [], virtual: true };
-        merged.push(sv);
-      }
-      if (!sv.prices[sizeName]) sv.prices[sizeName] = String(n); // newest artwork seen first wins
-    });
-  } catch (e) { console.error('Could not derive prices from artworks:', e.message); }
   return merged;
 }
 
@@ -315,7 +299,7 @@ module.exports = {
   isSpamBot,
   csrfCheck,
   getPricedCommission,
-  commissionOverridePrice,
+  commissionOverridePrice, withGridPrices,
   memoryUpload,
   uploadImage,
   uploadImageDataUri,
