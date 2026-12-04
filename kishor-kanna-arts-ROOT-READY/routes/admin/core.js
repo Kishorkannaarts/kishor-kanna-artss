@@ -17,14 +17,16 @@ module.exports = function registerAdminCoreRoutes(app) {
   app.use('/admin', async (req, res, next) => {
     if (!(req.session && req.session.isAdmin)) return next();
     try {
-      const [newOrders, unreadMessages, pendingReviews, pendingGallery, waitlist] = await Promise.all([
+      const [newOrders, unreadMessages, pendingReviews, pendingGallery, waitlist, pendingPayments, failedMessages] = await Promise.all([
         db.count('orders', { status: 'Received' }),
         db.count('messages', { read: false }),
         db.count('testimonials', { approved: false }),
         db.count('gallery_photos', { approved: false }),
-        db.count('course_waitlist')
+        db.count('course_waitlist'),
+        db.count('manual_payments', { status: 'awaiting_verification' }),
+        db.count('outbox', { status: 'failed' })
       ]);
-      res.locals.adminBadges = { newOrders, unreadMessages, pendingReviews, pendingGallery, waitlist };
+      res.locals.adminBadges = { newOrders, unreadMessages, pendingReviews, pendingGallery, waitlist, pendingPayments, failedMessages };
     } catch (e) {
       res.locals.adminBadges = {};
     }
