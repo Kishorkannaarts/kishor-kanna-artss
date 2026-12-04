@@ -131,4 +131,25 @@ async function listForOrder(orderId) {
   return (await mdb.collection('notification_log').find({ order_id: orderId }).toArray()).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 }
 
-module.exports = { sendEvent, retry, processDue, listForOrder, deliver, setDeps, MAX_ATTEMPTS };
+// Delivery receipt from Meta (sent -> delivered -> read, or failed). Receipts can arrive out of order, so they only
+// ever move forward; a failed receipt always wins. Matches the row by the WhatsApp message id we stored.
+const RANK = { sent: 1, delivered: 2, read: 3 };
+async function applyReceipt(providerId, status, errorText, at) {
+  if (!providerId || !status) return { ignored: true };
+  const col = (await getDb().getDB()).collection('notification_log');
+  const row = await col.findOne({ channel: 'whatsapp', provider_id: String(providerId) });
+  if (!row) return { ignored: true };
+  const when = at || new Date().toISOString();
+  if (status === 'failed') {
+    await col.updateOne({ _id: row._id }, { $set: { status: 'failed', delivery: 'failed', last_error: String(errorText || 'WhatsApp could not deliver the message.').slice(0, 500), failed_at: when, next_attempt_at: null } });
+    return { status: 'failed' };
+  }
+  if (!RANK[status] || row.status === 'failed') return { ignored: true };
+  if ((RANK[row.delivery] || 1) >= RANK[status]) return { ignored: true };
+  const set = { delivery: status }; set[status + '_at'] = when;
+  if (status === 'read' && !row.delivered_at) set.delivered_at = when;
+  await col.updateOne({ _id: row._id }, { $set: set });
+  return { status };
+}
+
+module.exports = { sendEvent, retry, processDue, listForOrder, deliver, applyReceipt, setDeps, MAX_ATTEMPTS };
