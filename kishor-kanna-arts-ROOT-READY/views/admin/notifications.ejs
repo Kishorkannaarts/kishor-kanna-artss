@@ -1,19 +1,3 @@
-<%
-  function label(r, channel) {
-    if (!r) return { t: '—', c: '#888', n: 'Not sent (no ' + (channel === 'email' ? 'email address' : 'phone number') + ')' };
-    switch (r.status) {
-      case 'pending': return { t: r.attempts ? 'Retrying' : 'Queued', c: '#b26a00', n: r.attempts ? 'Attempt ' + r.attempts + ' failed, trying again' : 'Waiting to be sent' };
-      case 'sending': return { t: 'Sending…', c: '#b26a00', n: '' };
-      case 'sent': return { t: channel === 'email' ? 'Sent' : 'Accepted by WhatsApp', c: '#2e7d32', n: channel === 'email' ? 'Accepted by the email service. Inbox delivery is not confirmed.' : 'Meta accepted it. Waiting for delivery receipt.' };
-      case 'delivered': return { t: 'Delivered', c: '#2e7d32', n: 'Reached the phone' };
-      case 'read': return { t: 'Read', c: '#2e7d32', n: 'Customer opened it' };
-      case 'failed': return { t: 'Failed', c: '#c62828', n: r.last_error || '' };
-      case 'skipped': return { t: 'Not sent', c: '#888', n: r.skip_reason || 'Channel not configured' };
-      default: return { t: r.status, c: '#888', n: '' };
-    }
-  }
-  var backQ = (orderCode ? 'order=' + encodeURIComponent(orderCode) : '') + (problems ? (orderCode ? '&' : '') + 'problems=1' : '');
-%>
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Message Delivery | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
@@ -22,54 +6,34 @@
   <% active = 'notifications' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
-    <div class="admin-topbar"><h1>Message Delivery</h1></div>
-    <p class="le-intro">Every customer message goes out by <b>email</b> and <b>WhatsApp</b> separately. If one fails, the other still goes. "Sent" appears only when the service confirms it accepted the message.</p>
-    <% if (flash) { %><div class="le-flash <%= flashType === 'warn' ? 'warn' : 'ok' %>"><%= flash %></div><% } %>
-    <% if (!emailReady) { %><div class="le-flash warn">⚠ Email is not configured, so emails are logged as "Not sent".</div><% } %>
-    <% if (!waReady) { %><div class="le-flash warn">⚠ WhatsApp is not configured (WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID). WhatsApp messages are logged as "Not sent". Email still works. After you configure it, use Retry on those messages.</div><% } %>
-    <% if (waReady && !waWebhookReady) { %><div class="le-flash warn">⚠ Delivery receipts are off. Set WHATSAPP_VERIFY_TOKEN and WHATSAPP_APP_SECRET and register /webhooks/whatsapp in Meta. Until then WhatsApp messages stay at "Accepted by WhatsApp".</div><% } %>
+    <div class="admin-topbar"><h1>Message Delivery (Email &amp; WhatsApp)</h1></div>
+    <p class="le-intro">Every customer message is logged. "Sent" means the email or WhatsApp service confirmed it accepted the message. Failed messages retry by themselves a few times; you can also retry them here.</p>
+    <% if (ok) { %><div class="le-flash ok">✔ <%= ok %></div><% } %>
+    <% if (err) { %><div class="le-flash warn">⚠ <%= err %></div><% } %>
+    <% if (!emailReady) { %><div class="le-flash warn">⚠ Email is not set up (BREVO_API_KEY or SMTP settings).</div><% } %>
+    <% if (!waReady) { %><div class="le-flash warn">⚠ WhatsApp is not set up (WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID). Emails still work without it.</div><% } %>
 
-    <form method="GET" action="/admin/notifications" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0;">
-      <input type="text" name="order" value="<%= orderCode %>" placeholder="Order ID (optional)" style="max-width:240px;">
-      <label class="ma-radio"><input type="checkbox" name="problems" value="1" <%= problems ? 'checked' : '' %>> Only problems</label>
-      <button class="btn btn-ghost" type="submit">Filter</button>
-    </form>
-    <form method="POST" action="/admin/notifications/retry-all" style="margin-bottom:14px;">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <button class="btn btn-primary" type="submit">Retry all failed</button>
+    <form method="GET" action="/admin/notifications" class="filter-bar">
+      <input type="text" name="q" value="<%= q %>" placeholder="Order ID">
+      <select name="show"><option value="">All messages</option><option value="problems" <%= onlyProblems ? 'selected' : '' %>>Only problems</option></select>
+      <button class="btn btn-primary btn-sm" type="submit">Filter</button>
     </form>
 
-    <div class="table-wrap"><table class="admin-table">
-      <tr><th>When</th><th>Order</th><th>Message</th><th>Email</th><th>WhatsApp</th></tr>
-      <% if (!events.length) { %><tr><td colspan="5">No messages yet.</td></tr><% } %>
-      <% events.forEach(function (g) { var e = label(g.email, 'email'), w = label(g.whatsapp, 'whatsapp'); %>
+    <table class="admin-table" style="width:100%;">
+      <thead><tr><th>When</th><th>Order</th><th>Message</th><th>Email</th><th>WhatsApp</th></tr></thead>
+      <tbody>
+      <% if (!groups.length) { %><tr><td colspan="5">No messages yet.</td></tr><% } %>
+      <% groups.forEach(function (g) { %>
         <tr>
-          <td><%= new Date(g.createdAt).toLocaleString('en-IN') %></td>
-          <td><a href="/admin/notifications?order=<%= encodeURIComponent(g.orderCode || '') %>"><%= g.orderCode || '—' %></a></td>
-          <td><%= String(g.event || '').replace(/_/g, ' ') %></td>
-          <% [[g.email, e], [g.whatsapp, w]].forEach(function (cell) { %>
-            <td>
-              <b style="color:<%= cell[1].c %>;"><%= cell[1].t %></b>
-              <% if (cell[0] && cell[0].to) { %><br><small><%= cell[0].to %></small><% } %>
-              <% if (cell[1].n) { %><br><small style="color:var(--muted);"><%= cell[1].n %></small><% } %>
-              <% if (cell[0] && (cell[0].status === 'failed' || cell[0].status === 'skipped')) { %>
-                <form method="POST" action="/admin/notifications/<%= cell[0].id %>/retry" style="margin-top:4px;">
-                  <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="<%= backQ %>">
-                  <button class="btn btn-ghost" type="submit">Retry</button>
-                </form>
-              <% } %>
-            </td>
-          <% }) %>
+          <td><%= new Date(g.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) %></td>
+          <td><a href="/admin/orders/<%= g.order_id %>/flow"><%= g.order_code %></a></td>
+          <td><%= EVENT_LABEL[g.event] || g.event %></td>
+          <td><%- include('partials/notif-cell', { row: g.email, label: STATUS_LABEL, csrfToken: csrfToken, back: '/admin/notifications' }) %></td>
+          <td><%- include('partials/notif-cell', { row: g.whatsapp, label: STATUS_LABEL, csrfToken: csrfToken, back: '/admin/notifications' }) %></td>
         </tr>
       <% }) %>
-    </table></div>
-
-    <h2 style="margin-top:34px;">WhatsApp templates to create in Meta</h2>
-    <p class="le-help">WhatsApp only lets a business message first with an <b>approved template</b> (category: Utility). Create each one in WhatsApp Manager with exactly this name. Language: English. The body must have the same {{numbers}}. You can reword the text but keep the placeholders in the same order.</p>
-    <div class="table-wrap"><table class="admin-table">
-      <tr><th>Template name</th><th>Placeholders</th><th>Suggested text</th></tr>
-      <% templates.forEach(function (t) { %><tr><td><code><%= t.template %></code></td><td><%= t.params %></td><td><%= t.body %></td></tr><% }) %>
-    </table></div>
+      </tbody>
+    </table>
   </div>
 </div>
 </body></html>

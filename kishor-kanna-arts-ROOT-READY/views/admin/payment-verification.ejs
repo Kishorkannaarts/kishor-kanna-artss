@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment Verification | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'payment-verification' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Payment Verification</h1></div>
+    <p class="le-intro">Open your bank app or statement first. Approve only if the money is really there, and type the amount you actually received. A screenshot alone is never proof.</p>
+    <% if (ok) { %><div class="le-flash ok">✔ <%= ok %></div><% } %>
+    <% if (err) { %><div class="le-flash warn">⚠ <%= err %></div><% } %>
+
+    <div class="chips">
+      <a class="chip <%= tab === 'pending' ? 'on' : '' %>" href="/admin/payment-verification">Waiting for you <b><%= pendingCount %></b></a>
+      <a class="chip <%= tab === 'decided' ? 'on' : '' %>" href="/admin/payment-verification?tab=decided">Recently decided</a>
+    </div>
+
+    <% if (!items.length) { %><section class="le-card"><p><%= tab === 'pending' ? 'Nothing is waiting. 🎉' : 'No decisions yet.' %></p></section><% } %>
+
+    <% items.forEach(function (p) { %>
+      <section class="le-card">
+        <h2><a href="/admin/orders/<%= p.order_id %>/flow"><%= p.order_code %></a> · <%= p.stage === 'advance' ? 'Advance' : 'Balance' %> · <%= p.status %></h2>
+        <% if (p.order) { %><p class="le-help"><%= p.order.name %> · <%= p.order.phone %> · <%= p.order.email || 'no email' %> · <%= p.order.art_type %> / <%= p.order.size %></p><% } %>
+        <div class="le-grid2">
+          <p><b>UTR / reference:</b> <%= p.utr %></p>
+          <p><b>Amount asked:</b> <%= money(p.amount_due_minor) %></p>
+          <p><b>Order total:</b> <%= money(p.total) %> · <b>Verified so far:</b> <%= money(p.received) %></p>
+          <p><b>Submitted:</b> <%= new Date(p.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) %></p>
+        </div>
+        <% if (p.submitted_note) { %><p class="le-help">Customer note: <%= p.submitted_note %></p><% } %>
+        <% if (p.screenshot_link) { %><p><a href="<%= p.screenshot_link %>" target="_blank" rel="noopener noreferrer">View screenshot (private link, expires in 10 minutes)</a></p><% } %>
+
+        <% if (p.status === 'awaiting') { %>
+          <form method="POST" action="/admin/orders/<%= p.order_id %>/flow/verify/<%= p._id %>" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:8px;">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="/admin/payment-verification">
+            <label>Amount received in bank (₹)<br><input type="number" step="0.01" min="0.01" name="verified_amount" value="<%= (p.amount_due_minor / 100).toFixed(2) %>" required></label>
+            <label>Internal note<br><input type="text" name="note" maxlength="500"></label>
+            <button class="btn btn-success">I checked my bank. Approve</button>
+          </form>
+          <form method="POST" action="/admin/orders/<%= p.order_id %>/flow/reject/<%= p._id %>" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="/admin/payment-verification">
+            <label>Reason (shown to the customer)<br><input type="text" name="note" maxlength="500" required></label>
+            <button class="btn btn-ghost">Reject</button>
+          </form>
+        <% } else { %>
+          <p class="le-help">
+            <% if (p.status === 'verified') { %>Verified <%= money(p.verified_minor) %> (<%= p.amount_kind %>) by <b><%= p.verified_by %></b> on <%= new Date(p.verified_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) %><%= p.verify_note ? ' · Note: ' + p.verify_note : '' %>
+            <% } else { %>Rejected by <b><%= p.rejected_by %></b> on <%= new Date(p.rejected_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) %> · <%= p.reject_note %><% } %>
+          </p>
+        <% } %>
+        <% if (p.history && p.history.length) { %><details><summary class="le-help">Audit history (<%= p.history.length %>)</summary>
+          <% p.history.forEach(function (h) { %><div class="le-help"><%= new Date(h.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) %> · <%= h.action %> · <%= h.by %><%= h.verified_minor ? ' · ' + money(h.verified_minor) : '' %><%= h.note ? ' · ' + h.note : '' %></div><% }) %></details><% } %>
+      </section>
+    <% }) %>
+  </div>
+</div>
+</body></html>

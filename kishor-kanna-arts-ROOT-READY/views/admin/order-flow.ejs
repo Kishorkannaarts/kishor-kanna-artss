@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment workflow <%= order.order_code %> | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'orders' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Order <%= order.order_code %></h1><a class="btn btn-ghost btn-sm" href="/admin/orders">← Orders</a></div>
+    <p class="le-intro"><%= order.name %> · <%= order.phone %> · <%= order.email || 'no email' %> · <%= order.art_type %> / <%= order.size %></p>
+
+    <% if (ok) { %><div class="le-flash ok">✔ <%= ok %></div><% } %>
+    <% if (err) { %><div class="le-flash warn">⚠ <%= err %></div><% } %>
+
+    <section class="le-card">
+      <h2>Status: <%= flow %></h2>
+      <div class="le-grid2">
+        <p><b>Order total:</b> <%= money(total) %></p>
+        <p><b>Verified and received:</b> <%= money(received) %></p>
+        <p><b>Advance asked:</b> <%= advanceDue ? money(advanceDue) : 'not set yet' %></p>
+        <p><b>Still to receive:</b> <%= money(balance) %></p>
+      </div>
+      <% if (order.overpaid_minor) { %><p class="le-help">⚠ Overpaid by <%= money(order.overpaid_minor) %>. Refund or credit it under Payments &amp; Refunds.</p><% } %>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
+        <% if (flow === 'Order Placed' || flow === 'Awaiting Admin Confirmation') { %>
+          <form method="POST" action="/admin/orders/<%= order.id %>/flow/confirm"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary">Confirm order and ask for advance</button></form>
+        <% } %>
+        <% if (flow === 'Advance Payment Confirmed') { %>
+          <form method="POST" action="/admin/orders/<%= order.id %>/flow/start-production"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary">Start artwork production</button></form>
+        <% } %>
+        <% if (flow === 'Artwork in Production') { %>
+          <form method="POST" action="/admin/orders/<%= order.id %>/flow/artwork-completed"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary">Mark artwork completed</button></form>
+        <% } %>
+        <% if (flow === 'Artwork Completed') { %>
+          <form method="POST" action="/admin/orders/<%= order.id %>/flow/request-balance"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary">Request remaining balance (<%= money(balance) %>)</button></form>
+        <% } %>
+        <% if (next.indexOf('Order Cancelled') !== -1) { %>
+          <form method="POST" action="/admin/orders/cancel" onsubmit="return confirm('Cancel this order? Any refund due will be worked out from the payments received.');">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="order_code" value="<%= order.order_code %>">
+            <input type="text" name="reason" placeholder="Reason (optional)" maxlength="300">
+            <button class="btn btn-ghost">Cancel order</button></form>
+        <% } %>
+      </div>
+      <% if (flow === 'Fully Paid') { %><p class="le-help">Fully paid. Use Packing, Tracking and Delivered on the Orders page to finish.</p><% } %>
+    </section>
+
+    <section class="le-card">
+      <h2>Payment submissions</h2>
+      <p class="le-help">Check your real bank statement or UPI app first. Never approve from the screenshot alone. Enter the amount you actually received.</p>
+      <% if (!payments.length) { %><p>No payment has been submitted yet.</p><% } %>
+      <% payments.forEach(function (p) { %>
+        <div style="border:1px solid var(--border,#ddd);border-radius:10px;padding:12px;margin-bottom:12px;">
+          <p><b><%= p.stage === 'advance' ? 'Advance' : 'Balance' %></b> · asked <%= money(p.amount_due_minor) %> · UTR <b><%= p.utr %></b> · <b><%= p.status %></b></p>
+          <p class="le-help">Submitted <%= new Date(p.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) %></p>
+          <% if (p.screenshot_link) { %><p><a href="<%= p.screenshot_link %>" target="_blank" rel="noopener noreferrer">View screenshot (private link, expires in 10 minutes)</a></p><% } %>
+          <% if (p.status === 'awaiting') { %>
+            <form method="POST" action="/admin/orders/<%= order.id %>/flow/verify/<%= p._id %>" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:8px;">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <label>Amount received in bank (₹)<br><input type="number" step="0.01" min="0.01" name="verified_amount" value="<%= (p.amount_due_minor / 100).toFixed(2) %>" required></label>
+              <label>Internal note<br><input type="text" name="note" maxlength="500"></label>
+              <button class="btn btn-success">I checked my bank. Approve</button>
+            </form>
+            <form method="POST" action="/admin/orders/<%= order.id %>/flow/reject/<%= p._id %>" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <label>Reason (shown to customer)<br><input type="text" name="note" maxlength="500" required></label>
+              <button class="btn btn-ghost">Reject</button>
+            </form>
+          <% } else { %>
+            <p class="le-help"><%= p.status === 'verified' ? ('Verified ' + money(p.verified_minor) + ' (' + p.amount_kind + ') by ' + p.verified_by + ' on ' + new Date(p.verified_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })) : ('Rejected by ' + p.rejected_by + ': ' + p.reject_note) %><%= p.verify_note ? (' · Note: ' + p.verify_note) : '' %></p>
+          <% } %>
+        </div>
+      <% }) %>
+    </section>
+
+    <section class="le-card">
+      <h2>Messages sent to the customer</h2>
+      <% if (!messageGroups.length) { %><p class="le-help">No messages yet.</p><% } %>
+      <% messageGroups.forEach(function (g) { %>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;border-top:1px solid var(--border,#eee);padding:8px 0;">
+          <div style="min-width:220px;"><b><%= g.event.replace(/_/g, ' ') %></b><div class="le-help"><%= new Date(g.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) %></div></div>
+          <div style="min-width:200px;">Email<br><%- include('partials/notif-cell', { row: g.email, label: { sent: 'Sent (accepted by service)', failed: 'Failed', not_configured: 'Not set up', no_recipient: 'No address', pending: 'Waiting', sending: 'Sending' }, csrfToken: csrfToken, back: '/admin/orders/' + order.id + '/flow' }) %></div>
+          <div style="min-width:200px;">WhatsApp<br><%- include('partials/notif-cell', { row: g.whatsapp, label: { sent: 'Sent (accepted by service)', failed: 'Failed', not_configured: 'Not set up', no_recipient: 'No address', pending: 'Waiting', sending: 'Sending' }, csrfToken: csrfToken, back: '/admin/orders/' + order.id + '/flow' }) %></div>
+        </div>
+      <% }) %>
+    </section>
+
+    <% if (order.flow_history && order.flow_history.length) { %>
+    <section class="le-card">
+      <h2>History</h2>
+      <% order.flow_history.slice().reverse().forEach(function (h) { %>
+        <p class="le-help"><%= new Date(h.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) %> · <%= h.from %> → <b><%= h.to %></b> · <%= h.by %><%= h.note ? (' · ' + h.note) : '' %></p>
+      <% }) %>
+    </section>
+    <% } %>
+  </div>
+</div>
+</body></html>
