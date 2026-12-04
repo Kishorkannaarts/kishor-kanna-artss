@@ -1,11 +1,14 @@
 // Admin: orders, payments, shipping, customers, abandoned orders, gift reminders
 const db = require('../../db');
+const mailer = require('../../mailer');
 const notify = require('../../notify');
+const razorpay = require('../../razorpay');
 const referral = require('../../referral');
 const { ORDER_STATUSES, ah, csrfCheck, memoryUpload, renderTemplate, requireAdmin, toCsv, uploadImage } = require('../../services/helpers');
 const { sendAbandonedReminder, sendGiftReminder } = require('../../services/cron');
 
 const audit = require('../../services/audit');
+const orderflow = require('../../services/orderflow');
 const ledger = require('../../services/ledger');
 const originals = require('../../services/originals');
 const { dispatchBlocked } = require('../../services/pure');
@@ -102,8 +105,20 @@ module.exports = function registerAdminOrdersRoutes(app) {
       const o = db.normalize(await db.findById('orders', req.params.id));
       const why = dispatchBlocked(o);
       if (why) return res.redirect('/admin/production?msg=' + encodeURIComponent(`${o.order_code} cannot be shipped yet: ${why}. Complete QC, or record an authorised override.`));
-      const pg = await payGate(o);
-      if (pg) return res.redirect('/admin/production?msg=' + encodeURIComponent(`${o.order_code} cannot be shipped: ${pg}.`));
+    }
+    {
+      // Orders on the UPI workflow may only change status through the checked workflow (full payment before dispatch, etc.).
+      const o2 = db.normalize(await db.findById('orders', req.params.id));
+      if (o2 && o2.flow_status) {
+        const viaFlow = { 'Packing': 'Packing', 'Shipped': 'Shipped', 'Delivered': 'Delivered', 'Cancelled': 'Order Cancelled' };
+        const passThrough = ['Artwork Sent - Awaiting Confirmation', 'Customer Confirmed', 'Date Rejected - Awaiting Reply'];
+        if (viaFlow[req.body.status]) {
+          try { await orderflow.transition(o2, viaFlow[req.body.status], { by: 'admin' }); }
+          catch (e) { if (e.userMessage) return res.redirect('/admin/orders/' + o2.id + '/flow?err=' + encodeURIComponent(e.userMessage)); throw e; }
+        } else if (passThrough.indexOf(req.body.status) === -1) {
+          return res.redirect('/admin/orders/' + o2.id + '/flow?err=' + encodeURIComponent('Use the buttons on this page to move this order forward.'));
+        }
+      }
     }
     await db.updateById('orders', req.params.id, { status: req.body.status });
     audit.log(req, 'order.status', 'order', req.params.id, { status: req.body.status });
@@ -117,7 +132,16 @@ module.exports = function registerAdminOrdersRoutes(app) {
       const s = res.locals.settings;
       const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
       const data = { name: order.name, order_code: order.order_code, status: order.status, track_url: trackUrl, site_name: s.site_name };
-      await notify.notifyOrder('status_update', order, data, { email: { subject: renderTemplate(s.tmpl_status_update_subject, data), html: renderTemplate(s.tmpl_status_update_body, data).replace(/\n/g, '<br>') } });
+      // Orders on the UPI workflow get their (logged) messages from the workflow itself, so skip the generic one to avoid duplicates.
+      if (order.email && !order.flow_status) {
+        mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_status_update_subject, data), html: renderTemplate(s.tmpl_status_update_body, data).replace(/\n/g, '<br>') });
+      }
+      if (!order.flow_status) notify.notifyOrder('status_update', order, data);
+      if (order.flow_status && (order.status === 'Shipped' || order.status === 'Delivered')) {
+        await orderflow.notifyEvent(order, order.status === 'Shipped' ? 'shipped' : 'delivered',
+          { courier: order.courier_name, trackingNumber: order.tracking_number, trackingUrl: order.tracking_url },
+          `${order.id}:${order.status.toLowerCase()}`, { siteUrl: res.locals.siteUrl });
+      }
       // Referral reward: pays out the referrer's wallet credit the first time
       // the referred friend's order reaches "Delivered".
       if (order.status === 'Delivered' && order.customer_id) {
@@ -127,52 +151,79 @@ module.exports = function registerAdminOrdersRoutes(app) {
     res.redirect('/admin/orders');
   }));
 
-  // ---- Manual UPI payments (replaces the old Razorpay/pasted-link flow; history stays in the ledger) ----
-  const upiCfg = require('../../services/upi');
-  const paymentConfig = require('../../services/paymentconfig');
-  const payments = require('../../services/payments');
-  const M = require('../../services/manualpay');
-  const payGate = async (o) => M.paymentBlocked(o, await payments.netPaidMinor(o.id));
-
-  async function renderPayAction(res, order, actionType, error) {
-    const cfg = await paymentConfig.getConfig();
-    const total = M.orderTotalMinor(order);
-    const outstanding = Math.max(0, total - await payments.netPaidMinor(order.id));
-    res.render('admin/order-action', { order, actionType, title: actionType === 'advance' ? 'Confirm Order & Request Advance' : 'Request Remaining Balance',
-      actionUrl: `/admin/orders/${order.id}/${actionType}`, defaultLink: '', error: error || null,
-      suggestedAmount: actionType === 'advance' ? String(upiCfg.computeAdvanceMinor(total, cfg) / 100) : null,
-      needTotal: !total, upiReady: upiCfg.isReady(cfg), totalMinor: total, outstandingMinor: outstanding,
-      ruleText: cfg.advance_mode === 'fixed' ? 'a fixed amount' : `${cfg.advance_percent}% of the order total` });
-  }
-
   app.get('/admin/orders/:id/advance', requireAdmin, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
-    await renderPayAction(res, order, 'advance');
+    if (order.flow_status) return res.redirect('/admin/orders/' + order.id + '/flow?err=' + encodeURIComponent('This order uses UPI payments. Confirm the order and verify payments on this page.'));
+    const est = parseFloat(order.estimated_price);
+    const suggestedAmount = est ? (est * 0.5).toFixed(0) : null;
+    res.render('admin/order-action', { order, actionType: 'advance', title: 'Request Advance Payment', actionUrl: `/admin/orders/${order.id}/advance`, defaultLink: res.locals.settings.default_payment_link, suggestedAmount, error: null });
   }));
 
   app.post('/admin/orders/:id/advance', requireAdmin, ah(async (req, res) => {
+    const { amount } = req.body;
+    let payment_link = (req.body.payment_link || '').trim();
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
-    const cfg = await paymentConfig.getConfig();
-    if (!upiCfg.isReady(cfg)) return renderPayAction(res, order, 'advance', 'Payments are not set up yet. Enter your UPI ID in Payment Settings (UPI) first.');
-    const typedTotal = M.parseRupeesToMinor(req.body.total);
-    const total = M.orderTotalMinor(order) || typedTotal;
-    if (!total) return renderPayAction(res, order, 'advance', 'Enter the order total.');
-    const amountMinor = M.parseRupeesToMinor(req.body.amount) || upiCfg.computeAdvanceMinor(total, cfg);
-    const r = await payments.requestStage(order, 'advance', { amountMinor, totalMinor: M.orderTotalMinor(order) ? 0 : typedTotal });
-    if (r.error) return renderPayAction(res, order, 'advance', r.error);
-    audit.log(req, 'order.advance_requested', 'order', order.id, { amount_minor: r.amountMinor });
+    if (order.flow_status) return res.redirect('/admin/orders/' + order.id + '/flow?err=' + encodeURIComponent('This order uses UPI payments. Confirm the order and verify payments on this page.'));
+
+    // If the admin left the link blank, auto-generate one via Razorpay instead
+    // of requiring a manual paste every time.
+    let advance_payment_link_id = null;
+    if (!payment_link && razorpay.isConfigured()) {
+      const link = await razorpay.createPaymentLink({
+        amount,
+        description: `Advance payment - ${order.order_code}`,
+        name: order.name, phone: order.phone, email: order.email,
+        referenceId: `${order.order_code}-advance-${Date.now()}`,
+        callbackUrl: `${res.locals.siteUrl}/track-order?order_code=${encodeURIComponent(order.order_code)}`
+      });
+      if (link) { payment_link = link.short_url; advance_payment_link_id = link.id; }
+    }
+    if (!payment_link) {
+      return res.render('admin/order-action', { order, actionType: 'advance', title: 'Request Advance Payment', actionUrl: `/admin/orders/${order.id}/advance`, defaultLink: res.locals.settings.default_payment_link, suggestedAmount: null, error: 'Enter a payment link, or configure Razorpay (see README) so one is generated automatically.' });
+    }
+
+    await db.updateById('orders', req.params.id, { status: 'Confirmed', payment_status: 'pending', advance_amount: amount, advance_payment_link: payment_link, advance_payment_link_id, advance_paid: false });
+    audit.log(req, 'order.advance_link_created', 'order', req.params.id, { amount });
     const s = res.locals.settings;
-    const fresh = db.normalize(await db.findById('orders', order.id));
-    const siteUrl = res.locals.siteUrl || `${req.protocol}://${req.get('host')}`;
-    await payments.queueInstructions({ order: fresh, stage: 'advance', amountMinor: r.amountMinor, siteUrl, siteName: s.site_name });
+    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, amount, payment_link, track_url: trackUrl, site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_advance_subject, data), html: renderTemplate(s.tmpl_advance_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('advance_requested', order, data);
     res.redirect('/admin/orders');
   }));
 
-  // The old "mark as paid" shortcuts skipped verification and the audit trail, so they now send the admin to the checked flow.
-  const useVerification = (req, res) => res.redirect('/admin/verify-payments?type=warn&msg=' + encodeURIComponent('Payments are confirmed here, after you check your bank and the customer submits a UTR.'));
-  app.post('/admin/orders/:id/advance-paid', requireAdmin, ah(async (req, res) => useVerification(req, res)));
+  app.post('/admin/orders/:id/advance-paid', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    if (order.flow_status) return res.redirect('/admin/orders/' + order.id + '/flow?err=' + encodeURIComponent('This order uses UPI payments. Confirm the order and verify payments on this page.'));
+    if (order.order_type === 'original' && order.artwork_id) {
+      const claim = await originals.claimOriginal(order);
+      if (!claim.ok) {
+        await originals.flagConflict(order);
+        return res.redirect('/admin/orders');
+      }
+    }
+    await db.updateById('orders', req.params.id, { advance_paid: true, status: 'In Progress', payment_status: 'advance_paid', manual_paid_at: new Date().toISOString(), manual_paid_by: 'admin' });
+    audit.log(req, 'order.advance_paid_manual', 'order', req.params.id, { amount: order.advance_amount });
+    ledger.recordPayment({ order, stage: 'advance', amountMinor: ledger.toMinor(order.advance_amount), provider: 'manual', providerEventId: null, providerRef: null, expectedMinor: null })
+      .catch(e => console.error('[ledger] manual advance:', e.message));
+    if (order.order_type === 'original' && order.artwork_id) await db.updateById('artworks', order.artwork_id, { sold: true });
+    const s = res.locals.settings;
+    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const data = { name: order.name, order_code: order.order_code, status: 'In Progress', amount: order.advance_amount, track_url: trackUrl, site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_status_update_subject, data), html: renderTemplate(s.tmpl_status_update_body, data).replace(/\n/g, '<br>') });
+    }
+    if (process.env.NOTIFY_EMAIL) {
+      mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: renderTemplate(s.tmpl_advance_paid_admin_subject, data), html: renderTemplate(s.tmpl_advance_paid_admin_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('advance_paid', order, data);
+    res.redirect('/admin/orders');
+  }));
 
   app.get('/admin/orders/:id/reject', requireAdmin, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
@@ -188,32 +239,75 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const s = res.locals.settings;
     const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
     const data = { name: order.name, order_code: order.order_code, reason: reason || 'Requested date unavailable', track_url: trackUrl, site_name: s.site_name };
-    await notify.notifyOrder('rejected', order, data, { email: { subject: renderTemplate(s.tmpl_reject_subject, data), html: renderTemplate(s.tmpl_reject_body, data).replace(/\n/g, '<br>') } });
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_reject_subject, data), html: renderTemplate(s.tmpl_reject_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('rejected', order, data);
     res.redirect('/admin/orders');
   }));
 
   app.get('/admin/orders/:id/balance', requireAdmin, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
-    await renderPayAction(res, order, 'balance');
+    if (order.flow_status) return res.redirect('/admin/orders/' + order.id + '/flow?err=' + encodeURIComponent('This order uses UPI payments. Confirm the order and verify payments on this page.'));
+    let suggestedAmount = null;
+    const est = parseFloat(order.estimated_price);
+    const adv = parseFloat(order.advance_amount);
+    if (est && adv) suggestedAmount = (est - adv).toFixed(0);
+    res.render('admin/order-action', { order, actionType: 'balance', title: 'Request Balance (Final) Payment', actionUrl: `/admin/orders/${order.id}/balance`, defaultLink: res.locals.settings.default_payment_link, suggestedAmount, error: null });
   }));
 
   app.post('/admin/orders/:id/balance', requireAdmin, ah(async (req, res) => {
+    const { amount } = req.body;
+    let payment_link = (req.body.payment_link || '').trim();
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
-    const cfg = await paymentConfig.getConfig();
-    if (!upiCfg.isReady(cfg)) return renderPayAction(res, order, 'balance', 'Payments are not set up yet. Enter your UPI ID in Payment Settings (UPI) first.');
-    const r = await payments.requestStage(order, 'balance', {});
-    if (r.error) return renderPayAction(res, order, 'balance', r.error);
-    audit.log(req, 'order.balance_requested', 'order', order.id, { amount_minor: r.amountMinor });
+    if (order.flow_status) return res.redirect('/admin/orders/' + order.id + '/flow?err=' + encodeURIComponent('This order uses UPI payments. Confirm the order and verify payments on this page.'));
+
+    let balance_payment_link_id = null;
+    if (!payment_link && razorpay.isConfigured()) {
+      const link = await razorpay.createPaymentLink({
+        amount,
+        description: `Balance payment - ${order.order_code}`,
+        name: order.name, phone: order.phone, email: order.email,
+        referenceId: `${order.order_code}-balance-${Date.now()}`,
+        callbackUrl: `${res.locals.siteUrl}/track-order?order_code=${encodeURIComponent(order.order_code)}`
+      });
+      if (link) { payment_link = link.short_url; balance_payment_link_id = link.id; }
+    }
+    if (!payment_link) {
+      const est = parseFloat(order.estimated_price);
+      const adv = parseFloat(order.advance_amount);
+      const suggestedAmount = (est && adv) ? (est - adv).toFixed(0) : null;
+      return res.render('admin/order-action', { order, actionType: 'balance', title: 'Request Balance (Final) Payment', actionUrl: `/admin/orders/${order.id}/balance`, defaultLink: res.locals.settings.default_payment_link, suggestedAmount, error: 'Enter a payment link, or configure Razorpay (see README) so one is generated automatically.' });
+    }
+
+    await db.updateById('orders', req.params.id, { status: 'Completed', balance_amount: amount, balance_payment_link: payment_link, balance_payment_link_id, balance_paid: false });
+    audit.log(req, 'order.balance_link_created', 'order', req.params.id, { amount });
     const s = res.locals.settings;
-    const fresh = db.normalize(await db.findById('orders', order.id));
-    const siteUrl = res.locals.siteUrl || `${req.protocol}://${req.get('host')}`;
-    await payments.queueInstructions({ order: fresh, stage: 'balance', amountMinor: r.amountMinor, siteUrl, siteName: s.site_name });
+    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const data = { name: order.name, order_code: order.order_code, amount, payment_link, track_url: trackUrl, site_name: s.site_name };
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_balance_subject, data), html: renderTemplate(s.tmpl_balance_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('balance_requested', order, data);
     res.redirect('/admin/orders');
   }));
 
-  app.post('/admin/orders/:id/balance-paid', requireAdmin, ah(async (req, res) => useVerification(req, res)));
+  app.post('/admin/orders/:id/balance-paid', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (order && order.flow_status) return res.redirect('/admin/orders/' + order.id + '/flow?err=' + encodeURIComponent('This order uses UPI payments. Verify payments on this page.'));
+    await db.updateById('orders', req.params.id, { balance_paid: true });
+    if (order) {
+      const s = res.locals.settings;
+      const data = { name: order.name, order_code: order.order_code, amount: order.balance_amount, site_name: s.site_name };
+      if (process.env.NOTIFY_EMAIL) {
+        mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: renderTemplate(s.tmpl_balance_paid_admin_subject, data), html: renderTemplate(s.tmpl_balance_paid_admin_body, data).replace(/\n/g, '<br>') });
+      }
+      notify.notifyOrder('balance_paid', order, data);
+    }
+    res.redirect('/admin/orders');
+  }));
 
   app.post('/admin/orders/:id/expenses', requireAdmin, ah(async (req, res) => {
     await db.updateById('orders', req.params.id, { expenses: req.body.expenses || 0 });
@@ -224,10 +318,14 @@ module.exports = function registerAdminOrdersRoutes(app) {
   app.post('/admin/orders/:id/packing', requireAdmin, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
+    if (order.flow_status) { try { await orderflow.transition(order, 'Packing', { by: 'admin' }); } catch (e) { if (e.userMessage) return res.redirect('/admin/orders/' + order.id + '/flow?err=' + encodeURIComponent(e.userMessage)); throw e; } }
     await db.updateById('orders', req.params.id, { status: 'Packing' });
     const s = res.locals.settings;
     const data = { name: order.name, order_code: order.order_code, site_name: s.site_name };
-    await notify.notifyOrder('packing', order, data, { email: { subject: renderTemplate(s.tmpl_packing_subject, data), html: renderTemplate(s.tmpl_packing_body, data).replace(/\n/g, '<br>') } });
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_packing_subject, data), html: renderTemplate(s.tmpl_packing_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('packing', order, data);
     res.redirect('/admin/orders');
   }));
 
@@ -235,14 +333,21 @@ module.exports = function registerAdminOrdersRoutes(app) {
   app.post('/admin/orders/:id/shipped', requireAdmin, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
-    { const pg = await payGate(order); if (pg) return res.redirect('/admin/production?msg=' + encodeURIComponent(`${order.order_code} cannot be shipped: ${pg}.`)); }
     { const why = dispatchBlocked(order); if (why) return res.redirect('/admin/production?msg=' + encodeURIComponent(`${order.order_code} cannot be shipped yet: ${why}. Complete QC, or record an authorised override.`)); }
+    if (order.flow_status) { try { await orderflow.transition(order, 'Shipped', { by: 'admin' }); } catch (e) { if (e.userMessage) return res.redirect('/admin/orders/' + order.id + '/flow?err=' + encodeURIComponent(e.userMessage)); throw e; } }
     await db.updateById('orders', req.params.id, { status: 'Shipped' });
     audit.log(req, 'order.shipped', 'order', req.params.id);
     const s = res.locals.settings;
     const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
     const data = { name: order.name, order_code: order.order_code, track_url: trackUrl, site_name: s.site_name };
-    await notify.notifyOrder('shipped', order, data, { email: { subject: renderTemplate(s.tmpl_shipped_subject, data), html: renderTemplate(s.tmpl_shipped_body, data).replace(/\n/g, '<br>') } });
+    if (order.flow_status) {
+      await orderflow.notifyEvent(order, 'shipped', {}, `${order.id}:shipped`, { siteUrl: res.locals.siteUrl });
+    } else {
+      if (order.email) {
+        await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_shipped_subject, data), html: renderTemplate(s.tmpl_shipped_body, data).replace(/\n/g, '<br>') });
+      }
+      notify.notifyOrder('shipped', order, data);
+    }
     res.redirect('/admin/orders');
   }));
 
@@ -260,13 +365,20 @@ module.exports = function registerAdminOrdersRoutes(app) {
     if (!tracking_number && !tracking_url) {
       return res.render('admin/tracking', { order, error: 'Enter a tracking number or a tracking link.' });
     }
-    { const pg = await payGate(order); if (pg) return res.render('admin/tracking', { order, error: `Cannot dispatch yet: ${pg}.` }); }
     { const why = dispatchBlocked(order); if (why) return res.render('admin/tracking', { order, error: `Cannot dispatch yet: ${why}. Complete QC on the Production Queue, or record an authorised override there.` }); }
+    if (order.flow_status) { try { await orderflow.transition(order, 'Shipped', { by: 'admin' }); } catch (e) { if (e.userMessage) return res.render('admin/tracking', { order, error: e.userMessage }); throw e; } }
     await db.updateById('orders', req.params.id, { status: 'Shipped', courier_name, tracking_number, tracking_url, dispatched_at: new Date().toISOString() });
     audit.log(req, 'order.dispatched', 'order', req.params.id, { courier_name, tracking_number });
     const s = res.locals.settings;
     const data = { name: order.name, order_code: order.order_code, courier_name, tracking_number, tracking_url, site_name: s.site_name };
-    await notify.notifyOrder('tracking', order, data, { email: { subject: renderTemplate(s.tmpl_tracking_subject, data), html: renderTemplate(s.tmpl_tracking_body, data).replace(/\n/g, '<br>') } });
+    if (order.flow_status) {
+      await orderflow.notifyEvent(order, 'shipped', { courier: courier_name, trackingNumber: tracking_number, trackingUrl: tracking_url }, `${order.id}:shipped:${tracking_number || tracking_url}`, { siteUrl: res.locals.siteUrl });
+    } else {
+      if (order.email) {
+        await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_tracking_subject, data), html: renderTemplate(s.tmpl_tracking_body, data).replace(/\n/g, '<br>') });
+      }
+      notify.notifyOrder('tracking', order, data);
+    }
     res.redirect('/admin/orders');
   }));
 
@@ -274,10 +386,18 @@ module.exports = function registerAdminOrdersRoutes(app) {
   app.post('/admin/orders/:id/delivered', requireAdmin, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
+    if (order.flow_status) { try { await orderflow.transition(order, 'Delivered', { by: 'admin' }); } catch (e) { if (e.userMessage) return res.redirect('/admin/orders/' + order.id + '/flow?err=' + encodeURIComponent(e.userMessage)); throw e; } }
     await db.updateById('orders', req.params.id, { status: 'Delivered', delivered_at: new Date().toISOString() });
     const s = res.locals.settings;
     const data = { name: order.name, order_code: order.order_code, site_name: s.site_name };
-    await notify.notifyOrder('delivered', order, data, { email: { subject: renderTemplate(s.tmpl_delivered_subject, data), html: renderTemplate(s.tmpl_delivered_body, data).replace(/\n/g, '<br>') } });
+    if (order.flow_status) {
+      await orderflow.notifyEvent(order, 'delivered', {}, `${order.id}:delivered`, { siteUrl: res.locals.siteUrl });
+    } else {
+      if (order.email) {
+        await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_delivered_subject, data), html: renderTemplate(s.tmpl_delivered_body, data).replace(/\n/g, '<br>') });
+      }
+      notify.notifyOrder('delivered', order, data);
+    }
     if (order.customer_id) {
       referral.rewardIfEligible(order.customer_id).catch(err => console.error('[referral] reward failed:', err.message));
     }
@@ -299,7 +419,10 @@ module.exports = function registerAdminOrdersRoutes(app) {
     await db.updateById('orders', req.params.id, { progress_image, progress_note: req.body.note || '', progress_sent_at: new Date().toISOString() });
     const s = res.locals.settings;
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, progress_image, progress_note: req.body.note || '', site_name: s.site_name };
-    await notify.notifyOrder('progress_update', order, data, { email: progress_image ? { subject: renderTemplate(s.tmpl_progress_update_subject, data), html: renderTemplate(s.tmpl_progress_update_body, data).replace(/\n/g, '<br>') } : undefined });
+    if (order.email && progress_image) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_progress_update_subject, data), html: renderTemplate(s.tmpl_progress_update_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('progress_update', order, data);
     res.redirect('/admin/orders');
   }));
 
@@ -320,7 +443,10 @@ module.exports = function registerAdminOrdersRoutes(app) {
     await db.updateById('orders', req.params.id, { making_video_url: video_url.trim() });
     const s = res.locals.settings;
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, video_url: video_url.trim(), site_name: s.site_name };
-    await notify.notifyOrder('making_video', order, data, { email: { subject: renderTemplate(s.tmpl_making_video_subject, data), html: renderTemplate(s.tmpl_making_video_body, data).replace(/\n/g, '<br>') } });
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_making_video_subject, data), html: renderTemplate(s.tmpl_making_video_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('making_video', order, data);
     res.redirect('/admin/orders');
   }));
 
@@ -331,7 +457,10 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const s = res.locals.settings;
     const reviewUrl = `${res.locals.siteUrl}/about#leave-review`;
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, review_url: reviewUrl, site_name: s.site_name };
-    await notify.notifyOrder('review_request', order, data, { email: { subject: renderTemplate(s.tmpl_review_request_subject, data), html: renderTemplate(s.tmpl_review_request_body, data).replace(/\n/g, '<br>') } });
+    if (order.email) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_review_request_subject, data), html: renderTemplate(s.tmpl_review_request_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('review_request', order, data);
     await db.updateById('orders', req.params.id, { review_requested: true });
     res.redirect('/admin/orders');
   }));
@@ -361,7 +490,10 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const s = res.locals.settings;
     const trackUrl = `${req.protocol}://${req.get('host')}/track-order?order_code=${encodeURIComponent(order.order_code)}`;
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, artwork_image: final_artwork_image, artwork_note: req.body.note || '', track_url: trackUrl, site_name: s.site_name };
-    await notify.notifyOrder('artwork_ready', order, data, { email: final_artwork_image ? { subject: renderTemplate(s.tmpl_artwork_ready_subject, data), html: renderTemplate(s.tmpl_artwork_ready_body, data).replace(/\n/g, '<br>') } : undefined });
+    if (order.email && final_artwork_image) {
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_artwork_ready_subject, data), html: renderTemplate(s.tmpl_artwork_ready_body, data).replace(/\n/g, '<br>') });
+    }
+    notify.notifyOrder('artwork_ready', order, data);
     res.redirect('/admin/orders');
   }));
   // ---- Abandoned Order Recovery ----

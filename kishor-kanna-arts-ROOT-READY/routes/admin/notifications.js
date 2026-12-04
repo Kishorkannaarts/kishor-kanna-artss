@@ -1,36 +1,47 @@
-// Admin: delivery log for customer messages. Email and WhatsApp are shown side by side with their own status,
-// failures keep their error text, and any failed or skipped message can be retried.
-const outbox = require('../../services/outbox');
-const notify = require('../../notify');
-const mailer = require('../../mailer');
-const whatsapp = require('../../whatsapp');
+// Admin: delivery status of customer messages. Email and WhatsApp are shown separately for every message.
+const audit = require('../../services/audit');
+const notifier = require('../../services/notifier');
 const { ah, requireAdmin } = require('../../services/helpers');
 
-module.exports = function registerNotificationRoutes(app) {
-  const back = (res, query, msg, type) => res.redirect('/admin/notifications?' + (query ? query + '&' : '') + 'type=' + (type || 'ok') + '&msg=' + encodeURIComponent(msg));
+const STATUS_LABEL = { sent: 'Sent (accepted by service)', failed: 'Failed', not_configured: 'Not set up', no_recipient: 'No address', pending: 'Waiting', sending: 'Sending' };
+const EVENT_LABEL = { advance_instructions: 'Order confirmed + advance instructions', payment_submitted: 'Payment details received', payment_verified: 'Payment verified',
+  payment_rejected: 'Payment rejected', production_started: 'Artwork production started', balance_request: 'Artwork completed + balance request',
+  final_payment: 'Final payment confirmed', shipped: 'Order shipped', delivered: 'Order delivered' };
 
+// One row per message with its email and WhatsApp results side by side.
+function groupMessages(rows) {
+  const map = new Map();
+  rows.forEach(r => {
+    const k = String(r.dedupe_key || r._id).replace(/:(email|whatsapp)$/, '');
+    if (!map.has(k)) map.set(k, { key: k, order_id: r.order_id, order_code: r.order_code, event: r.event, created_at: r.created_at, email: null, whatsapp: null });
+    map.get(k)[r.channel] = r;
+  });
+  return Array.from(map.values()).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+}
+
+module.exports = function registerNotificationRoutes(app) {
   app.get('/admin/notifications', requireAdmin, ah(async (req, res) => {
-    const orderCode = String(req.query.order || '').trim().slice(0, 40);
-    const events = await outbox.listEvents({ orderCode: orderCode || undefined, onlyProblems: req.query.problems === '1', limit: 300 });
-    res.render('admin/notifications', {
-      events, orderCode, problems: req.query.problems === '1',
-      csrfToken: (req.session && req.session.csrfToken) || res.locals.csrfToken,
-      flash: req.query.msg || '', flashType: req.query.type || 'ok',
-      emailReady: mailer.isConfigured(), waReady: whatsapp.isConfigured(),
-      waWebhookReady: !!(process.env.WHATSAPP_VERIFY_TOKEN && process.env.WHATSAPP_APP_SECRET),
-      templates: notify.templateDocs()
-    });
+    const db = require('../../db');
+    const mdb = await db.getDB();
+    const onlyProblems = req.query.show === 'problems';
+    const q = String(req.query.q || '').trim();
+    const filter = q ? { order_code: q } : {};
+    let rows = await mdb.collection('notification_log').find(filter).toArray();
+    let groups = groupMessages(rows);
+    const bad = (r) => r && (r.status === 'failed' || r.status === 'not_configured');
+    if (onlyProblems) groups = groups.filter(g => bad(g.email) || bad(g.whatsapp));
+    res.render('admin/notifications', { groups: groups.slice(0, 200), STATUS_LABEL, EVENT_LABEL, onlyProblems, q,
+      ok: req.query.ok || '', err: req.query.err || '', csrfToken: res.locals.csrfToken,
+      emailReady: require('../../mailer').isConfigured(), waReady: require('../../whatsapp').isConfigured() });
   }));
 
   app.post('/admin/notifications/:id/retry', requireAdmin, ah(async (req, res) => {
-    const r = await outbox.retry(req.params.id);
-    if (r.ok) outbox.kick();
-    back(res, req.body.back || '', r.ok ? 'Queued again. It will be sent within a minute.' : r.error, r.ok ? 'ok' : 'warn');
-  }));
-
-  app.post('/admin/notifications/retry-all', requireAdmin, ah(async (req, res) => {
-    const r = await outbox.retryAllFailed();
-    if (r.count) outbox.kick();
-    back(res, '', r.count ? `${r.count} failed message(s) queued again.` : 'There are no failed messages.', 'ok');
+    const r = await notifier.retry(req.params.id);
+    audit.log(req, 'notification.retry', 'notification', req.params.id, { result: r.status || r.error });
+    const back = String(req.body.back || '/admin/notifications');
+    const safeBack = back.startsWith('/admin/') ? back : '/admin/notifications';
+    const sep = safeBack.indexOf('?') === -1 ? '?' : '&';
+    res.redirect(safeBack + sep + (r.status === 'sent' ? 'ok=' + encodeURIComponent('Message sent.') : 'err=' + encodeURIComponent(r.error || 'The service did not accept the message. See the reason in the list.')));
   }));
 };
+module.exports.groupMessages = groupMessages;

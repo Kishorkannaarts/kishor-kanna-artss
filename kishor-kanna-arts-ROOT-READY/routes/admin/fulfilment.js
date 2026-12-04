@@ -4,6 +4,7 @@ const audit = require('../../services/audit');
 const ledger = require('../../services/ledger');
 const outbox = require('../../services/outbox');
 const originals = require('../../services/originals');
+const orderflow = require('../../services/orderflow');
 const { computeRefund } = require('../../services/pure');
 const { ah, csrfCheck, escapeHtml, requireAdmin } = require('../../services/helpers');
 
@@ -35,7 +36,7 @@ module.exports = function registerFulfilmentRoutes(app) {
     ]);
     const refundRows = refunds.map(r => [when(r.created_at), r.order_code, inr(r.amount_minor), 'fee ' + inr(r.fee_minor), r.status, r.reason || '',
       r.status === 'requested' ? { html: `<form method="POST" action="/admin/refund-requests/${r._id}/approve"><button class="btn btn-ghost btn-sm">Approve</button></form>` }
-        : r.status === 'approved' ? { html: `<form method="POST" action="/admin/refund-requests/${r._id}/processed" style="display:flex;gap:4px;"><input name="provider_refund_id" placeholder="Razorpay refund ID" required style="padding:5px;"><button class="btn btn-primary btn-sm">Mark refunded</button></form>` }
+        : r.status === 'approved' ? { html: `<form method="POST" action="/admin/refund-requests/${r._id}/processed" style="display:flex;gap:4px;"><input name="provider_refund_id" placeholder="UPI refund UTR / reference" required style="padding:5px;"><button class="btn btn-primary btn-sm">Mark refunded</button></form>` }
           : (r.provider_refund_id || '')]);
     const claimRows = claims.map(c => [when(c.created_at), c.order_code, c.type, c.description || '', c.status, c.resolution || '',
       c.status === 'open' ? { html: `<form method="POST" action="/admin/claims/${c._id}/resolve" style="display:flex;gap:4px;"><input name="resolution" placeholder="Resolution" required style="padding:5px;"><button class="btn btn-primary btn-sm">Resolve</button></form>` } : '']);
@@ -47,6 +48,11 @@ module.exports = function registerFulfilmentRoutes(app) {
     const order = db.normalize(await db.findOne('orders', { order_code: String(req.body.order_code || '').trim() }));
     if (!order) return res.redirect('/admin/fulfilment?msg=' + encodeURIComponent('Order not found.'));
     if (order.status === 'Cancelled') return res.redirect('/admin/fulfilment?msg=' + encodeURIComponent('Order is already cancelled.'));
+    if (order.flow_status) {
+      // Orders on the UPI workflow follow the checked status rules (e.g. a parcel already packed or shipped is a claim, not a cancellation).
+      try { await orderflow.transition(order, 'Order Cancelled', { by: (req.session && req.session.adminUser) || 'admin', note: String(req.body.reason || '').slice(0, 300) }); }
+      catch (e) { if (e.userMessage) return res.redirect('/admin/fulfilment?msg=' + encodeURIComponent(e.userMessage)); throw e; }
+    }
     const mdb = await db.getDB();
     const { paid, refunded } = await ledger.totalsForOrder(order.id);
     const hoursSincePaid = order.advance_paid_at ? (Date.now() - new Date(order.advance_paid_at).getTime()) / 3600000 : 0;
@@ -69,7 +75,12 @@ module.exports = function registerFulfilmentRoutes(app) {
 
   app.post('/admin/refund-requests/:id/approve', requireAdmin, csrfCheck, ah(async (req, res) => {
     const mdb = await db.getDB();
+    const rr0 = await mdb.collection('refund_requests').findOne({ _id: new db.ObjectId(req.params.id), status: 'requested' });
     await mdb.collection('refund_requests').updateOne({ _id: new db.ObjectId(req.params.id), status: 'requested' }, { $set: { status: 'approved', approved_at: new Date().toISOString() } });
+    if (rr0) {
+      const o0 = db.normalize(await db.findById('orders', rr0.order_id));
+      if (o0 && o0.flow_status) await orderflow.transition(o0, 'Refund Initiated', { by: (req.session && req.session.adminUser) || 'admin', note: 'Refund approved' }).catch(e => console.error('[refund] status:', e.message));
+    }
     audit.log(req, 'refund.approve', 'refund_request', req.params.id);
     res.redirect('/admin/fulfilment');
   }));
@@ -80,10 +91,14 @@ module.exports = function registerFulfilmentRoutes(app) {
     if (!rr) return res.redirect('/admin/fulfilment?msg=' + encodeURIComponent('Refund request must be approved first.'));
     const order = db.normalize(await db.findById('orders', rr.order_id));
     try {
-      await ledger.recordRefund({ order, amountMinor: rr.amount_minor, reason: rr.reason, method: 'razorpay', by: 'admin' });
+      await ledger.recordRefund({ order, amountMinor: rr.amount_minor, reason: rr.reason, method: order.flow_status ? 'upi_manual' : 'razorpay', by: (req.session && req.session.adminUser) || 'admin' });
     } catch (e) { return res.redirect('/admin/fulfilment?msg=' + encodeURIComponent(e.message)); }
     await mdb.collection('refund_requests').updateOne({ _id: rr._id }, { $set: { status: 'processed', provider_refund_id: String(req.body.provider_refund_id || '').slice(0, 80), processed_at: new Date().toISOString() } });
     await releaseOriginalIfSafe(order);
+    if (order.flow_status) {
+      const o1 = db.normalize(await db.findById('orders', order.id));
+      if (o1 && o1.flow_status === 'Refund Initiated') await orderflow.transition(o1, 'Refund Completed', { by: (req.session && req.session.adminUser) || 'admin', note: 'Refund paid' }).catch(e => console.error('[refund] status:', e.message));
+    }
     audit.log(req, 'refund.processed', 'refund_request', req.params.id, { provider_refund_id: req.body.provider_refund_id, amount_minor: rr.amount_minor });
     if (order.email) await outbox.enqueueMail({ to: order.email, kind: 'refund_processed', dedupeKey: `refund:${rr._id}`,
       subject: `Refund processed for ${order.order_code}`, html: `<p>Hi ${escapeHtml(order.name || '')},</p><p>Your refund of ${inr(rr.amount_minor)} for order ${escapeHtml(order.order_code)} has been processed. It can take a few working days to show in your account.</p>` });

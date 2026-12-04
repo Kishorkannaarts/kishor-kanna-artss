@@ -1,0 +1,69 @@
+// Admin: per-order payment workflow page and actions (confirm order, verify/reject UPI payments, production,
+// balance request, cancel). The cross-order "pending verifications" queue is built on top of the same service.
+const db = require('../../db');
+const audit = require('../../services/audit');
+const orderflow = require('../../services/orderflow');
+const manualpay = require('../../services/manualpay');
+const wf = require('../../services/workflow');
+const ledger = require('../../services/ledger');
+const privateUpload = require('../../services/privateupload');
+const notifier = require('../../services/notifier');
+const { groupMessages } = require('./notifications');
+const { ah, requireAdmin } = require('../../services/helpers');
+
+module.exports = function registerPayflowRoutes(app) {
+  const back = (res, id, kind, text, to) => res.redirect(`${to && String(to).startsWith('/admin/') ? String(to) : '/admin/orders/' + id + '/flow'}?${kind}=${encodeURIComponent(text)}`);
+  const loadOrder = async (id) => db.normalize(await db.findById('orders', id));
+  const adminName = (req) => (req && req.session && req.session.adminUser) || process.env.ADMIN_USERNAME || 'admin';
+  const money = (m) => '₹' + (m / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // Runs a flow action, turning expected problems into a friendly message instead of an error page.
+  const run = (fn, okText) => ah(async (req, res) => {
+    const order = await loadOrder(req.params.id);
+    if (!order) return res.redirect('/admin/orders');
+    try {
+      const out = await fn(order, req, { siteUrl: res.locals.siteUrl });
+      audit.log(req, 'flow.' + (out && out.audit || 'action'), 'order', order.id, { to: out && out.to });
+      return back(res, order.id, 'ok', typeof okText === 'function' ? okText(out) : okText, req.body && req.body.back);
+    } catch (e) {
+      if (e && e.userMessage) return back(res, order.id, 'err', e.userMessage, req.body && req.body.back);
+      const known = { ALREADY_DECIDED: 'That payment was already decided.', NOT_FOUND: 'Payment record not found.', AMOUNT_REQUIRED: 'Enter the amount you actually received in the bank.', REASON_REQUIRED: 'Please write a reason for the customer.', MISMATCH: 'That payment belongs to a different order.' };
+      if (e && known[e.code]) return back(res, order.id, 'err', known[e.code], req.body && req.body.back);
+      throw e;
+    }
+  });
+
+  app.get('/admin/orders/:id/flow', requireAdmin, ah(async (req, res) => {
+    const order = await loadOrder(req.params.id);
+    if (!order) return res.redirect('/admin/orders');
+    const flow = wf.deriveFlowStatus(order);
+    const total = orderflow.totalMinorOf(order);
+    const received = await orderflow.receivedMinor(order);
+    const payments = (await manualpay.listForOrder(order.id)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+      .map(p => Object.assign({}, p, { screenshot_link: privateUpload.signedScreenshotUrl(p.screenshot_url) }));
+    const stage = wf.stageForStatus(flow, order.rejected_stage);
+    res.render('admin/order-flow', {
+      order, flow, total, received, balance: Math.max(0, total - received), money,
+      advanceDue: order.advance_due_minor || 0, payments, messageGroups: groupMessages(await notifier.listForOrder(order.id)), stageDue: stage ? await orderflow.dueFor(order, stage) : 0,
+      next: wf.TRANSITIONS[flow] || [], ok: req.query.ok || '', err: req.query.err || '', csrfToken: res.locals.csrfToken
+    });
+  }));
+
+  app.post('/admin/orders/:id/flow/confirm', requireAdmin, run((o, req, c) => orderflow.confirmOrder(o, adminName(req), c).then(r => Object.assign(r, { audit: 'confirmed' })), 'Order confirmed. The customer can now pay the advance.'));
+  app.post('/admin/orders/:id/flow/start-production', requireAdmin, run((o, req, c) => orderflow.startProduction(o, adminName(req), c).then(r => Object.assign(r, { audit: 'production_started' })), 'Artwork is now in production.'));
+  app.post('/admin/orders/:id/flow/artwork-completed', requireAdmin, run((o, req, c) => orderflow.markArtworkCompleted(o, adminName(req), c).then(r => Object.assign(r, { audit: 'artwork_completed' })), 'Artwork marked as completed.'));
+  app.post('/admin/orders/:id/flow/request-balance', requireAdmin, run((o, req, c) => orderflow.requestBalance(o, adminName(req), c).then(r => Object.assign(r, { audit: 'balance_requested' })), 'Balance requested. The customer can now pay it.'));
+
+  app.post('/admin/orders/:id/flow/verify/:pid', requireAdmin, run(async (o, req, c) => {
+    const verifiedMinor = ledger.toMinor(req.body.verified_amount);
+    const r = await orderflow.verifySubmission(o, req.params.pid, { verifiedMinor, note: req.body.note, admin: adminName(req) }, c);
+    r.audit = 'payment_verified';
+    return r;
+  }, (r) => r.overpaidMinor > 0 ? `Payment verified. The customer paid ${money(r.overpaidMinor)} too much: refund or credit it. Order is now: ${r.to}.` : `Payment verified. Order is now: ${r.to}.`));
+
+  app.post('/admin/orders/:id/flow/reject/:pid', requireAdmin, run(async (o, req, c) => {
+    const r = await orderflow.rejectSubmission(o, req.params.pid, { note: req.body.note, admin: adminName(req) }, c);
+    return { audit: 'payment_rejected', to: 'Payment Rejected', r };
+  }, 'Payment rejected. The customer can submit it again.'));
+
+};
