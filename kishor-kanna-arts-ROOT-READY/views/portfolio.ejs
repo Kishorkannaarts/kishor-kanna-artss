@@ -145,7 +145,7 @@
                 <% if (a.sold) { %><span style="margin-left:8px; color:#a2231d; font-weight:600; font-size:.85rem;">● Sold</span>
                 <% } else if (a.artwork_mode === 'original') { %><span style="margin-left:8px; color:#2f7a4a; font-weight:600; font-size:.85rem;">● Available original</span><% } %>
                 <h3><a href="<%= _href %>" class="card-title-link" style="color:inherit; text-decoration:none;"><%= a.title %><% if (_isSize && _size && String(a.title).toLowerCase().indexOf(String(_size).toLowerCase()) === -1) { %> · <%= _size %><% } %></a></h3>
-                <p class="card-desc"><%= a.description %></p>
+                <p class="card-desc"><%= a.description || '\u00a0' %></p>
                 <% if (_isSize) { %>
                   <div class="spp">
                     <div class="spp-selected">
@@ -159,7 +159,7 @@
                   <div class="meta">
                     <% if (!_isSize) { %>
                       <% if (a.size) { %><span>Size: <strong><%= a.size %></strong></span><% } %>
-                      <% if (a.price && !a.sold) { %><span style="margin-left:10px;"><%= a.artwork_mode === 'original' ? '' : 'From ' %>₹<strong><%= a.price %></strong></span><% } %>
+                      <% if (a.price && !a.sold) { %><span style="margin-left:10px;"><%= a.artwork_mode === 'original' ? '' : 'From ' %>₹<strong><%= isNaN(Number(a.price)) ? a.price : Number(a.price).toLocaleString('en-IN') %></strong></span><% } %>
                     <% } %>
                   </div>
                   <% if (a.sold) { %>
