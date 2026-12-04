@@ -91,3 +91,61 @@
  .kk-actions{width:100%}
  .kk-feats{text-align:left;width:100%}
 }
+
+/* ===== Compact layout: less empty space, tidy grids (laptop + mobile) ===== */
+.section{padding:48px 0}
+.section h2{margin-bottom:6px}
+.section .sub{margin:0 auto 22px}
+.trust-bar{padding:20px 0}
+.promise-strip{padding:20px 0}
+.grid-ba{grid-template-columns:repeat(auto-fit,minmax(280px,440px))}
+#gallery .gallery-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-top:18px}
+#instagram .gallery-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:18px}
+.timeline{flex-wrap:nowrap}
+@media(max-width:900px){.timeline{overflow-x:auto}.timeline-step{flex:0 0 220px}}
+@media(max-width:700px){
+ .section{padding:26px 0}
+ .section h2{font-size:1.45rem;line-height:1.2}
+ .section .sub{font-size:.92rem;line-height:1.45;margin:0 auto 14px}
+ .trust-bar{padding:14px 0}
+ .promise-strip{padding:14px 0}
+ .promise-grid{gap:8px}
+ /* two cards per row instead of one very tall card */
+ .grid-arts{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}
+ .grid-arts .card-body{padding:10px}
+ .grid-arts .card-body h3{font-size:.9rem;line-height:1.25;margin-bottom:4px}
+ .grid-arts .card-body > p{display:none}
+ .grid-arts .card-footer{flex-direction:column;align-items:stretch;gap:6px;padding-top:2px}
+ .grid-arts .card-footer .meta{font-size:.82rem}
+ .grid-arts .card-footer .btn{width:100%;text-align:center;padding:8px 6px}
+ #featured p[style*="margin-top:28px"],#gallery p[style*="margin-top:28px"],#instagram p[style*="margin-top:28px"]{margin-top:16px!important}
+ #gallery .gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+ #instagram .gallery-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+ .grid-why{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}
+ .grid-why .card-body{padding:12px}
+ .grid-why .card-body h3{font-size:.92rem;line-height:1.25}
+ .grid-why .card-body > p{font-size:.8rem;line-height:1.4;margin-bottom:0}
+ .why-ic{transform:scale(.85);transform-origin:left center}
+ /* blog: swipe sideways instead of a long stack */
+ #blog .grid-3{display:flex;overflow-x:auto;gap:12px;scroll-snap-type:x proximity;padding:2px 2px 10px;margin-right:-16px;scrollbar-width:none}
+ #blog .grid-3::-webkit-scrollbar{display:none}
+ #blog .grid-3 > .card{flex:0 0 76%;scroll-snap-align:start}
+ .timeline{gap:10px;padding-bottom:6px}
+ .timeline-step{flex:0 0 210px;padding:14px 14px}
+ .ba-slider{max-height:250px}
+ .grid-ba{display:flex!important;overflow-x:auto;gap:12px;scroll-snap-type:x proximity;scrollbar-width:none;padding-bottom:6px;justify-content:flex-start!important}
+ .grid-ba::-webkit-scrollbar{display:none}
+ .grid-ba > *{flex:0 0 84%;scroll-snap-align:center}
+ #occasions .occasion-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px}
+ #occasions .occasion-card{min-height:86px;padding:10px 4px;gap:6px}
+ #occasions .occasion-card .ic{width:38px;height:38px;font-size:1.25rem}
+ #occasions .occasion-card p{font-size:.7rem}
+ /* meet the artist: photo on top (smaller), text below */
+ .artist-hero{grid-template-columns:minmax(0,1fr);gap:18px}
+ .artist-photo{max-width:230px}
+ .occasion-note,#occasions .occasion-note{margin-top:14px}
+ #occasions .occasion-grid{margin-top:14px}
+ .faq-home-item{padding:12px 14px;margin-bottom:8px}
+ .cta-final .cta-trust{gap:6px 14px}
+ .videos-marquee,.reviews-marquee{padding-bottom:6px}
+}
