@@ -15,7 +15,8 @@ function isSpamBot(req) {
 }
 
 function csrfCheck(req, res, next) {
-  const sent = (req.body && req.body._csrf) || req.headers['x-csrf-token'];
+  let sent = (req.body && req.body._csrf) || req.headers['x-csrf-token'];
+  if (Array.isArray(sent)) sent = sent[sent.length - 1]; // tolerate a form that accidentally carries the token twice
   const expected = req.session && req.session.csrfToken;
   const same = typeof sent === 'string' && typeof expected === 'string' && sent.length === expected.length &&
     require('crypto').timingSafeEqual(Buffer.from(sent), Buffer.from(expected));
