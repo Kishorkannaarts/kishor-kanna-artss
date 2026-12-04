@@ -63,7 +63,7 @@ function buildMessage(event, ctx) {
       };
     case 'payment_verified':
       return {
-        email: { subject: `${label} payment confirmed for ${code}`, html: layout(`${label} payment confirmed`,
+        email: { subject: `Payment received, thank you! Order ${code}`, html: layout(`Payment received. Thank you!`,
           hello + `<p>We have verified your <b>${esc(label.toLowerCase())}</b> payment of <b>${esc(inr(c.amountMinor))}</b> for order <b>${esc(code)}</b>.</p>` +
           (c.statusText ? `<p>${esc(c.statusText)}</p>` : '') + button(c.trackUrl, 'Track my order'), site) },
         whatsapp: { template: 'kka_payment_verified', params: [wa(name), wa(code), wa(label), wa(inr(c.amountMinor)), wa(c.statusText, 'Thank you!')] }
@@ -87,8 +87,8 @@ function buildMessage(event, ctx) {
       };
     case 'final_payment':
       return {
-        email: { subject: `Full payment received for ${code}`, html: layout('Payment complete',
-          hello + `<p>We have verified the full payment of <b>${esc(inr(c.totalMinor))}</b> for order <b>${esc(code)}</b>. Thank you!</p><p>We will now pack and dispatch your artwork.</p>` +
+        email: { subject: `Thank you! Your payment is complete: ${code}`, html: layout('Payment complete. Thank you!',
+          hello + `<p>We have received your full payment of <b>${esc(inr(c.totalMinor))}</b> for order <b>${esc(code)}</b>. Thank you for trusting us with your artwork.</p><p>Your piece will now be carefully packed and dispatched, and we will send you the tracking details as soon as it is on its way.</p>` +
           button(c.trackUrl, 'Track my order'), site) },
         whatsapp: { template: 'kka_final_payment', params: [wa(name), wa(code), wa(inr(c.totalMinor)), wa(c.trackUrl)] }
       };
@@ -122,13 +122,13 @@ const WHATSAPP_TEMPLATE_TEXT = {
   kka_delivered: 'Hi {{1}}, your order {{2}} has been delivered. We hope you love it!'
 };
 
-// Which customer messages are sent by default. Only messages that ask the customer to act, or that carry
+// Which customer messages are sent by default. Only messages that ask the customer to act, confirm money received, or carry
 // shipping details, are on; the rest are off so customers are not flooded. Admin can change each one.
-const DEFAULT_ON = { advance_instructions: true, balance_request: true, payment_rejected: true, shipped: true };
+const DEFAULT_ON = { advance_instructions: true, payment_verified: true, balance_request: true, final_payment: true, payment_rejected: true, shipped: true };
 const EVENT_NAMES = {
   advance_instructions: 'Order confirmed + advance payment instructions',
   payment_submitted: 'Payment details received (customer just submitted the UTR)',
-  payment_verified: 'Payment verified (advance or balance)',
+  payment_verified: 'Payment received: advance confirmed (or partial payment)',
   payment_rejected: 'Payment rejected (customer must pay or resubmit)',
   production_started: 'Artwork production started',
   balance_request: 'Final balance payment request',

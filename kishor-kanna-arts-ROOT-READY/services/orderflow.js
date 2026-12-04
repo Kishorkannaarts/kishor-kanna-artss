@@ -114,7 +114,7 @@ async function verifySubmission(order, paymentId, { verifiedMinor, note, admin }
     await notify(order, 'final_payment', { totalMinor: total }, `${order.id}:final_payment`, ctx);
   } else {
     let statusText = 'Thank you!';
-    if (tr.to === 'Advance Payment Confirmed') statusText = 'Your advance is confirmed. Your artwork will start soon.';
+    if (tr.to === 'Advance Payment Confirmed') statusText = 'Your advance is confirmed and your place is reserved. We have started creating your artwork by hand, with full care. We will send it to you for approval when it is ready.';
     else if (tr.to === 'Advance Payment Pending' || tr.to === 'Balance Payment Pending') {
       const left = await dueFor(order, rec.stage);
       statusText = `This was less than the amount due. ${require('./messages').inr(left)} is still to be paid.`;
