@@ -42,18 +42,67 @@
     if (!m || !t) return;
     // Pause the scroll while a viewer is watching a video; duplicate cards for a seamless loop.
     Array.from(t.children).forEach(function (c) { t.appendChild(c.cloneNode(true)); });
-    // Tap a thumbnail -> swap it for the real player (with sound; the tap counts as permission to play)
-    m.addEventListener('click', function (e) {
-      var b = e.target.closest && e.target.closest('.video-thumb-btn');
-      if (!b) return;
+    // YouTube IFrame API, loaded only when someone first taps play.
+    function loadYT(cb) {
+      if (window.YT && window.YT.Player) return cb();
+      (window.__ytq = window.__ytq || []).push(cb);
+      if (window.__ytLoading) return;
+      window.__ytLoading = true;
+      var prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = function () {
+        if (prev) { try { prev(); } catch (e) {} }
+        (window.__ytq || []).forEach(function (f) { try { f(); } catch (e) {} });
+        window.__ytq = [];
+      };
+      var sc = document.createElement('script'); sc.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(sc);
+    }
+    var vidN = 0;
+    // Slide the track so the given card sits in the middle (the marquee is paused while a video plays).
+    function center(card) {
+      try {
+        var cur = getComputedStyle(t).transform;
+        t.style.animation = 'none';
+        t.style.transform = cur === 'none' ? 'translateX(0)' : cur;
+        void t.offsetWidth;
+        t.style.transition = 'transform .7s ease';
+        t.style.transform = 'translateX(' + (-(card.offsetLeft - (m.clientWidth - card.offsetWidth) / 2)) + 'px)';
+      } catch (e) {}
+    }
+    // Play the card's video; when it ends, the next video starts by itself.
+    function play(b) {
+      var card = b.closest('.video-card');
+      var u;
+      try { u = new URL(b.getAttribute('data-embed'), location.href); } catch (e) { return; }
+      u.searchParams.delete('loop'); u.searchParams.delete('playlist');   // a looping video never "ends", so no next video
+      u.searchParams.set('autoplay', '1'); u.searchParams.set('mute', '0'); u.searchParams.set('enablejsapi', '1'); u.searchParams.set('origin', location.origin);
       var f = document.createElement('iframe');
-      f.src = b.getAttribute('data-embed');
+      f.id = 'homeVid' + (++vidN);
+      f.src = u.toString();
       f.title = b.getAttribute('data-title') || 'Video';
       f.allow = 'autoplay; encrypted-media; picture-in-picture';
       f.allowFullscreen = true;
       f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
       f.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; border:0;';
       b.replaceWith(f);
+      m.classList.add('playing');
+      loadYT(function () {
+        new YT.Player(f.id, { events: { onStateChange: function (e) { if (e.data === 0) playNext(card); } } });
+      });
+    }
+    function playNext(card) {
+      var cards = Array.prototype.slice.call(t.querySelectorAll('.video-card'));
+      var i = cards.indexOf(card);
+      for (var k = 1; k <= cards.length; k++) {
+        var c = cards[(i + k) % cards.length];
+        var nb = c.querySelector('.video-thumb-btn');
+        if (nb) { center(c); play(nb); return; }
+      }
+    }
+    // Tap a thumbnail -> swap it for the real player (with sound; the tap counts as permission to play)
+    m.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('.video-thumb-btn');
+      if (!b) return;
+      play(b);
     });
     m.addEventListener('click', function () { m.classList.add('playing'); });
     document.addEventListener('click', function (e) { if (!m.contains(e.target)) m.classList.remove('playing'); });
