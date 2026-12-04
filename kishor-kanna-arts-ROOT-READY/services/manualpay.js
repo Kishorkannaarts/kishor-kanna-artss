@@ -1,101 +1,99 @@
-// Manual UPI payment rules: pure, dependency-free helpers (unit-testable without a database).
-// All money is in MINOR units (paise) as integers, matching services/upi.js and services/ledger.js.
+// Manual-UPI payment submissions: one record per submission per stage (advance / balance), kept in
+// `manual_payments`. Records are never deleted; every change is appended to `history`.
+// Verified money is ALSO written to the existing payment ledger (payment_transactions), which stays the single
+// source of truth for "how much has been received" (so old Razorpay payments still count).
+const crypto = require('crypto');
 
-const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
-const STAGES = ['advance', 'balance'];
+const UTR_RE = /^[A-Z0-9]{8,22}$/;
 
-// UPI UTR / bank reference: letters and digits only, 8-22 characters (a normal UPI UTR is 12 digits).
-// Spaces and dashes the customer may type are removed. Returns '' when it cannot be valid.
-function normalizeUtr(raw) {
-  const s = String(raw == null ? '' : raw).replace(/[\s-]/g, '').toUpperCase();
-  return /^[A-Z0-9]{8,22}$/.test(s) ? s : '';
-}
+function normalizeUtr(v) { return String(v == null ? '' : v).replace(/[\s-]/g, '').toUpperCase(); }
+function isValidUtr(v) { return UTR_RE.test(normalizeUtr(v)); }
 
-// The real image type from the file signature (never from the browser-supplied MIME type).
-// Payment screenshots may be JPEG, PNG or WebP only.
-function sniffImageType(buf) {
-  if (!buf || buf.length < 12) return null;
-  if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'image/jpeg';
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return 'image/png';
-  if (buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
-  return null;
-}
+function getMdb(mdb) { return mdb || require('../db').getDB(); }
 
-// Returns an error message, or null when the screenshot is acceptable.
-function validateScreenshot(file) {
-  if (!file || !file.buffer || !file.buffer.length) return 'Please upload a screenshot of your payment.';
-  if (file.buffer.length > MAX_SCREENSHOT_BYTES) return 'The screenshot is too large. Please upload an image under 5 MB.';
-  if (!sniffImageType(file.buffer)) return 'The screenshot must be a JPG, PNG or WebP image.';
-  return null;
-}
-
-// The order total in paise. An admin-set total wins; otherwise the price the customer saw at checkout.
-function orderTotalMinor(order) {
-  if (!order) return 0;
-  if (Number.isFinite(order.order_total_minor) && order.order_total_minor > 0) return Math.round(order.order_total_minor);
-  const n = parseFloat(String(order.estimated_price == null ? '' : order.estimated_price).replace(/[^0-9.]/g, ''));
-  return n > 0 ? Math.round(n * 100) : 0;
-}
-
-// Sum of APPROVED payments (never pending or rejected ones), optionally for one stage.
-function verifiedPaidMinor(payments, stage) {
-  return (payments || []).reduce(function (sum, p) {
-    if (p.status !== 'approved') return sum;
-    if (stage && p.stage !== stage) return sum;
-    return sum + (p.verified_minor || 0);
-  }, 0);
-}
-
-// Where a stage stands: due, verified so far, still outstanding, any overpayment, and whether it is complete.
-function stageStatus(payments, stage, dueMinor) {
-  const due = Math.max(0, Math.round(dueMinor || 0));
-  const paid = verifiedPaidMinor(payments, stage);
-  const awaiting = (payments || []).some(function (p) { return p.stage === stage && p.status === 'awaiting_verification'; });
-  return {
-    dueMinor: due, paidMinor: paid,
-    outstandingMinor: Math.max(0, due - paid),
-    overpaidMinor: Math.max(0, paid - due),
-    complete: due > 0 && paid >= due,
-    awaitingVerification: awaiting
-  };
+// Amount customer must pay for a stage. Advance is frozen on the order when the admin confirms it, so later
+// changes to the advance rule never change an order already confirmed. Balance = total - verified receipts.
+function amountDueMinor({ stage, totalMinor, verifiedMinor, frozenAdvanceMinor }) {
+  const total = Math.max(0, Math.round(totalMinor || 0));
+  const verified = Math.max(0, Math.round(verifiedMinor || 0));
+  if (stage === 'advance') return Math.max(0, Math.min(total, Math.round(frozenAdvanceMinor || 0)) - verified);
+  return Math.max(0, total - verified);
 }
 
 // How a verified amount compares with what was asked for.
-function classifyAmount(verifiedMinor, expectedMinor) {
-  if (verifiedMinor === expectedMinor) return 'exact';
-  return verifiedMinor < expectedMinor ? 'short' : 'over';
+function classifyAmount(verifiedMinor, dueMinor) {
+  if (verifiedMinor === dueMinor) return 'exact';
+  return verifiedMinor < dueMinor ? 'partial' : 'overpaid';
 }
 
-// Parses what the admin typed as the amount actually seen in the bank (rupees) into paise. 0 = invalid.
-function parseRupeesToMinor(raw) {
-  const s = String(raw == null ? '' : raw).replace(/[₹,\s]/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(s)) return 0;
-  return Math.round(parseFloat(s) * 100);
+async function createSubmission(p, mdb) {
+  const utr = normalizeUtr(p.utr);
+  if (!UTR_RE.test(utr)) { const e = new Error('INVALID_UTR'); e.code = 'INVALID_UTR'; throw e; }
+  if (!p.screenshotUrl) { const e = new Error('SCREENSHOT_REQUIRED'); e.code = 'SCREENSHOT_REQUIRED'; throw e; }
+  const col = (await getMdb(mdb)).collection('manual_payments');
+  const open = await col.findOne({ order_id: p.orderId, stage: p.stage, status: 'awaiting' });
+  if (open) { const e = new Error('ALREADY_SUBMITTED'); e.code = 'ALREADY_SUBMITTED'; throw e; }
+  const now = new Date().toISOString();
+  const row = {
+    _id: 'mp_' + crypto.randomBytes(8).toString('hex'),
+    order_id: p.orderId, order_code: p.orderCode, stage: p.stage,
+    amount_due_minor: p.dueMinor, utr, utr_lock: utr, open_lock: `${p.orderId}:${p.stage}`, screenshot_url: p.screenshotUrl,
+    submitted_note: String(p.note || '').slice(0, 300),
+    status: 'awaiting', created_at: now,
+    history: [{ at: now, action: 'submitted', by: 'customer' }]
+  };
+  try { await col.insertOne(row); }
+  catch (e) {
+    if (e && e.code === 11000) {
+      // Two different locks can collide: a second open submission for this order+stage, or a UTR already in use.
+      const openCollision = (e.keyPattern && e.keyPattern.open_lock) || /open_lock/.test(String(e.message));
+      const d = new Error(openCollision ? 'ALREADY_SUBMITTED' : 'DUPLICATE_UTR'); d.code = d.message; throw d;
+    }
+    throw e;
+  }
+  return row;
 }
 
-// Which stage is open for the customer right now (null = nothing to pay).
-function openStage(order) {
-  if (!order) return null;
-  if (order.balance_due_minor > 0 && !order.balance_paid) return 'balance';
-  if (order.advance_due_minor > 0 && !order.advance_paid) return 'advance';
-  return null;
+// Admin approves after checking the REAL bank credit. verifiedMinor is typed by the admin, never taken from the screenshot.
+async function verifyPayment(p, mdb) {
+  const col = (await getMdb(mdb)).collection('manual_payments');
+  const rec = await col.findOne({ _id: p.paymentId });
+  if (!rec) { const e = new Error('NOT_FOUND'); e.code = 'NOT_FOUND'; throw e; }
+  if (rec.status !== 'awaiting') { const e = new Error('ALREADY_DECIDED'); e.code = 'ALREADY_DECIDED'; throw e; }
+  const verified = Math.round(p.verifiedMinor || 0);
+  if (!(verified > 0)) { const e = new Error('AMOUNT_REQUIRED'); e.code = 'AMOUNT_REQUIRED'; throw e; }
+  const now = new Date().toISOString();
+  const kind = classifyAmount(verified, rec.amount_due_minor);
+  // Only an 'awaiting' record can be decided, so two admins clicking at once cannot both approve it.
+  const r = await col.updateOne({ _id: rec._id, status: 'awaiting' }, {
+    $set: { status: 'verified', verified_minor: verified, amount_kind: kind, verified_by: p.admin || 'admin', verified_at: now, verify_note: String(p.note || '').slice(0, 500) },
+    $unset: { open_lock: '' },   // the UTR stays locked forever; only the "one open submission per stage" lock is released
+    $push: { history: { at: now, action: 'verified', by: p.admin || 'admin', verified_minor: verified, kind, note: String(p.note || '').slice(0, 500) } }
+  });
+  if (!r || r.modifiedCount === 0) { const e = new Error('ALREADY_DECIDED'); e.code = 'ALREADY_DECIDED'; throw e; }
+  return Object.assign({}, rec, { status: 'verified', verified_minor: verified, amount_kind: kind });
 }
 
-// Fully paid = verified money (net of refunds) covers the whole order total.
-function isFullyPaid(totalMinor, netPaidMinor) {
-  return totalMinor > 0 && netPaidMinor >= totalMinor;
+async function rejectPayment(p, mdb) {
+  const col = (await getMdb(mdb)).collection('manual_payments');
+  const rec = await col.findOne({ _id: p.paymentId });
+  if (!rec) { const e = new Error('NOT_FOUND'); e.code = 'NOT_FOUND'; throw e; }
+  if (rec.status !== 'awaiting') { const e = new Error('ALREADY_DECIDED'); e.code = 'ALREADY_DECIDED'; throw e; }
+  const note = String(p.note || '').trim().slice(0, 500);
+  if (!note) { const e = new Error('REASON_REQUIRED'); e.code = 'REASON_REQUIRED'; throw e; }
+  const now = new Date().toISOString();
+  // Releasing utr_lock lets the customer correct a mistyped UTR; the rejected row itself is kept for the audit trail.
+  const r = await col.updateOne({ _id: rec._id, status: 'awaiting' }, {
+    $set: { status: 'rejected', rejected_by: p.admin || 'admin', rejected_at: now, reject_note: note },
+    $unset: { utr_lock: '', open_lock: '' },
+    $push: { history: { at: now, action: 'rejected', by: p.admin || 'admin', note } }
+  });
+  if (!r || r.modifiedCount === 0) { const e = new Error('ALREADY_DECIDED'); e.code = 'ALREADY_DECIDED'; throw e; }
+  return Object.assign({}, rec, { status: 'rejected' });
 }
 
-// Why an order may not be dispatched for PAYMENT reasons (null = OK). Orders created before the manual
-// UPI flow (no pay_flow marker) keep their historical behaviour so old records are never blocked retroactively.
-function paymentBlocked(order, netPaidMinor) {
-  if (!order || order.pay_flow !== 'manual_upi') return null;
-  const total = orderTotalMinor(order);
-  if (!total) return 'the order total has not been set';
-  if (isFullyPaid(total, netPaidMinor)) return null;
-  const left = total - netPaidMinor;
-  return 'full payment is not verified yet (\u20B9' + (left / 100).toLocaleString('en-IN') + ' still to be verified)';
+async function listForOrder(orderId, mdb) {
+  return (await getMdb(mdb)).collection('manual_payments').find({ order_id: orderId }).toArray();
 }
 
-module.exports = { MAX_SCREENSHOT_BYTES, STAGES, normalizeUtr, sniffImageType, validateScreenshot, orderTotalMinor,
-  verifiedPaidMinor, stageStatus, classifyAmount, parseRupeesToMinor, openStage, isFullyPaid, paymentBlocked };
+module.exports = { normalizeUtr, isValidUtr, amountDueMinor, classifyAmount, createSubmission, verifyPayment, rejectPayment, listForOrder };
