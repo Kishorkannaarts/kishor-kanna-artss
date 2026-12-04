@@ -33,7 +33,17 @@
           <form method="POST" action="/admin/orders/<%= order.id %>/flow/artwork-completed"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary">Mark artwork completed</button></form>
         <% } %>
         <% if (flow === 'Artwork Completed') { %>
-          <form method="POST" action="/admin/orders/<%= order.id %>/flow/request-balance"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary">Request remaining balance (<%= money(balance) %>)</button></form>
+          <% if (!order.final_artwork_image || !order.customer_confirmed) { %>
+            <a class="btn btn-primary" href="/admin/orders/<%= order.id %>/send-artwork"><%= order.final_artwork_image ? 'Send the artwork again' : 'Send finished artwork to customer' %></a>
+            <div class="le-help" style="flex-basis:100%;">
+              <% if (!order.final_artwork_image) { %>Step 1: send a photo of the finished artwork. The customer checks it and approves before the final payment is requested.
+              <% } else if (order.revision_pending) { %>The customer asked for a change. Fix the artwork and send it again.
+              <% } else { %>Waiting for the customer to approve the artwork. The balance can be requested after that.<% } %>
+            </div>
+          <% } else { %>
+            <div class="le-help" style="flex-basis:100%;">&#10003; The customer approved the artwork<%= order.customer_confirmed_at ? ' on ' + new Date(order.customer_confirmed_at).toLocaleDateString() : '' %>.</div>
+            <form method="POST" action="/admin/orders/<%= order.id %>/flow/request-balance"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary">Request remaining balance (<%= money(balance) %>)</button></form>
+          <% } %>
         <% } %>
         <% if (next.indexOf('Order Cancelled') !== -1) { %>
           <form method="POST" action="/admin/orders/cancel" onsubmit="return confirm('Cancel this order? Any refund due will be worked out from the payments received.');">
