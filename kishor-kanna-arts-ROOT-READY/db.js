@@ -393,15 +393,18 @@ Give a gift they'll treasure forever — a custom hand-made portrait from {{site
   await db.collection('orders').createIndex({ status: 1, created_at: -1 }, { background: true });
   await db.collection('wallet_transactions').createIndex({ customer_id: 1, created_at: -1 }, { background: true });
   await db.collection('payment_transactions').createIndex({ order_id: 1, created_at: -1 }, { background: true });
-  // Manual UPI payments: one record per submission. utr_lock is set only while a payment is pending/approved, so the same
-  // UTR can never back two live payments, while a rejected record stays on file without blocking a corrected resubmission.
+  // Manual UPI payments: utr_lock is set only while a UTR is "in use" (awaiting or verified), so the same UTR can never be
+  // used for two payments, while a rejected submission releases it so the customer can correct a typo.
+  await db.collection('notification_log').createIndex({ dedupe_key: 1 }, { unique: true, sparse: true, background: true });
+  await db.collection('notification_log').createIndex({ order_id: 1, created_at: -1 }, { background: true });
+  await db.collection('notification_log').createIndex({ status: 1, next_attempt_at: 1 }, { background: true });
   await db.collection('manual_payments').createIndex({ utr_lock: 1 }, { unique: true, sparse: true, background: true });
-  await db.collection('manual_payments').createIndex({ order_id: 1, submitted_at: 1 }, { background: true });
-  await db.collection('manual_payments').createIndex({ status: 1, submitted_at: 1 }, { background: true });
+  // At most ONE open (awaiting) submission per order and stage, even if two requests arrive at the same instant.
+  await db.collection('manual_payments').createIndex({ open_lock: 1 }, { unique: true, sparse: true, background: true });
+  await db.collection('manual_payments').createIndex({ order_id: 1, stage: 1, status: 1 }, { background: true });
+  await db.collection('manual_payments').createIndex({ status: 1, created_at: -1 }, { background: true });
   await db.collection('outbox').createIndex({ dedupe_key: 1 }, { unique: true, sparse: true, background: true });
   await db.collection('outbox').createIndex({ status: 1, next_attempt_at: 1 }, { background: true });
-  await db.collection('outbox').createIndex({ order_code: 1, created_at: -1 }, { background: true });
-  await db.collection('outbox').createIndex({ provider_id: 1 }, { sparse: true, background: true });
   await db.collection('audit_log').createIndex({ at: -1 }, { background: true });
   await db.collection('track_otps').createIndex({ order_id: 1 }, { unique: true, background: true });
   // payment_events uses the provider event id as _id, so it is unique by construction.
