@@ -300,10 +300,23 @@ module.exports = function registerOrdersRoutes(app) {
 
   // [P0] Render the tracking page; sensitive actions (confirm / request changes) need an emailed code
   // when the order has an email on file. Orders with no email keep the old phone-only behaviour.
-  function renderTrack(req, res, order, orderCode, extra) {
+  async function paySummary(order) {
+    try {
+      if (!order || !order.flow_status) return null;
+      const ledger = require('../services/ledger');
+      const total = ledger.toMinor(order.estimated_price) || 0;
+      if (!(total > 0)) return null;
+      const t = await ledger.totalsForOrder(order.id);
+      const paid = Math.max(0, t.paid - t.refunded);
+      return { total, paid, remaining: Math.max(0, total - paid) };
+    } catch (e) { console.error('[track-order] payment summary failed:', e.message); return null; }
+  }
+  async function renderTrack(req, res, order, orderCode, extra) {
     const hasEmail = !!(order && order.email);
     const verified = !hasEmail || trackauth.isVerified(req, order.order_code);
+    const paySum = await paySummary(order);
     res.render('track-order', Object.assign({
+      paySum,
       order: order || undefined, searched: true, presetOrderCode: orderCode || '',
       otpNeeded: hasEmail && !verified, maskedEmail: hasEmail ? trackauth.maskEmail(order.email) : ''
     }, extra || {}));
@@ -318,7 +331,7 @@ module.exports = function registerOrdersRoutes(app) {
       const r = await trackauth.sendOtp(order, res.locals.settings.site_name);
       otpMessage = r.error ? { error: r.error } : { ok: `We emailed a 6-digit code to ${trackauth.maskEmail(order.email)}.` };
     }
-    renderTrack(req, res, order, order_code, { otpMessage, otpSent: !!(otpMessage && otpMessage.ok) });
+    await renderTrack(req, res, order, order_code, { otpMessage, otpSent: !!(otpMessage && otpMessage.ok) });
   }));
 
   app.post('/track-order/otp/verify', trackLimiter, ah(async (req, res) => {
@@ -329,7 +342,7 @@ module.exports = function registerOrdersRoutes(app) {
       const r = await trackauth.verifyOtp(req, order, req.body.otp);
       otpMessage = r.error ? { error: r.error } : { ok: 'Verified. You can now confirm or request changes.' };
     }
-    renderTrack(req, res, order, order_code, { otpMessage, otpSent: true });
+    await renderTrack(req, res, order, order_code, { otpMessage, otpSent: true });
   }));
 
 
@@ -337,7 +350,7 @@ module.exports = function registerOrdersRoutes(app) {
     const { order_code } = req.body;
     const phone = cleanPhone(req.body.phone);
     const order = db.normalize(await db.findOne('orders', { order_code, phone }));
-    renderTrack(req, res, order, order_code);
+    await renderTrack(req, res, order, order_code);
   }));
 
   app.post('/track-order/confirm', trackLimiter, ah(async (req, res) => {
@@ -357,7 +370,7 @@ module.exports = function registerOrdersRoutes(app) {
       }
     }
     const refreshed = db.normalize(await db.findOne('orders', { order_code, phone }));
-    renderTrack(req, res, refreshed, order_code);
+    await renderTrack(req, res, refreshed, order_code);
   }));
 
   // Customer asks for a small tweak instead of approving. Capped at 3 requests
@@ -387,7 +400,7 @@ module.exports = function registerOrdersRoutes(app) {
       }
     }
     const refreshed = db.normalize(await db.findOne('orders', { order_code, phone }));
-    renderTrack(req, res, refreshed, order_code, { revisionError });
+    await renderTrack(req, res, refreshed, order_code, { revisionError });
   }));
 
   app.post('/coupon/validate', express.json(), ah(async (req, res) => {
