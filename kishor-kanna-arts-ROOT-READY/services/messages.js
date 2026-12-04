@@ -122,4 +122,24 @@ const WHATSAPP_TEMPLATE_TEXT = {
   kka_delivered: 'Hi {{1}}, your order {{2}} has been delivered. We hope you love it!'
 };
 
-module.exports = { EVENTS, PAY_EVENTS, buildMessage, inr, esc, wa, stageLabel, WHATSAPP_TEMPLATE_TEXT };
+// Which customer messages are sent by default. Only messages that ask the customer to act, or that carry
+// shipping details, are on; the rest are off so customers are not flooded. Admin can change each one.
+const DEFAULT_ON = { advance_instructions: true, balance_request: true, payment_rejected: true, shipped: true };
+const EVENT_NAMES = {
+  advance_instructions: 'Order confirmed + advance payment instructions',
+  payment_submitted: 'Payment details received (customer just submitted the UTR)',
+  payment_verified: 'Payment verified (advance or balance)',
+  payment_rejected: 'Payment rejected (customer must pay or resubmit)',
+  production_started: 'Artwork production started',
+  balance_request: 'Final balance payment request',
+  final_payment: 'Final payment received',
+  shipped: 'Order shipped with tracking',
+  delivered: 'Order delivered'
+};
+function eventEnabled(cfg, event) {
+  const set = cfg && cfg.notify_events;
+  if (set && Object.prototype.hasOwnProperty.call(set, event)) return !!set[event];
+  return !!DEFAULT_ON[event];
+}
+
+module.exports = { DEFAULT_ON, EVENT_NAMES, eventEnabled, EVENTS, PAY_EVENTS, buildMessage, inr, esc, wa, stageLabel, WHATSAPP_TEMPLATE_TEXT };

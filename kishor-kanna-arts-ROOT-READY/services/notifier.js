@@ -69,6 +69,10 @@ async function sendEvent(order, event, ctx, opts) {
       const info = require('./upi').publicPaymentInfo(await require('./paymentconfig').getConfig());
       full.pay = info || {};
     }
+    // Admin can switch individual messages off so customers only get the important ones.
+    let notifyCfg = {};
+    try { notifyCfg = await require('./paymentconfig').getConfig(); } catch (e) { /* unreadable settings: fall back to the built-in defaults */ }
+    if (!messages.eventEnabled(notifyCfg, event)) return results;
     const built = messages.buildMessage(event, full);
     if (!built) return results;
     const key = o.key || `${order.id}:${event}:${crypto.randomBytes(4).toString('hex')}`;

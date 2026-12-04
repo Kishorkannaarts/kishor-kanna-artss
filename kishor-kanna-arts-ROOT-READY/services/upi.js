@@ -15,7 +15,8 @@ const DEFAULTS = {
   advance_fixed_minor: 0,    // used when advance_mode === 'fixed'
   instructions: 'Pay the exact amount shown using the QR code or UPI ID. Use your Order ID as the payment note. After paying, submit the UTR / reference number and a screenshot on your order page.',
   contact_phone: '',
-  contact_email: ''
+  contact_email: '',
+  notify_events: {}          // { event: true|false } overrides; empty = built-in defaults (see messages.js)
 };
 
 const clean = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/\r\n/g, '\n').trim().slice(0, max);
@@ -51,6 +52,10 @@ function normalizeConfig(input) {
     else value.advance_fixed_minor = Math.round(rupees * 100);
   }
 
+  if (b.notify_form) {
+    value.notify_events = {};
+    require('./messages').EVENTS.forEach(function (ev) { value.notify_events[ev] = b['notify_' + ev] === '1' || b['notify_' + ev] === 'on'; });
+  }
   value.instructions = clean(b.instructions, 1500) || DEFAULTS.instructions;
   value.contact_phone = clean(b.contact_phone, 30);
   value.contact_email = clean(b.contact_email, 120);
