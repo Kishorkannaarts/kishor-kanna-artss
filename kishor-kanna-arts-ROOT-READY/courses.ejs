@@ -1,0 +1,80 @@
+<% pageTitle = 'Studio Academy' %>
+<% pageDescription = `Online art courses, weekend workshops in Hyderabad and 1-on-1 mentorship with ${settings.site_name}.` %>
+<%- include('partials/header') %>
+
+<style>
+  .ac-wrap { max-width:1040px; margin:0 auto; padding:0 20px; }
+  .ac-hero { text-align:center; max-width:680px; margin:0 auto 34px; }
+  .ac-eyebrow { letter-spacing:.14em; font-size:.74rem; text-transform:uppercase; color:var(--text-secondary); margin:0 0 10px; }
+  .ac-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:22px; }
+  .ac-card { display:flex; flex-direction:column; background:#fff; border:1px solid var(--border-color); border-radius:16px; overflow:hidden; text-decoration:none; color:inherit; box-shadow:0 2px 10px rgba(34,26,22,.05); transition:transform .2s, box-shadow .2s; }
+  .ac-card:hover { transform:translateY(-4px); box-shadow:0 12px 28px rgba(34,26,22,.12); text-decoration:none; }
+  .ac-cover { aspect-ratio:16/10; background:linear-gradient(135deg,#2b241f,#6b4a2f); display:flex; align-items:center; justify-content:center; font-size:2.6rem; color:#e4c878; }
+  .ac-cover img { width:100%; height:100%; object-fit:cover; display:block; }
+  .ac-body { padding:18px; display:flex; flex-direction:column; gap:8px; flex:1; }
+  .ac-chip { align-self:flex-start; font-size:.7rem; letter-spacing:.06em; text-transform:uppercase; background:var(--paper); border:1px solid var(--border-color); border-radius:999px; padding:3px 10px; color:var(--text-secondary); }
+  .ac-body h3 { margin:0; font-size:1.2rem; line-height:1.3; }
+  .ac-sum { margin:0; color:var(--text-secondary); font-size:.92rem; line-height:1.5; flex:1; }
+  .ac-foot { display:flex; justify-content:space-between; align-items:center; margin-top:6px; padding-top:12px; border-top:1px solid var(--border-color); }
+  .ac-price { font-weight:700; font-size:1.1rem; }
+  .ac-meta { font-size:.82rem; color:var(--text-secondary); }
+  .ac-form-card { max-width:560px; margin:0 auto; text-align:center; }
+  .ac-form { margin-top:22px; display:grid; gap:10px; text-align:left; }
+  .ac-form input, .ac-form select { padding:13px 14px; border-radius:10px; border:1px solid var(--border-color); font:inherit; background:#fff; }
+  .ac-form input:focus, .ac-form select:focus { outline:2px solid var(--gold); border-color:var(--gold); }
+</style>
+
+<% if (typeof courses !== 'undefined' && courses.length) { %>
+<section class="section">
+  <div class="ac-wrap">
+    <div class="ac-hero">
+      <p class="ac-eyebrow"><%= settings.site_name %> Studio Academy</p>
+      <h1>Learn Art, Step by Step</h1>
+      <p class="sub">Watch structured video lessons at your own pace, taught by the artist behind every portrait.</p>
+    </div>
+    <div class="ac-grid">
+      <% courses.forEach(c => { %>
+        <a class="ac-card" href="/courses/<%= c.slug %>">
+          <div class="ac-cover"><% if (c.thumbnail_url) { %><img src="<%= c.thumbnail_url %>" alt="<%= c.title %>" loading="lazy"><% } else { %>🎨<% } %></div>
+          <div class="ac-body">
+            <% if (c.level) { %><span class="ac-chip"><%= c.level %></span><% } %>
+            <h3><%= c.title %></h3>
+            <% if (c.summary) { %><p class="ac-sum"><%= c.summary %></p><% } %>
+            <div class="ac-foot">
+              <span class="ac-price"><%= c.display_price || 'Coming soon' %></span>
+              <span class="ac-meta"><%= c.lesson_count %> lesson<%= c.lesson_count === 1 ? '' : 's' %> &rarr;</span>
+            </div>
+          </div>
+        </a>
+      <% }) %>
+    </div>
+  </div>
+</section>
+<% } %>
+
+<section class="section" id="waitlist" style="background:var(--paper);">
+  <div class="ac-wrap ac-form-card">
+    <p class="ac-eyebrow">Online &amp; Hyderabad</p>
+    <h2><%= (typeof courses !== 'undefined' && courses.length) ? 'Get Notified About New Courses' : 'Master the Discipline of Light, Observation & Realism' %></h2>
+    <p class="sub">Join the priority waitlist for new online courses, weekend workshops in Hyderabad and 1-on-1 artist mentorship.</p>
+
+    <% if (submitted) { %>
+      <div class="alert alert-success" style="margin-top:20px;">You're on the priority list! Check your inbox for a confirmation. We'll contact you first when enrolment opens.</div>
+    <% } else { %>
+      <% if (typeof error !== 'undefined' && error) { %><div class="alert alert-error" style="margin-top:20px;"><%= error %></div><% } %>
+      <form class="ac-form" action="/courses/waitlist" method="POST">
+        <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+        <input type="text" name="name" placeholder="Your name" required maxlength="100">
+        <input type="email" name="email" placeholder="Your email" required>
+        <input type="tel" name="whatsapp" placeholder="WhatsApp number (optional)" inputmode="tel">
+        <select name="track" required>
+          <% COURSE_TRACKS.forEach(t => { %><option value="<%= t %>"><%= t %></option><% }) %>
+        </select>
+        <button class="btn" type="submit">Join the Priority Waitlist</button>
+      </form>
+      <p style="font-size:.85rem; color:var(--text-secondary); margin-top:10px;">No spam. Only launch updates about your chosen track.</p>
+    <% } %>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

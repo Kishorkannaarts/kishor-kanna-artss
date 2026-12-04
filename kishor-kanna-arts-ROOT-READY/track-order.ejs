@@ -1,0 +1,156 @@
+<% pageTitle = 'Track Order' %>
+<%- include('partials/header') %>
+
+<section class="section">
+  <div class="container" style="max-width: 720px; margin: 0 auto;">
+    <h1 class="section-title reveal">Track Your Order</h1>
+    <p class="sub reveal">Enter your Order ID and the phone number used when ordering</p>
+
+    <div class="card track-card reveal">
+      <div class="card-body">
+        <form action="/track-order" method="POST" class="track-form">
+          <div class="form-group"><label>Order ID</label><input type="text" name="order_code" value="<%= typeof presetOrderCode !== 'undefined' ? presetOrderCode : '' %>" required placeholder="e.g. KKA-123456-AB3DE"></div>
+          <div class="form-group"><label>Phone Number</label><input type="text" name="phone" required></div>
+          <button class="btn btn-gold" type="submit" style="width:100%;">Track Order</button>
+        </form>
+      </div>
+    </div>
+
+    <% if (searched) { %>
+      <% if (order) { %>
+        <%
+          const pipeline = ['Received','Confirmed','In Progress','Completed','Artwork Sent - Awaiting Confirmation','Customer Confirmed','Delivered'];
+          const stepLabels = ['Order Received','Confirmed','In Progress','Artwork Completed','Sent for Your Approval','You Approved It','Delivered'];
+          const currentIndex = pipeline.indexOf(order.status);
+          const percentComplete = order.status === 'Cancelled' ? 0 : Math.round(((currentIndex + 1) / pipeline.length) * 100);
+        %>
+
+        <div class="card track-card reveal" style="margin-top:20px;">
+          <div class="card-body">
+            <div class="track-header">
+              <h3 style="margin:0;">Order <%= order.order_code %></h3>
+              <% if (order.status !== 'Cancelled') { %><span class="track-percent"><%= percentComplete %>% Complete</span><% } %>
+            </div>
+
+            <% if (order.status === 'Cancelled') { %>
+              <div class="tracker-cancelled">This order was cancelled. If you think this is a mistake, please contact us.</div>
+            <% } else { %>
+              <div class="progress-line-outer">
+                <div class="progress-line-inner" style="width: <%= percentComplete %>%;"></div>
+              </div>
+              <div class="tracker-wrap">
+                <div class="tracker">
+                  <% pipeline.forEach((step, i) => { %>
+                    <div class="tracker-step <%= i < currentIndex ? 'completed' : (i === currentIndex ? 'current' : '') %>">
+                      <div class="tracker-dot"><%= i < currentIndex ? '✓' : (i + 1) %></div>
+                      <div class="tracker-label"><%= stepLabels[i] %></div>
+                    </div>
+                  <% }) %>
+                </div>
+              </div>
+            <% } %>
+
+            <div class="track-details">
+              <p><strong>Art Type:</strong> <%= order.art_type %> &nbsp; | &nbsp; <strong>Size:</strong> <%= order.size %></p>
+              <p><strong>Placed on:</strong> <%= order.created_at %></p>
+              <% if (order.price_breakdown) { %>
+                <p><strong>Price details:</strong></p>
+                <%- include('partials/price-breakdown', { order: order }) %>
+              <% } else if (order.estimated_price) { %><p><strong>Estimated Price:</strong> ₹<%= order.estimated_price %><% if (order.discount_percent_applied > 0) { %> (<%= order.discount_percent_applied %>% off applied)<% } %></p><% } %>
+              <% if (order.delivery_date) { %><p><strong>Preferred Delivery:</strong> <%= order.delivery_date %></p><% } %>
+              <% if (order.city) { %><p><strong>Delivering to:</strong> <%= [order.city, order.state, order.country].filter(Boolean).join(', ') %></p><% } %>
+              <% if (order.notes) { %><p><strong>Notes:</strong> <%= order.notes %></p><% } %>
+            </div>
+
+            <% if (order.flow_status) { %>
+              <div class="track-payment-box <%= ['Fully Paid','Packing','Shipped','Delivered'].indexOf(order.flow_status) !== -1 ? 'paid' : 'pending' %>">
+                <strong>Payment status: <%= order.flow_status %></strong>
+                <% if (['Advance Payment Pending','Balance Payment Pending','Payment Rejected'].indexOf(order.flow_status) !== -1) { %>
+                  <br><a class="btn btn-gold" style="margin-top:10px;" href="/pay?order_code=<%= encodeURIComponent(order.order_code) %>">Pay now</a>
+                <% } %>
+              </div>
+            <% } %>
+
+            <% if (order.advance_amount) { %>
+              <div class="track-payment-box <%= order.advance_paid ? 'paid' : 'pending' %>">
+                <strong><%= order.advance_paid ? '✓ Advance Payment Received' : 'Advance Payment Pending' %></strong> — <%= order.advance_amount %>
+                <% if (!order.advance_paid && order.advance_payment_link) { %>
+                  <br><a class="btn btn-gold" style="margin-top:10px;" href="<%= order.advance_payment_link %>" target="_blank">Pay Advance Now</a>
+                <% } %>
+              </div>
+            <% } %>
+            <% if (order.estimated_price && order.advance_amount && !order.balance_amount) { %>
+              <div class="track-payment-box neutral">
+                <strong>Remaining Balance (due after work is complete):</strong> ₹<%= (parseFloat(order.estimated_price) - parseFloat(order.advance_amount)).toFixed(0) %>
+              </div>
+            <% } %>
+            <% if (order.balance_amount) { %>
+              <div class="track-payment-box <%= order.balance_paid ? 'paid' : 'pending' %>">
+                <strong><%= order.balance_paid ? '✓ Final Payment Received' : 'Final Payment Pending' %></strong> — <%= order.balance_amount %>
+                <% if (!order.balance_paid && order.balance_payment_link) { %>
+                  <br><a class="btn btn-gold" style="margin-top:10px;" href="<%= order.balance_payment_link %>" target="_blank">Pay Balance Now</a>
+                <% } %>
+              </div>
+            <% } %>
+
+            <% if (order.final_artwork_image) { %>
+              <div class="track-artwork-box">
+                <h3 style="margin-top:0;">Your Finished Artwork</h3>
+                <img src="<%= order.final_artwork_image %>" alt="Your finished artwork" loading="lazy" decoding="async" style="max-width:100%; border-radius:var(--radius-md,10px); display:block; margin-bottom:12px;">
+                <% if (order.final_artwork_note) { %><p style="margin-bottom:14px;"><%= order.final_artwork_note %></p><% } %>
+                <% if (order.customer_confirmed) { %>
+                  <div class="track-payment-box paid">✓ You confirmed this artwork on <%= new Date(order.customer_confirmed_at).toLocaleDateString() %>. We'll proceed with packing &amp; delivery!</div>
+                <% } else { %>
+                  <p style="color:var(--text-secondary,#777); font-size:0.9rem; margin-bottom:10px;">Please review the photo above. If it looks good, tap the button below to confirm — we'll then proceed with packing &amp; delivery.</p>
+                  <% if (typeof otpNeeded !== 'undefined' && otpNeeded) { %>
+                    <div class="track-payment-box" style="margin-bottom:12px;">
+                      <p style="margin-bottom:8px;">🔒 For your security, verify it's you before confirming or requesting changes. We'll email a 6-digit code to <strong><%= maskedEmail %></strong>.</p>
+                      <% if (typeof otpMessage !== 'undefined' && otpMessage) { %><div class="alert <%= otpMessage.error ? 'alert-error' : 'alert-success' %>" style="margin-bottom:8px;"><%= otpMessage.error || otpMessage.ok %></div><% } %>
+                      <form action="/track-order/otp/send" method="POST" style="margin-bottom:8px;">
+                        <input type="hidden" name="order_code" value="<%= order.order_code %>"><input type="hidden" name="phone" value="<%= order.phone %>">
+                        <button class="btn btn-outline" type="submit">Email me a code</button>
+                      </form>
+                      <form action="/track-order/otp/verify" method="POST" style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <input type="hidden" name="order_code" value="<%= order.order_code %>"><input type="hidden" name="phone" value="<%= order.phone %>">
+                        <input type="text" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="6-digit code" style="max-width:160px;">
+                        <button class="btn btn-gold" type="submit">Verify</button>
+                      </form>
+                    </div>
+                  <% } else { %>
+                  <form action="/track-order/confirm" method="POST">
+                    <input type="hidden" name="order_code" value="<%= order.order_code %>">
+                    <input type="hidden" name="phone" value="<%= order.phone %>">
+                    <button class="btn btn-gold" type="submit">✓ Confirm Artwork</button>
+                  </form>
+
+                  <% var _revs = Array.isArray(order.revision_requests) ? order.revision_requests : []; %>
+                  <% if (typeof revisionError !== 'undefined' && revisionError) { %><div class="alert alert-error" style="margin-top:12px;"><%= revisionError %></div><% } %>
+                  <% if (order.revision_pending) { %>
+                    <div class="track-payment-box" style="margin-top:12px;">✎ Your adjustment request was received. We'll send an updated photo soon.</div>
+                  <% } %>
+                  <% if (_revs.length < 3) { %>
+                  <details style="margin-top:14px;">
+                    <summary style="cursor:pointer; font-weight:600;">Request a minor adjustment (<%= 3 - _revs.length %> left)</summary>
+                    <form action="/track-order/revision" method="POST" style="margin-top:10px;">
+                      <input type="hidden" name="order_code" value="<%= order.order_code %>">
+                      <input type="hidden" name="phone" value="<%= order.phone %>">
+                      <textarea name="revision_message" rows="3" maxlength="1000" required placeholder="e.g. Please soften the shadow on the left cheek and brighten the eyes slightly." style="width:100%;"></textarea>
+                      <button class="btn btn-outline" type="submit" style="margin-top:8px;">Send Adjustment Request</button>
+                    </form>
+                  </details>
+                  <% } %>
+                  <% } /* end otp gate */ %>
+                <% } %>
+              </div>
+            <% } %>
+          </div>
+        </div>
+
+      <% } else { %>
+        <div class="alert alert-error" style="margin-top:20px;">No order found with that Order ID and phone number. Please check and try again.</div>
+      <% } %>
+    <% } %>
+  </div>
+</section>
+
+<%- include('partials/footer') %>
