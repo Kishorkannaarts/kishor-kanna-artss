@@ -65,6 +65,16 @@
             <% if (order.flow_status) { %>
               <div class="track-payment-box <%= ['Fully Paid','Packing','Shipped','Delivered'].indexOf(order.flow_status) !== -1 ? 'paid' : 'pending' %>">
                 <strong>Payment status: <%= order.flow_status %></strong>
+                <% if (typeof paySum !== 'undefined' && paySum) { var rs = function (m) { return '₹' + (m / 100).toLocaleString('en-IN', { minimumFractionDigits: (m % 100 ? 2 : 0), maximumFractionDigits: 2 }); }; %>
+                  <table style="margin-top:10px;width:100%;max-width:340px;font-size:.95rem;">
+                    <tr><td>Order total</td><td style="text-align:right;"><%= rs(paySum.total) %></td></tr>
+                    <tr><td>Paid so far (verified)</td><td style="text-align:right;"><%= rs(paySum.paid) %></td></tr>
+                    <tr><td><strong>Remaining balance</strong></td><td style="text-align:right;"><strong><%= rs(paySum.remaining) %></strong></td></tr>
+                  </table>
+                  <% if (paySum.remaining > 0 && ['Advance Payment Confirmed','Artwork in Production','Artwork Completed'].indexOf(order.flow_status) !== -1) { %>
+                    <div style="margin-top:6px;font-size:.88rem;">The remaining balance is paid after your artwork is completed. We will message you with the payment link.</div>
+                  <% } %>
+                <% } %>
                 <% if (['Advance Payment Pending','Balance Payment Pending','Payment Rejected'].indexOf(order.flow_status) !== -1) { %>
                   <br><a class="btn btn-gold" style="margin-top:10px;" href="/pay?order_code=<%= encodeURIComponent(order.order_code) %>">Pay now</a>
                 <% } %>
