@@ -398,6 +398,7 @@ Give a gift they'll treasure forever — a custom hand-made portrait from {{site
   await db.collection('notification_log').createIndex({ dedupe_key: 1 }, { unique: true, sparse: true, background: true });
   await db.collection('notification_log').createIndex({ order_id: 1, created_at: -1 }, { background: true });
   await db.collection('notification_log').createIndex({ status: 1, next_attempt_at: 1 }, { background: true });
+  await db.collection('notification_log').createIndex({ provider_id: 1 }, { sparse: true, background: true });
   await db.collection('manual_payments').createIndex({ utr_lock: 1 }, { unique: true, sparse: true, background: true });
   // At most ONE open (awaiting) submission per order and stage, even if two requests arrive at the same instant.
   await db.collection('manual_payments').createIndex({ open_lock: 1 }, { unique: true, sparse: true, background: true });

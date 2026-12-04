@@ -223,7 +223,7 @@ app.use(generalLimiter);
 // multer hasn't parsed req.body yet at this point in the middleware chain —
 // those specific routes call csrfCheck() themselves, right after their
 // multer middleware runs (see the routes below that accept file uploads).
-const CSRF_EXEMPT_PATHS = ['/webhooks/razorpay', '/api/chat', '/coupon/validate', '/order/save-progress'];
+const CSRF_EXEMPT_PATHS = ['/webhooks/razorpay', '/webhooks/whatsapp', '/api/chat', '/coupon/validate', '/order/save-progress'];
 
 app.use((req, res, next) => {
   if (!req.session.csrfToken) {
@@ -259,6 +259,7 @@ require('./routes/admin/payflow')(app);
 require('./routes/admin/payment-verification')(app);
 require('./routes/admin/notifications')(app);
 require('./routes/payflow')(app);
+require('./routes/whatsapp-webhook')(app);
 require('./routes/admin/production')(app);
 require('./routes/admin/fulfilment')(app);
 require('./routes/admin/leads')(app);

@@ -71,3 +71,12 @@ Order delivered
 Hi {{1}}, your order {{2}} has been delivered. We hope you love it!
 ```
 
+
+## Live delivery status (Delivered / Read)
+
+1. In your Meta app > WhatsApp > Configuration, set Callback URL to `https://YOUR-DOMAIN/webhooks/whatsapp`.
+2. Set Verify token to any secret you choose and put the same value in Render as `WHATSAPP_VERIFY_TOKEN`.
+3. Put your Meta app secret in Render as `WHATSAPP_APP_SECRET` (requests with a bad signature are rejected).
+4. Subscribe to the `messages` field.
+
+Admin > Notifications then updates by itself: "Sent" becomes "Delivered to phone" and "Read by customer"; if WhatsApp reports a failure the row turns Failed with the reason and a Retry button. Email is never affected.
