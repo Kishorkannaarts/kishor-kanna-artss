@@ -2,83 +2,60 @@
 <%- include('partials/header') %>
 <section class="section">
   <div class="container" style="max-width: 720px; margin: 0 auto;">
-    <h1 class="section-title">Pay for Order <%= order.order_code %></h1>
+    <h1 class="section-title reveal">Your Order Payment</h1>
 
-    <% if (typeof error !== 'undefined' && error) { %><div class="error-box"><%= error %></div><% } %>
-    <% if (typeof ok !== 'undefined' && ok) { %><div class="success-box"><%= ok %></div><% } %>
+    <% if (error) { %><div class="error-box"><%= error %></div><% } %>
+    <% if (success) { %><div class="success-box"><%= success %></div><% } %>
 
-    <% if (gate) { %>
-      <div class="card"><div class="card-body">
-        <p>To open your payment page, confirm the phone number you used when ordering.</p>
-        <form action="/pay/<%= encodeURIComponent(order.order_code) %>/verify" method="POST">
-          <div class="form-group"><label>Phone number</label><input type="text" name="phone" required></div>
-          <button class="btn btn-gold" type="submit">Continue</button>
+    <% if (!order) { %>
+      <p class="sub reveal">Enter your Order ID and the phone number used when ordering</p>
+      <div class="card track-card reveal"><div class="card-body">
+        <form action="/pay" method="POST" class="track-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="form-group"><label>Order ID</label><input type="text" name="order_code" value="<%= presetCode %>" required></div>
+          <div class="form-group"><label>Phone Number</label><input type="text" name="phone" required></div>
+          <button class="btn btn-gold" type="submit" style="width:100%;">Continue</button>
         </form>
       </div></div>
+    <% } else if (legacy) { %>
+      <div class="card"><div class="card-body"><p>Order <b><%= order.order_code %></b> uses our earlier payment process. Please use the payment link we sent you, or contact us and we will help.</p></div></div>
     <% } else { %>
+      <div class="card track-card reveal"><div class="card-body">
+        <h3 style="margin-top:0;">Order <%= order.order_code %></h3>
+        <p><b>Status:</b> <%= flow %></p>
+        <p><%= statusText %></p>
+        <% if (rejectNote) { %><div class="error-box"><b>Reason:</b> <%= rejectNote %></div><% } %>
 
-      <% if (!stage) { %>
-        <div class="card"><div class="card-body">
-          <% if (order.balance_paid || (order.advance_paid && !order.balance_due_minor)) { %>
-            <p><b>Nothing to pay right now.</b> <%= order.balance_paid ? 'Your order is fully paid. Thank you!' : 'Your advance is confirmed and your artwork is in progress. We will message you when the remaining balance is due.' %></p>
-          <% } else { %>
-            <p><b>Payment is not open yet.</b> We will send you the payment instructions as soon as your order is confirmed.</p>
+        <% if (pay) { %>
+          <hr>
+          <h3><%= pay.stage === 'advance' ? 'Advance payment' : 'Remaining balance' %></h3>
+          <p style="font-size:1.4rem;"><b>Amount to pay: ₹<%= (pay.dueMinor / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %></b></p>
+          <p><b>Pay to:</b> <%= pay.payee_name %><br><b>UPI ID:</b> <%= pay.upi_id %><br><b>Payment note / reference:</b> <%= order.order_code %></p>
+          <% if (pay.qr_url) { %>
+            <p><img src="<%= pay.qr_url %>" alt="UPI QR code for <%= pay.payee_name %>" style="max-width:240px;background:#fff;padding:8px;border-radius:8px;"></p>
+            <p><b>Important:</b> this QR code does not include the amount. After scanning, type exactly ₹<%= (pay.dueMinor / 100).toFixed(2) %> and write <%= order.order_code %> in the note.</p>
           <% } %>
-          <a class="btn btn-ghost" href="/track-order?order_code=<%= encodeURIComponent(order.order_code) %>">Track my order</a>
-        </div></div>
-      <% } else if (!info) { %>
-        <div class="card"><div class="card-body"><p>Payment details are being set up. Please check back soon, or contact us.</p></div></div>
-      <% } else { %>
-        <div class="card"><div class="card-body">
-          <p style="margin:0 0 4px;color:#777;"><%= stage === 'advance' ? 'Advance payment' : 'Remaining balance' %> · Order total <%= rupees(totalMinor) %></p>
-          <h2 style="margin:0 0 12px;">Pay exactly <%= rupees(amountMinor) %></h2>
-          <% if (st && st.paidMinor > 0) { %><p><small>We have already verified <%= rupees(st.paidMinor) %> for this step. This is the shortfall.</small></p><% } %>
+          <p><a class="btn btn-gold" href="<%= pay.upiUri %>">Open my UPI app</a> <small>(on a phone)</small></p>
+          <% if (pay.instructions) { %><p style="white-space:pre-line;"><%= pay.instructions %></p><% } %>
+          <% if (pay.contact_phone || pay.contact_email) { %><p><small>Need help? <%= [pay.contact_phone, pay.contact_email].filter(Boolean).join(' · ') %></small></p><% } %>
 
-          <div style="display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start;">
-            <% if (info.qr_url) { %>
-              <div style="text-align:center;"><img src="<%= info.qr_url %>" alt="UPI QR code" width="200" height="200" style="border:1px solid #ddd;border-radius:8px;"><br>
-              <small><b>Scanning the QR?</b> Type <b><%= rupees(amountMinor) %></b> yourself.</small></div>
-            <% } %>
-            <div style="flex:1; min-width:220px;">
-              <p><b>Payee:</b> <%= info.payee_name %></p>
-              <p><b>UPI ID:</b> <code><%= info.upi_id %></code></p>
-              <p><b>Payment note / reference:</b> <code><%= order.order_code %></code></p>
-              <% if (upiUri) { %><p><a class="btn btn-gold" href="<%= upiUri %>">Open my UPI app</a></p><% } %>
-            </div>
-          </div>
-          <p style="white-space:pre-line; margin-top:14px;"><%= info.instructions %></p>
-          <% if (info.contact_phone || info.contact_email) { %><p><small>Questions? <%= [info.contact_phone, info.contact_email].filter(Boolean).join(' · ') %></small></p><% } %>
-        </div></div>
-
-        <div class="card" style="margin-top:16px;"><div class="card-body">
-          <h3>After you pay: send us the proof</h3>
-          <% if (st && st.awaitingVerification) { %>
-            <p><b>Your payment is waiting for verification.</b> We check our bank account by hand, so please allow some time.</p>
-          <% } else { %>
-            <form action="/pay/<%= encodeURIComponent(order.order_code) %>/submit" method="POST" enctype="multipart/form-data">
-              <input type="hidden" name="t" value="<%= token %>">
-              <div class="form-group"><label>UTR / reference number</label><input type="text" name="utr" required minlength="8" maxlength="30" autocomplete="off" placeholder="e.g. 412345678901"><small>Shown in your UPI app under payment details.</small></div>
-              <div class="form-group"><label>Payment screenshot (JPG, PNG or WebP, under 5 MB)</label><input type="file" name="screenshot" accept="image/jpeg,image/png,image/webp" required></div>
-              <div class="form-group"><label>Note (optional)</label><input type="text" name="note" maxlength="300"></div>
-              <button class="btn btn-gold" type="submit">Submit payment details</button>
-            </form>
-          <% } %>
-        </div></div>
-      <% } %>
-
-      <% if (history && history.length) { %>
-        <div class="card" style="margin-top:16px;"><div class="card-body">
-          <h3>Your payment submissions</h3>
-          <% history.forEach(function (h) { %>
-            <p>
-              <b><%= h.stage === 'advance' ? 'Advance' : 'Balance' %></b> · UTR <code><%= h.utr %></code> ·
-              <% if (h.status === 'approved') { %><span style="color:#2e7d32;">Verified <%= rupees(h.verified_minor) %></span>
-              <% } else if (h.status === 'rejected') { %><span style="color:#c62828;">Not accepted</span><%= h.note ? ' — ' + h.note : '' %>
-              <% } else { %><span style="color:#b26a00;">Awaiting verification</span><% } %>
-            </p>
-          <% }) %>
-        </div></div>
-      <% } %>
+          <hr>
+          <h3>After you pay</h3>
+          <form action="/pay/submit" method="POST" enctype="multipart/form-data">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="order_code" value="<%= order.order_code %>">
+            <input type="hidden" name="phone" value="<%= form.phone || '' %>">
+            <div class="form-group"><label>UTR / reference number</label><input type="text" name="utr" value="<%= form.utr || '' %>" required minlength="8" maxlength="30" autocomplete="off"></div>
+            <div class="form-group"><label>Payment screenshot (JPG, PNG or WebP, up to 5 MB)</label><input type="file" name="screenshot" accept="image/png,image/jpeg,image/webp" required></div>
+            <div class="form-group"><label>Message (optional)</label><input type="text" name="note" maxlength="300"></div>
+            <button class="btn btn-gold" type="submit" style="width:100%;">Submit payment details</button>
+          </form>
+          <p><small>We approve your payment only after we see it in our bank. A screenshot alone is not enough.</small></p>
+        <% } else if (waiting) { %>
+          <p><b>Payment verification:</b> in progress. Nothing more is needed from you.</p>
+        <% } %>
+        <p style="margin-top:16px;"><a href="/track-order?order_code=<%= encodeURIComponent(order.order_code) %>">Track my order</a></p>
+      </div></div>
     <% } %>
   </div>
 </section>

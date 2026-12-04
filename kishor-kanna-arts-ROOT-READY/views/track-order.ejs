@@ -62,6 +62,15 @@
               <% if (order.notes) { %><p><strong>Notes:</strong> <%= order.notes %></p><% } %>
             </div>
 
+            <% if (order.flow_status) { %>
+              <div class="track-payment-box <%= ['Fully Paid','Packing','Shipped','Delivered'].indexOf(order.flow_status) !== -1 ? 'paid' : 'pending' %>">
+                <strong>Payment status: <%= order.flow_status %></strong>
+                <% if (['Advance Payment Pending','Balance Payment Pending','Payment Rejected'].indexOf(order.flow_status) !== -1) { %>
+                  <br><a class="btn btn-gold" style="margin-top:10px;" href="/pay?order_code=<%= encodeURIComponent(order.order_code) %>">Pay now</a>
+                <% } %>
+              </div>
+            <% } %>
+
             <% if (order.advance_amount) { %>
               <div class="track-payment-box <%= order.advance_paid ? 'paid' : 'pending' %>">
                 <strong><%= order.advance_paid ? '✓ Advance Payment Received' : 'Advance Payment Pending' %></strong> — <%= order.advance_amount %>
