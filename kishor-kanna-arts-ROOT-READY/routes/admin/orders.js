@@ -155,7 +155,8 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
     // Razorpay is replaced by UPI: any order that has no advance requested yet (including orders placed before the update) goes to the UPI workflow page.
-    if (order.flow_status || (!order.advance_amount && !order.advance_paid)) return res.redirect('/admin/orders/' + order.id + '/flow');
+    if (order.flow_status) return res.redirect('/admin/orders/' + order.id + '/flow?err=' + encodeURIComponent('This order uses UPI payments. Confirm the order and verify payments on this page.'));
+    if (!order.advance_amount && !order.advance_paid) return res.redirect('/admin/orders/' + order.id + '/flow');
     const est = parseFloat(order.estimated_price);
     const suggestedAmount = est ? (est * 0.5).toFixed(0) : null;
     res.render('admin/order-action', { order, actionType: 'advance', title: 'Request Advance Payment', actionUrl: `/admin/orders/${order.id}/advance`, defaultLink: res.locals.settings.default_payment_link, suggestedAmount, error: null });
@@ -166,7 +167,8 @@ module.exports = function registerAdminOrdersRoutes(app) {
     let payment_link = (req.body.payment_link || '').trim();
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
-    if (order.flow_status || (!order.advance_amount && !order.advance_paid)) return res.redirect('/admin/orders/' + order.id + '/flow');
+    if (order.flow_status) return res.redirect('/admin/orders/' + order.id + '/flow?err=' + encodeURIComponent('This order uses UPI payments. Confirm the order and verify payments on this page.'));
+    if (!order.advance_amount && !order.advance_paid) return res.redirect('/admin/orders/' + order.id + '/flow');
 
     // If the admin left the link blank, auto-generate one via Razorpay instead
     // of requiring a manual paste every time.
@@ -495,7 +497,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
       await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_artwork_ready_subject, data), html: renderTemplate(s.tmpl_artwork_ready_body, data).replace(/\n/g, '<br>') });
     }
     notify.notifyOrder('artwork_ready', order, data);
-    res.redirect('/admin/orders');
+    res.redirect(order.flow_status ? '/admin/orders/' + order.id + '/flow' : '/admin/orders');
   }));
   // ---- Abandoned Order Recovery ----
   app.get('/admin/abandoned-orders', requireAdmin, ah(async (req, res) => {
