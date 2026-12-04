@@ -117,6 +117,22 @@ module.exports = function registerPublicRoutes(app) {
       return db.find('artworks', { category: cat }, { created_at: -1 }, 1);
     }));
 
+    // The "From ₹…" price on each tile is the cheapest size in the Pricing grid, so it always agrees with the shop.
+    // Only if an art type has no grid price yet does the hand-typed starting price from Admin > Taxonomy show.
+    const shopSizes = (res.locals.sizes || []).map(function (z) { return String(z).trim().toLowerCase(); });
+    const gridFrom = function (cat) {
+      const svc = (services || []).find(function (sv) { return String(sv.title || '').trim().toLowerCase() === String(cat || '').trim().toLowerCase(); });
+      if (!svc || !svc.prices) return 0;
+      let best = 0;
+      Object.keys(svc.prices).forEach(function (sz) {
+        const k = String(sz).trim().toLowerCase();
+        if (k === 'custom' || (shopSizes.length && shopSizes.indexOf(k) === -1)) return;
+        const n = parseFloat(String(svc.prices[sz] || '').replace(/[^0-9.]/g, ''));
+        if (n > 0 && (!best || n < best)) best = n;
+      });
+      return best;
+    };
+
     const categoryPreviews = topArtTypes.map(function (cat, i) {
       const card = categoryCardMap[cat];
       let image = card && card.image ? card.image : null;
@@ -129,7 +145,7 @@ module.exports = function registerPublicRoutes(app) {
         name: cat,
         image: image,
         description: (card && card.description) || '',
-        starting_price: (card && card.starting_price) || '',
+        starting_price: gridFrom(cat) > 0 ? String(gridFrom(cat)) : ((card && card.starting_price) || ''),
         button_text: (card && card.button_text) || 'View Collection',
         button_link: (card && card.button_link) || ('/portfolio?category=' + encodeURIComponent(cat))
       };
