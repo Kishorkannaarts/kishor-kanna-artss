@@ -69,12 +69,12 @@
       } catch (e) {}
     }
     // Play the card's video; when it ends, the next video starts by itself.
-    function play(b, auto) {
+    function play(b, auto, muted) {
       var card = b.closest('.video-card');
       var u;
       try { u = new URL(b.getAttribute('data-embed'), location.href); } catch (e) { return; }
       u.searchParams.delete('loop'); u.searchParams.delete('playlist');   // a looping video never "ends", so no next video
-      u.searchParams.set('autoplay', '1'); u.searchParams.set('mute', '0'); u.searchParams.set('enablejsapi', '1'); u.searchParams.set('origin', location.origin);
+      u.searchParams.set('autoplay', '1'); u.searchParams.set('mute', muted ? '1' : '0'); u.searchParams.set('enablejsapi', '1'); u.searchParams.set('origin', location.origin);
       var f = document.createElement('iframe');
       f.id = 'homeVid' + (++vidN);
       f.src = u.toString();
@@ -94,17 +94,17 @@
             setTimeout(function () { try { var st = e.target.getPlayerState(); if (st !== 1 && st !== 3) { e.target.mute(); e.target.playVideo(); } } catch (x) {} }, 3000);
           },
           onAutoplayBlocked: function (e) { try { e.target.mute(); e.target.playVideo(); } catch (x) {} },
-          onStateChange: function (e) { if (e.data === 0) playNext(card); }
+          onStateChange: function (e) { if (e.data === 0) playNext(card, muted); }
         } });
       });
     }
-    function playNext(card) {
+    function playNext(card, muted) {
       var cards = Array.prototype.slice.call(t.querySelectorAll('.video-card'));
       var i = cards.indexOf(card);
       for (var k = 1; k <= cards.length; k++) {
         var c = cards[(i + k) % cards.length];
         var nb = c.querySelector('.video-thumb-btn');
-        if (nb) { center(c); play(nb, true); return; }
+        if (nb) { center(c); play(nb, true, muted); return; }
       }
     }
     // Tap a thumbnail -> swap it for the real player (with sound; the tap counts as permission to play)
@@ -114,6 +114,20 @@
       play(b);
     });
     m.addEventListener('click', function () { m.classList.add('playing'); });
+    // Auto-start: when the videos come into view, the first one starts by itself (muted, which every browser allows),
+    // then each next video follows. Tap a thumbnail instead to watch with sound.
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (!en.isIntersecting) return;
+          io.disconnect();
+          if (m.querySelector('iframe[id^="homeVid"]')) return;      // the viewer already tapped one
+          var first = t.querySelector('.video-card .video-thumb-btn');
+          if (first) { center(first.closest('.video-card')); play(first, true, true); }
+        });
+      }, { threshold: 0.6 });
+      io.observe(m);
+    }
     // (the tapped thumbnail was just swapped for the player, so it is no longer in the page: do not treat that tap as "outside")
     document.addEventListener('click', function (e) { if (e.target.isConnected && !m.contains(e.target)) m.classList.remove('playing'); });
   })();
