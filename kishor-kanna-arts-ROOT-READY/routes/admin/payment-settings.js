@@ -12,6 +12,7 @@ module.exports = function registerPaymentSettingsRoutes(app) {
     res.render('admin/payment-settings', Object.assign({
       cfg, ready: upi.isReady(cfg), errors: [], saved: req.query.saved === '1',
       uploadFailed: req.query.upload === 'failed', cloudinaryReady: !!process.env.CLOUDINARY_CLOUD_NAME,
+      notifyEvents: require('../../services/messages').EVENTS.map(function (k) { return { key: k, label: require('../../services/messages').EVENT_NAMES[k], on: require('../../services/messages').eventEnabled(cfg, k) }; }),
       sample: upi.computeAdvanceMinor(1000000, cfg), csrfToken: (req.session && req.session.csrfToken) || res.locals.csrfToken
     }, extra || {}));
   };
