@@ -1,12 +1,11 @@
-// Meta WhatsApp Cloud API webhook: delivery receipts (delivered / read / failed) for messages we sent.
+// Meta WhatsApp Cloud API webhook: live delivery receipts (delivered / read / failed) for messages we sent.
 // Callback URL to register in the Meta app: https://YOUR-DOMAIN/webhooks/whatsapp
 // Needs WHATSAPP_VERIFY_TOKEN (any secret string you choose) and WHATSAPP_APP_SECRET (Meta app secret).
 const { ah } = require('../services/helpers');
-const outbox = require('../services/outbox');
+const notifier = require('../services/notifier');
 const wahook = require('../services/wahook');
 
 module.exports = function registerWhatsAppWebhook(app) {
-  // One-time subscription handshake.
   app.get('/webhooks/whatsapp', (req, res) => {
     const token = process.env.WHATSAPP_VERIFY_TOKEN;
     if (token && req.query['hub.mode'] === 'subscribe' && req.query['hub.verify_token'] === token) return res.status(200).send(String(req.query['hub.challenge'] || ''));
@@ -21,8 +20,8 @@ module.exports = function registerWhatsAppWebhook(app) {
       return res.sendStatus(401);
     }
     for (const st of wahook.extractStatuses(req.body)) {
-      try { await outbox.applyWhatsAppStatus(st.id, st.status, st.errorText, st.at); }
-      catch (e) { console.error('[webhooks/whatsapp] could not apply status:', e.message); }
+      try { await notifier.applyReceipt(st.id, st.status, st.errorText, st.at); }
+      catch (e) { console.error('[webhooks/whatsapp] could not apply receipt:', e.message); }
     }
     res.sendStatus(200);
   }));
