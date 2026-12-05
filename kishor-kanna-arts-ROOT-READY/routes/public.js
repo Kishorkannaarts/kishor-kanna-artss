@@ -22,6 +22,16 @@ module.exports = function registerPublicRoutes(app) {
     return '/our-portfolio?type=' + encodeURIComponent(category || '');
   };
 
+  // Until the first Portfolio photo is added (Admin > Portfolio Photos), the Portfolio shows the Shop artworks so it is never empty.
+  // A tap opens the order form for the art type + size; a one-off original opens its own page (it cannot be re-ordered).
+  const artworkAsPortfolioItem = function (a) {
+    return {
+      id: a.id, title: a.title, category: a.category, size: a.size, price: a.price, image: a.image, image_url: a.image,
+      artwork_mode: a.artwork_mode, sold: !!a.sold,
+      href: a.artwork_mode === 'original' ? '/portfolio/' + a.id : portfolioOrderHref(a.category, a.size)
+    };
+  };
+
 
   // =========================================================
   // PUBLIC ROUTES
@@ -127,9 +137,9 @@ module.exports = function registerPublicRoutes(app) {
       portfolioStrip = stripPool.filter(function (a) { return a.featured; })
         .concat(stripPool.filter(function (a) { return !a.featured; }))
         .slice(0, 16)
-        .map(function (a) { return { id: a.id, title: a.title, category: a.category, size: a.size, price: a.price, image: a.image, artwork_mode: a.artwork_mode, sold: !!a.sold, href: '/portfolio/' + a.id }; });
+        .map(artworkAsPortfolioItem);
       portfolioTotal = artworkTotal;
-      portfolioLink = '/portfolio';
+      portfolioLink = '/our-portfolio';      // "See all" always opens the Portfolio page, never the Shop
     }
     const testimonials = db.normalize(testimonialsRaw).map(t => ({ ...t, embed_url: videoEmbedUrl(t.video_url) }));
     const videos = db.normalize(videosRaw).map(v => ({ ...v, embed_url: videoEmbedUrl(v.video_url) }));
@@ -204,9 +214,16 @@ module.exports = function registerPublicRoutes(app) {
     const [raw, services, artTypes] = await Promise.all([
       db.find('portfolio_items', {}, { created_at: -1 }, 300), getAllServices(), db.getArtTypes()
     ]);
-    let items = withGridPrices(db.normalize(raw), services)
-      .filter(function (p) { return p && p.image_url; })
-      .map(function (p) { return Object.assign({}, p, { href: portfolioOrderHref(p.category, p.size) }); });
+    const ownPhotos = db.normalize(raw).filter(function (p) { return p && p.image_url; });
+    let items;
+    if (ownPhotos.length) {
+      items = withGridPrices(ownPhotos, services)
+        .map(function (p) { return Object.assign({}, p, { href: portfolioOrderHref(p.category, p.size) }); });
+    } else {
+      const shopRaw = await db.find('artworks', {}, { created_at: -1 }, 300);
+      const shop = withGridPrices(db.normalize(shopRaw), services).filter(function (a) { return a && a.image; });
+      items = shop.filter(function (a) { return a.featured; }).concat(shop.filter(function (a) { return !a.featured; })).map(artworkAsPortfolioItem);
+    }
     const allCount = items.length;
     // Filter chips: art types in the shop's own order, only the ones that have photos (plus any older name still in use).
     const counts = new Map();
