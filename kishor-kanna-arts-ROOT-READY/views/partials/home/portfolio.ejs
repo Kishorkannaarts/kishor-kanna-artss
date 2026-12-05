@@ -1,9 +1,11 @@
 <%
-  // Auto-scrolling portfolio strip. Fed by the home route (portfolioStrip = latest artworks, Featured first;
-  // portfolioTotal = how many artworks exist). Every tile opens the SAME artwork page as a Shop card
-  // (/portfolio/<id>, which leads to the order page) and shows the SAME price the Shop shows (Pricing grid
-  // for made-to-order pieces, own price for originals). Colours/fonts come from the site's own CSS variables.
+  // Auto-scrolling portfolio strip. Fed by the home route: portfolioStrip = the Portfolio photos (or, until some are
+  // added, the newest Shop artworks), portfolioTotal = how many exist, portfolioLink = where "See all" goes.
+  // Each tile has its own link (a.href): a Portfolio photo opens the order form for its art type + size. The price is the
+  // SAME one the Shop shows (Pricing grid for made-to-order pieces, own price for originals). Colours and fonts come
+  // from the site's own CSS variables.
   var _pItems = (typeof portfolioStrip !== 'undefined' && Array.isArray(portfolioStrip)) ? portfolioStrip : [];
+  var _pLink = (typeof portfolioLink !== 'undefined' && portfolioLink) ? portfolioLink : '/portfolio';
   var _pTotal = (typeof portfolioTotal !== 'undefined' && Number(portfolioTotal) > 0) ? Number(portfolioTotal) : _pItems.length;
   var _pMoney = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.]/g, '')); return n > 0 ? '₹' + n.toLocaleString('en-IN') : ''; };
 %>
@@ -26,7 +28,7 @@
            }
       %>
         <li class="kkp-tile">
-          <a href="/portfolio/<%= a.id %>" aria-label="<%= a.title %><%= a.category ? ' — ' + a.category : '' %><%= _meta.length ? ', ' + _meta.join(' ') : '' %>">
+          <a href="<%= a.href || ('/portfolio/' + a.id) %>" aria-label="<%= a.title %><%= a.category ? ' — ' + a.category : '' %><%= _meta.length ? ', ' + _meta.join(' ') : '' %>">
             <span class="kkp-img"><img src="<%= cld(a.image, 'c_limit,h_640') %>" alt="<%= a.title %>" height="320" loading="<%= i < 4 ? 'eager' : 'lazy' %>" decoding="async" draggable="false"></span>
             <span class="kkp-cap">
               <b><%= a.title %></b>
@@ -39,7 +41,7 @@
   </div>
 
   <div class="container kkp-foot">
-    <a class="kkp-all" href="/portfolio">See all <%= _pTotal %> artwork<%= _pTotal === 1 ? '' : 's' %> <span aria-hidden="true">&rarr;</span></a>
+    <a class="kkp-all" href="<%= _pLink %>">See all <%= _pTotal %> artwork<%= _pTotal === 1 ? '' : 's' %> <span aria-hidden="true">&rarr;</span></a>
     <button type="button" class="kkp-pause" id="kkpPause" aria-pressed="false" aria-label="Pause the moving artworks" hidden>
       <svg class="kkp-ic-pause" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
       <svg class="kkp-ic-play" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
