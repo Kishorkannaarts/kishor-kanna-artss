@@ -163,7 +163,24 @@ function getNav(settings) {
     if (moreIdx !== -1) nav.splice(moreIdx, 0, courseItem);
     else nav.push(courseItem);
   }
+  // The Portfolio page (/our-portfolio) shows every finished-work photo. A menu saved before that page existed has
+  // no link to it, so one is added in front of the Shop item (... > Portfolio > Shop). This happens only until the
+  // admin saves the menu in Admin > Site Layout (that sets nav_portfolio_decided): from then on the saved menu is
+  // used exactly as it is, so the link can be renamed, moved or deleted there.
+  if (!(settings && String(settings.nav_portfolio_decided || '') === '1') && !hasPortfolioLink(nav)) {
+    const shopIdx = nav.findIndex(i => i.type === 'shop');
+    const at = shopIdx !== -1 ? shopIdx : nav.findIndex(i => i.type === 'dropdown');
+    const portfolioItem = { type: 'link', label: 'Portfolio', url: PORTFOLIO_PAGE, children: [] };
+    if (at !== -1) nav.splice(at, 0, portfolioItem);
+    else nav.push(portfolioItem);
+  }
   return nav;
+}
+const PORTFOLIO_PAGE = '/our-portfolio';
+const PORTFOLIO_URL_RE = /^(?:https?:\/\/[^/]+)?\/our-portfolio\/?(?:[?#].*)?$/i;
+function hasPortfolioLink(nav) {
+  const hit = u => PORTFOLIO_URL_RE.test(String(u || '').trim());
+  return nav.some(i => hit(i.url) || (Array.isArray(i.children) && i.children.some(c => hit(c && c.url))));
 }
 function getStats(settings) { return readList(settings, 'trust_stats_json', sanitizeStats, () => defaultStats(settings)); }
 function getPromises(settings) { return readList(settings, 'promise_items_json', sanitizePromises, defaultPromises); }
