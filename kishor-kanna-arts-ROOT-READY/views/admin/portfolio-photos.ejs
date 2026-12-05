@@ -45,7 +45,7 @@
 
     <h2 style="font-size:1.1rem; margin-top:34px;">Your Portfolio Photos (<%= items.length %>)</h2>
     <% if (items.length === 0) { %>
-      <p style="color:var(--muted);">No portfolio photos yet. Until you add some, the homepage strip shows your latest Shop artworks instead.</p>
+      <p style="color:var(--muted);">No portfolio photos yet. Until you add some, the Portfolio page and the homepage strip show your latest Shop artworks instead.</p>
     <% } %>
     <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:16px; align-items:start;">
       <% items.forEach(it => {
