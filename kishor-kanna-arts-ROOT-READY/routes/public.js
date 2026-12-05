@@ -14,6 +14,14 @@ module.exports = function registerPublicRoutes(app) {
     return '/order?art_type=' + encodeURIComponent(category || '') + (size ? '&size=' + encodeURIComponent(size) : '');
   };
 
+  // Link for an art-type card on the homepage: the Portfolio page for that art type, unless the admin typed some other link.
+  // An empty link, or the old Shop default (/portfolio?category=...) that the admin form used to save, counts as "not typed".
+  const portfolioCardLink = function (saved, category) {
+    const link = String(saved || '').trim();
+    if (link && !/^\/portfolio\?category=/i.test(link)) return link;
+    return '/our-portfolio?type=' + encodeURIComponent(category || '');
+  };
+
 
   // =========================================================
   // PUBLIC ROUTES
@@ -180,7 +188,10 @@ module.exports = function registerPublicRoutes(app) {
         description: (card && card.description) || '',
         starting_price: gridFrom(cat) > 0 ? String(gridFrom(cat)) : ((card && card.starting_price) || ''),
         button_text: (card && card.button_text) || 'View Collection',
-        button_link: (card && card.button_link) || ('/portfolio?category=' + encodeURIComponent(cat))
+        // "View Collection" / "Explore ..." opens the Portfolio page (photos only, tap a photo = order form) for that art type.
+        // The old default (the Shop page for the art type, which has Order buttons) that the admin form saved earlier is treated
+        // as "no custom link"; any other link the admin typed is kept as it is.
+        button_link: portfolioCardLink(card && card.button_link, cat)
       };
     });
 
@@ -193,16 +204,26 @@ module.exports = function registerPublicRoutes(app) {
     const [raw, services, artTypes] = await Promise.all([
       db.find('portfolio_items', {}, { created_at: -1 }, 300), getAllServices(), db.getArtTypes()
     ]);
-    const items = withGridPrices(db.normalize(raw), services)
+    let items = withGridPrices(db.normalize(raw), services)
       .filter(function (p) { return p && p.image_url; })
       .map(function (p) { return Object.assign({}, p, { href: portfolioOrderHref(p.category, p.size) }); });
+    const allCount = items.length;
     // Filter chips: art types in the shop's own order, only the ones that have photos (plus any older name still in use).
     const counts = new Map();
     items.forEach(function (p) { const k = String(p.category || '').trim(); if (k) counts.set(k.toLowerCase(), { name: k, count: ((counts.get(k.toLowerCase()) || {}).count || 0) + 1 }); });
     const types = [];
     (artTypes || []).forEach(function (t) { const c = counts.get(String(t).trim().toLowerCase()); if (c) { types.push({ name: String(t), count: c.count }); counts.delete(String(t).trim().toLowerCase()); } });
     counts.forEach(function (c) { types.push(c); });
-    res.render('our-portfolio', { items, types });
+    // /our-portfolio?type=Blood Art (from the art-type cards on the homepage) shows only that art type; with no such photos it
+    // shows everything plus a short note. The value is only compared to names (never put into a database query).
+    const asked = String(typeof req.query.type === 'string' ? req.query.type : (typeof req.query.category === 'string' ? req.query.category : '')).trim().slice(0, 80);
+    let activeType = '', missingType = '';
+    if (asked) {
+      const hit = types.find(function (t) { return String(t.name).trim().toLowerCase() === asked.toLowerCase(); });
+      if (hit) { activeType = hit.name; items = items.filter(function (p) { return String(p.category || '').trim().toLowerCase() === hit.name.trim().toLowerCase(); }); }
+      else missingType = asked;
+    }
+    res.render('our-portfolio', { items, types, activeType, missingType, allCount });
   }));
 
   app.get('/portfolio', ah(async (req, res) => {
