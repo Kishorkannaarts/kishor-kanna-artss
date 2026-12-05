@@ -4,6 +4,11 @@
     : [];
 %>
 <% if (_stats.length) { %>
+<style>
+  /* A long wording in a box (for example "Worldwide delivery") wraps and shrinks a little instead of running out of the box. */
+  .trust-stat > span:not(.trust-icon) { min-width: 0; }
+  .trust-stat strong.trust-long { font-size: .98rem; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
+</style>
 <section class="trust-bar reveal" aria-label="Our numbers">
   <div class="container trust-bar-inner" data-count="<%= _stats.length %>">
     <% _stats.forEach(function (st) {
@@ -14,7 +19,7 @@
           <% if (c) { %>
             <strong class="count-up" data-count-to="<%= c.to %>" data-decimals="<%= c.decimals %>" data-suffix="<%= c.suffix %>"><%= st.value %></strong>
           <% } else { %>
-            <strong><%= st.value %></strong>
+            <strong<%- String(st.value).length > 9 ? ' class="trust-long"' : '' %>><%= st.value %></strong>
           <% } %>
         <% } %>
         <% if (st.label) { %><span><%= st.label %></span><% } %>
