@@ -21,7 +21,7 @@
   // so the whole range shows from the first screen; inside each type the newest photo comes first. One art type: just its photos.
   // Same look as the homepage strip (views/partials/auto-strip.ejs). Tapping a photo opens the order form for its art type and size.
   var _all = (items || []).map(function (it) {
-    return { href: it.href, image: it.image_url, title: it.title || it.category, category: it.category, size: it.size, price: it.price };
+    return { href: it.href, image: it.image_url, title: it.title || it.category, category: it.category, size: it.size, price: it.price, artwork_mode: it.artwork_mode, sold: it.sold };
   });
   var _mixed;
   if (_active) {
