@@ -3,7 +3,7 @@ const db = require('../../db');
 const homeConfig = require('../../home-config');
 const mailer = require('../../mailer');
 const siteLayout = require('../../layout-config');
-const { ah, csrfCheck, memoryUpload, parseJsonField, requireAdmin, slugify, uploadImage, videoEmbedUrl } = require('../../services/helpers');
+const { ah, csrfCheck, getAllServices, memoryUpload, parseJsonField, requireAdmin, slugify, uploadImage, videoEmbedUrl, withGridPrices } = require('../../services/helpers');
 
 module.exports = function registerAdminContentRoutes(app) {
 
@@ -134,6 +134,55 @@ module.exports = function registerAdminContentRoutes(app) {
   app.post('/admin/instagram-gallery/:id/delete', requireAdmin, ah(async (req, res) => {
     await db.deleteById('instagram_gallery', req.params.id);
     res.redirect('/admin/instagram-gallery');
+  }));
+
+  // ---- Portfolio photos ----
+  // The photos on the public Portfolio page (/our-portfolio) and in the scrolling strip on the homepage. They are
+  // kept apart from the Shop photos (artworks / art categories): only the art type and size are shared, and the
+  // price is never typed here - it is looked up in the Pricing grid so it always matches the Shop.
+  const matchOf = (list, v) => {
+    const k = String(v || '').trim().toLowerCase();
+    return (list || []).find(x => String(x).trim().toLowerCase() === k) || '';
+  };
+  const back = (kind, text) => '/admin/portfolio-photos?' + kind + '=' + encodeURIComponent(text);
+
+  app.get('/admin/portfolio-photos', requireAdmin, ah(async (req, res) => {
+    const services = await getAllServices();
+    const items = withGridPrices(db.normalize(await db.find('portfolio_items', {}, { created_at: -1 })), services);
+    res.render('admin/portfolio-photos', { items, msg: String(req.query.msg || '').slice(0, 200), err: String(req.query.err || '').slice(0, 200) });
+  }));
+
+  app.post('/admin/portfolio-photos/add', requireAdmin, memoryUpload.array('images', 20), csrfCheck, ah(async (req, res) => {
+    const category = matchOf(res.locals.artTypes, req.body.category);
+    const size = matchOf(res.locals.sizes, req.body.size);
+    const title = String(req.body.title || '').trim().slice(0, 80);
+    const files = req.files || [];
+    if (!category) return res.redirect(back('err', 'Choose an art type.'));
+    if (!size) return res.redirect(back('err', 'Choose a size.'));
+    if (!files.length) return res.redirect(back('err', 'Choose at least one photo.'));
+    let added = 0, skipped = 0;
+    for (const f of files) {
+      let url = null;
+      try { url = await uploadImage(f, 'portfolio'); } catch (e) { url = null; }
+      if (!url) { skipped++; continue; }
+      await db.insertOne('portfolio_items', { image_url: url, title, category, size });
+      added++;
+    }
+    if (!added) return res.redirect(back('err', 'The photos could not be saved. Use JPG, PNG or WebP photos, and check that photo storage (Cloudinary) is set up.'));
+    res.redirect(back('msg', added + (added === 1 ? ' photo' : ' photos') + ' added to the Portfolio.' + (skipped ? ' ' + skipped + ' could not be saved.' : '')));
+  }));
+
+  app.post('/admin/portfolio-photos/:id/update', requireAdmin, ah(async (req, res) => {
+    const category = matchOf(res.locals.artTypes, req.body.category);
+    const size = matchOf(res.locals.sizes, req.body.size);
+    if (!category || !size) return res.redirect(back('err', 'Choose an art type and a size.'));
+    await db.updateById('portfolio_items', req.params.id, { title: String(req.body.title || '').trim().slice(0, 80), category, size });
+    res.redirect(back('msg', 'Saved.'));
+  }));
+
+  app.post('/admin/portfolio-photos/:id/delete', requireAdmin, ah(async (req, res) => {
+    await db.deleteById('portfolio_items', req.params.id);
+    res.redirect(back('msg', 'Photo removed from the Portfolio.'));
   }));
 
   // ---- Messages ----
