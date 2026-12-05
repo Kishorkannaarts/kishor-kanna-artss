@@ -71,7 +71,7 @@ Module._load = function (request, parent, isMain) { return Object.prototype.hasO
 
 const art = (i, o) => Object.assign({ _id: 'a' + i, title: 'Piece ' + i, category: 'Pencil Art', size: 'A4', image: 'https://res.cloudinary.com/x/image/upload/p' + i + '.jpg', price: '999999', artwork_mode: 'commission', featured: false, created_at: new Date(2026, 0, 100 - i) }, o || {});
 const shot = (i, o) => Object.assign({ _id: 'p' + i, title: '', category: 'Pencil Art', size: 'A4', image_url: 'https://res.cloudinary.com/x/image/upload/shot' + i + '.jpg', created_at: new Date(2026, 5, 100 - i).toISOString() }, o || {});
-let artworks = [], portfolio = [];
+let artworks = [], portfolio = [], cards = [];
 const fakeDb = {
   ObjectId: class { },
   normalize: (d) => Array.isArray(d) ? d.map(x => Object.assign({}, x, { id: String(x._id) })) : (d ? Object.assign({}, d, { id: String(d._id) }) : d),
@@ -82,6 +82,7 @@ const fakeDb = {
       return limit ? r.slice(0, limit) : r;
     }
     if (col === 'portfolio_items') { const r = portfolio.slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); return limit ? r.slice(0, limit) : r; }
+    if (col === 'category_cards') return cards;
     if (col === 'services') return [{ _id: 's1', title: 'Pencil Art', prices: { A4: '1500', A3: '2500' }, created_at: new Date() }, { _id: 's2', title: 'Blood Art', prices: { A2: '4000' }, created_at: new Date() }];
     return [];
   },
@@ -178,6 +179,39 @@ test('Portfolio page: photos with grid price + order link, filter chips in shop 
   assert.ok(items.every(i => i.image_url.indexOf('/shot') !== -1));
   portfolio = [];
   assert.deepEqual((await call('GET /our-portfolio')).rendered.data.items, []);
+});
+
+test('homepage art-type cards open the Portfolio page for that art type (old Shop default replaced, custom links kept)', async () => {
+  artworks = []; portfolio = [];
+  cards = [
+    { _id: 'c1', art_type: 'Pencil Art', button_text: 'Explore Pencil Art', button_link: '/portfolio?category=Pencil%20Art' },   // old default saved by the admin form
+    { _id: 'c2', art_type: 'Colour Art', button_text: 'View Collection', button_link: '' },                                          // nothing typed
+    { _id: 'c3', art_type: 'Blood Art', button_text: 'Explore Blood Art', button_link: '/custom-page' }                                  // the admin's own link
+  ];
+  const r = (await call('GET /')).rendered;
+  const link = (n) => r.data.categoryPreviews.find(c => c.name === n).button_link;
+  assert.equal(link('Pencil Art'), '/our-portfolio?type=Pencil%20Art');
+  assert.equal(link('Colour Art'), '/our-portfolio?type=Colour%20Art');
+  assert.equal(link('Blood Art'), '/custom-page');
+  cards = [];
+  assert.equal((await call('GET /')).rendered.data.categoryPreviews.find(c => c.name === 'Blood Art').button_link, '/our-portfolio?type=Blood%20Art');
+});
+
+test('Portfolio page with ?type=: only that art type; unknown type = everything + note; nothing odd gets through', async () => {
+  artworks = [];
+  portfolio = [shot(1, { category: 'Blood Art', size: 'A2' }), shot(2, { category: 'Pencil Art', size: 'A4' }), shot(3, { category: 'Pencil Art', size: 'A3' }), shot(4, { category: 'Colour Art', size: 'A4' })];
+  let d = (await call('GET /our-portfolio', { query: { type: 'pencil ART' } })).rendered.data;
+  assert.equal(d.activeType, 'Pencil Art'); assert.equal(d.missingType, ''); assert.equal(d.allCount, 4);
+  assert.deepEqual(d.items.map(i => i.id).sort(), ['p2', 'p3']);
+  assert.equal(d.items.find(i => i.id === 'p2').href, '/order?art_type=Pencil%20Art&size=A4');   // still opens the order form
+  d = (await call('GET /our-portfolio', { query: { category: 'Blood Art' } })).rendered.data;      // the old ?category= name works too
+  assert.equal(d.activeType, 'Blood Art'); assert.equal(d.items.length, 1);
+  d = (await call('GET /our-portfolio', { query: { type: 'Acrylic Canvas Art' } })).rendered.data;  // an art type with no photos
+  assert.equal(d.activeType, ''); assert.equal(d.missingType, 'Acrylic Canvas Art'); assert.equal(d.items.length, 4);
+  d = (await call('GET /our-portfolio', { query: { type: { $ne: 'x' } } })).rendered.data;           // injection-style value is ignored
+  assert.equal(d.activeType, ''); assert.equal(d.missingType, ''); assert.equal(d.items.length, 4);
+  d = (await call('GET /our-portfolio')).rendered.data;
+  assert.equal(d.activeType, ''); assert.equal(d.items.length, 4);
 });
 
 test('admin: add many photos at once, art type + size checked, price never typed; edit; delete', async () => {
