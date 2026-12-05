@@ -4,7 +4,7 @@
   // The strip itself (look, auto-scroll, pause button) is the shared component views/partials/auto-strip.ejs, which the
   // Portfolio page uses too.
   var _pItems = (typeof portfolioStrip !== 'undefined' && Array.isArray(portfolioStrip)) ? portfolioStrip : [];
-  var _pLink = (typeof portfolioLink !== 'undefined' && portfolioLink) ? portfolioLink : '/portfolio';
+  var _pLink = (typeof portfolioLink !== 'undefined' && portfolioLink) ? portfolioLink : '/our-portfolio';
   var _pTotal = (typeof portfolioTotal !== 'undefined' && Number(portfolioTotal) > 0) ? Number(portfolioTotal) : _pItems.length;
 %>
 <% if (_pItems.length) { %>
