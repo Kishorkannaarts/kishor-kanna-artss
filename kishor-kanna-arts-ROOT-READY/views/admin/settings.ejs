@@ -19,6 +19,13 @@
         <% if (settings.hero_image_url) { %><img src="<%= settings.hero_image_url %>" style="max-width:260px; margin-bottom:10px; display:block; border-radius:8px;"><% } %>
         <input type="file" name="hero_image" accept="image/*">
       </div>
+      <div class="form-group">
+        <label>Laptop view: which part of the hero picture to keep in view</label>
+        <small style="color:var(--muted); display:block; margin-bottom:6px;">On a laptop the picture fills the full width, so a tall picture shows only a wide slice of it. Choose the part that must stay visible (for example the face). Phones are not affected.</small>
+        <select name="hero_focus">
+          <% [['', 'Automatic'], ['top', 'Top of the picture'], ['upper', 'Upper part'], ['middle', 'Middle'], ['lower', 'Lower part'], ['bottom', 'Bottom of the picture']].forEach(function (o) { %><option value="<%= o[0] %>"<%= String(settings.hero_focus || '') === o[0] ? ' selected' : '' %>><%= o[1] %></option><% }) %>
+        </select>
+      </div>
       <div class="form-group"><label>Site Name</label><input type="text" name="site_name" value="<%= settings.site_name %>"></div>
       <div class="form-group"><label>Home Banner Title</label><input type="text" name="hero_title" value="<%= settings.hero_title %>"></div>
       <div class="form-group"><label>Home Banner Subtitle</label><input type="text" name="hero_subtitle" value="<%= settings.hero_subtitle %>"></div>
