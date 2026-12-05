@@ -70,7 +70,7 @@ module.exports = function registerPublicRoutes(app) {
     const [
       featuredRaw, testimonialsRaw, videosRaw, services, offers, blocks,
       recentPosts, beforeAfterRaw, galleryPhotosRaw, instagramPhotosRaw,
-      artTypes, categoryCardsRaw, faqsRaw, occasions, howItWorks
+      artTypes, categoryCardsRaw, faqsRaw, occasions, howItWorks, stripRaw, portfolioTotal
     ] = await Promise.all([
       db.find('artworks', { featured: true }, { created_at: -1 }, 8),
       db.find('testimonials', { approved: true }, { created_at: -1 }, 6),
@@ -86,10 +86,20 @@ module.exports = function registerPublicRoutes(app) {
       db.find('category_cards', {}),
       db.find('faqs', {}, { created_at: 1 }, 6),
       db.getOccasions(),
-      db.getHowItWorks()
+      db.getHowItWorks(),
+      db.find('artworks', {}, { created_at: -1 }, 30),
+      db.count('artworks')
     ]);
 
     const featured = withGridPrices(db.normalize(featuredRaw), services);
+
+    // Auto-scrolling portfolio strip: the newest artworks, Featured ones first. The price is the same one the Shop
+    // shows (Pricing grid for made-to-order pieces, own price for originals) and every tile opens /portfolio/<id>.
+    const stripPool = withGridPrices(db.normalize(stripRaw), services).filter(function (a) { return a && a.image; });
+    const portfolioStrip = stripPool.filter(function (a) { return a.featured; })
+      .concat(stripPool.filter(function (a) { return !a.featured; }))
+      .slice(0, 16)
+      .map(function (a) { return { id: a.id, title: a.title, category: a.category, size: a.size, price: a.price, image: a.image, artwork_mode: a.artwork_mode, sold: !!a.sold }; });
     const testimonials = db.normalize(testimonialsRaw).map(t => ({ ...t, embed_url: videoEmbedUrl(t.video_url) }));
     const videos = db.normalize(videosRaw).map(v => ({ ...v, embed_url: videoEmbedUrl(v.video_url) }));
     const recentPostsNorm = db.normalize(recentPosts);
@@ -151,7 +161,7 @@ module.exports = function registerPublicRoutes(app) {
       };
     });
 
-    res.render('index', { featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions, howItWorks });
+    res.render('index', { featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions, howItWorks, portfolioStrip, portfolioTotal });
   }));
 
   app.get('/portfolio', ah(async (req, res) => {
