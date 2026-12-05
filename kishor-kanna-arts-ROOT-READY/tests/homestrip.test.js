@@ -147,13 +147,14 @@ test('home strip before any Portfolio photo exists: newest Shop artworks, Featur
   artworks[7] = art(8, { artwork_mode: 'original', price: '8000', sold: true });
   const r = (await call('GET /')).rendered;
   const strip = r.data.portfolioStrip;
-  assert.equal(strip.length, 16); assert.equal(r.data.portfolioTotal, 20); assert.equal(r.data.portfolioLink, '/portfolio');
+  assert.equal(strip.length, 16); assert.equal(r.data.portfolioTotal, 20); assert.equal(r.data.portfolioLink, '/our-portfolio');   // "See all" opens the Portfolio page, not the Shop
   assert.equal(strip[0].id, 'a10');
   assert.ok(!strip.some(s => s.id === 'a3'));
   const by = (id) => strip.find(s => s.id === id);
   assert.equal(by('a1').price, '1500'); assert.equal(by('a5').price, '2500'); assert.equal(by('a6').price, ''); assert.equal(by('a7').price, '12000');
   assert.equal(by('a8').sold, true);
-  assert.equal(by('a1').href, '/portfolio/a1');
+  assert.equal(by('a1').href, '/order?art_type=Pencil%20Art&size=A4');      // tap = order form for the art type + size
+  assert.equal(by('a7').href, '/portfolio/a7');                               // a one-off original opens its own page
   assert.ok(Array.isArray(r.data.featured) && r.data.featured.length === 1);
 });
 
@@ -177,8 +178,25 @@ test('Portfolio page: photos with grid price + order link, filter chips in shop 
   assert.deepEqual(types.map(t => t.name + ':' + t.count), ['Pencil Art:2', 'Blood Art:1', 'Old Removed Type:1']);
   // nothing from the Shop artworks leaks onto the Portfolio page
   assert.ok(items.every(i => i.image_url.indexOf('/shot') !== -1));
-  portfolio = [];
+  portfolio = []; artworks = [];
   assert.deepEqual((await call('GET /our-portfolio')).rendered.data.items, []);
+});
+
+test('Portfolio page before any Portfolio photo exists: shows the Shop artworks (Featured first), tap = order form; own photos replace them', async () => {
+  portfolio = [];
+  artworks = [art(1), art(2, { category: 'Blood Art', size: 'A2', featured: true }), art(3, { image: '' }), art(4, { artwork_mode: 'original', price: '12000', size: '30x40 cm' })];
+  let d = (await call('GET /our-portfolio')).rendered.data;
+  assert.deepEqual(d.items.map(i => i.id), ['a2', 'a1', 'a4']);                 // Featured first, then newest; no photo = skipped
+  assert.equal(d.items[0].href, '/order?art_type=Blood%20Art&size=A2'); assert.equal(d.items[0].price, '4000');
+  assert.equal(d.items[0].image_url, artworks[1].image);
+  assert.equal(d.items[2].href, '/portfolio/a4'); assert.equal(d.items[2].price, '12000');
+  assert.deepEqual(d.types.map(t => t.name + ':' + t.count), ['Pencil Art:2', 'Blood Art:1']);
+  d = (await call('GET /our-portfolio', { query: { type: 'Blood Art' } })).rendered.data;
+  assert.equal(d.activeType, 'Blood Art'); assert.equal(d.items.length, 1);
+  portfolio = [shot(1, { category: 'Colour Art', size: 'A4' })];                 // the first Portfolio photo takes over completely
+  d = (await call('GET /our-portfolio')).rendered.data;
+  assert.deepEqual(d.items.map(i => i.id), ['p1']);
+  artworks = [];
 });
 
 test('homepage art-type cards open the Portfolio page for that art type (old Shop default replaced, custom links kept)', async () => {
