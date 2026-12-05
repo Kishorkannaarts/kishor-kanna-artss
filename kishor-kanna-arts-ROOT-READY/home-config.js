@@ -20,7 +20,7 @@ const L = require('./layout-config');
 const SECTION_DEFS = [
   { key: 'hero',        label: 'Hero (top banner)',            info: 'Edit the hero text, buttons and tick-list below. The hero photo is in Site Settings.', hasHead: false },
   { key: 'trust',       label: 'Numbers bar',                  info: 'Edit the numbers in Admin > Site Layout.', hasHead: false },
-  { key: 'portfolio',   label: 'Portfolio strip (auto-scrolling artworks)', info: 'Shows your latest artworks (the ones marked Featured in Admin > Shop come first). Clicking one opens its artwork page; prices come from the Pricing grid.', hasHead: true, hasSub: true },
+  { key: 'portfolio',   label: 'Portfolio strip (auto-scrolling artworks)', info: 'Shows your Portfolio photos (add them in Admin > Portfolio Photos). Until you add some, it shows your latest Shop artworks. Tapping a photo opens the order form; prices come from the Pricing grid.', hasHead: true, hasSub: true },
   { key: 'promise',     label: 'Promise strip',                info: 'Edit the promises in Admin > Site Layout.', hasHead: false },
   { key: 'offers',      label: 'Offer banners',                info: 'Shown only while you have an active offer (Admin > Offers / Updates).', hasHead: false },
   { key: 'styles',      label: 'Art styles',                   info: 'The style cards come from Admin > Shop Categories & Sizes.', hasHead: true, hasSub: true },
@@ -49,7 +49,7 @@ SECTION_DEFS.forEach(d => { DEF_BY_KEY[d.key] = d; });
 function defaultText(key, s) {
   const pick = (k, d) => (s[k] && String(s[k]).trim()) || d;
   switch (key) {
-    case 'portfolio':  return { heading: 'Our Portfolio', sub: 'Every piece is hand-drawn, never printed. Tap any artwork to see sizes and order.' };
+    case 'portfolio':  return { heading: 'Our Portfolio', sub: 'Every piece is hand-drawn, never printed. Tap any photo to order the same style.' };
     case 'styles':     return { heading: 'Choose Your Perfect Art Style', sub: 'Pencil Portraits, Color Portraits, Pen Sketches, Digital Portraits, Canvas Paintings & Blood Portraits' };
     case 'featured':   return { heading: pick('featured_heading', 'Our Most Loved Portraits'), sub: pick('featured_sub', 'A glimpse of recent handcrafted pieces') };
     case 'occasions':  return { heading: 'Find the Perfect Gift for Every Occasion', sub: 'A handcrafted portrait makes every moment unforgettable' };
