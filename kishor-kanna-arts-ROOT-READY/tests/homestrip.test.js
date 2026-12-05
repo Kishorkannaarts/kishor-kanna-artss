@@ -92,7 +92,7 @@ const fakeDb = {
   async deleteById(col, id) { if (col === 'portfolio_items') portfolio = portfolio.filter(x => x._id !== id); },
   async getArtTypes() { return ['Pencil Art', 'Colour Art', 'Blood Art']; }, async getSizes() { return ['A5', 'A4', 'A3', 'A2', 'Custom']; },
   async getOccasions() { return []; }, async getHowItWorks() { return []; },
-  async findOne() { return null; }, async findById() { return null; }, async setSetting() { }, async getAllSettings() { return {}; }
+  async findOne() { return null; }, async findById(col, id) { return (col === 'portfolio_items' ? portfolio : (col === 'artworks' ? artworks : [])).find(x => x._id === id) || null; }, async setSetting() { }, async getAllSettings() { return {}; }
 };
 const dbPath = require.resolve('../db');
 require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: fakeDb };
@@ -105,7 +105,7 @@ require('../routes/admin/content')(fakeApp);
 // Runs a route's final handler (the earlier ones are login/upload/security checks, covered elsewhere).
 async function call(key, { body = {}, files, params = {}, query = {} } = {}) {
   const out = { rendered: null, redirected: null };
-  const res = { locals: { sizes: ['A5', 'A4', 'A3', 'A2', 'Custom'], artTypes: ['Pencil Art', 'Colour Art', 'Blood Art'], siteUrl: 'https://shop.test' }, render(view, data) { out.rendered = { view, data }; }, redirect(u) { out.redirected = u; } };
+  const res = { locals: { sizes: ['A5', 'A4', 'A3', 'A2', 'Custom'], artTypes: ['Pencil Art', 'Colour Art', 'Blood Art'], siteUrl: 'https://shop.test' }, render(view, data) { out.rendered = { view, data }; }, redirect(u) { out.redirected = u; }, status(c) { out.status = c; return res; } };
   const chain = routes[key]; assert.ok(chain, 'route registered: ' + key);
   await new Promise((resolve, reject) => { const r = chain[chain.length - 1]({ query, params, body, files, session: { isAdmin: true } }, res, (e) => e ? reject(e) : resolve()); if (r && r.then) r.then(resolve, reject); else resolve(); });
   return out;
@@ -113,7 +113,7 @@ async function call(key, { body = {}, files, params = {}, query = {} } = {}) {
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
 const png = () => ({ buffer: PNG, mimetype: 'image/png', originalname: 'x.png' });
 
-test('home strip with Portfolio photos: their own photos, tap = order form for that art type + size, grid price, See all = Portfolio page', async () => {
+test('home strip with Portfolio photos: their own photos, tap = that photo\'s own page (Order button there), grid price, See all = Portfolio page', async () => {
   artworks = [art(1)]; portfolio = [];
   for (let i = 1; i <= 20; i++) portfolio.push(shot(i));
   portfolio[0] = shot(1, { title: 'Baby Krishna', category: 'Pencil Art', size: 'A3' });
@@ -130,10 +130,10 @@ test('home strip with Portfolio photos: their own photos, tap = order form for t
   const by = (id) => strip.find(s => s.id === id);
   assert.equal(by('p1').title, 'Baby Krishna');
   assert.equal(by('p1').price, '2500');                                      // Pricing grid: Pencil Art A3
-  assert.equal(by('p1').href, '/order?art_type=Pencil%20Art&size=A3');       // opens the order form, art type + size preselected
+  assert.equal(by('p1').href, '/our-portfolio/p1');                          // opens that photo's own page (it has the Order button)
   assert.equal(by('p2').title, 'Blood Art');                                 // no title -> art type
   assert.equal(by('p2').price, '4000');
-  assert.equal(by('p2').href, '/order?art_type=Blood%20Art&size=A2');
+  assert.equal(by('p2').href, '/our-portfolio/p2');
   assert.equal(by('p3').price, '');
   assert.ok(!strip.some(s => s.id === 'p4'));
 });
@@ -153,8 +153,8 @@ test('home strip before any Portfolio photo exists: newest Shop artworks, Featur
   const by = (id) => strip.find(s => s.id === id);
   assert.equal(by('a1').price, '1500'); assert.equal(by('a5').price, '2500'); assert.equal(by('a6').price, ''); assert.equal(by('a7').price, '12000');
   assert.equal(by('a8').sold, true);
-  assert.equal(by('a1').href, '/order?art_type=Pencil%20Art&size=A4');      // tap = order form for the art type + size
-  assert.equal(by('a7').href, '/portfolio/a7');                               // a one-off original opens its own page
+  assert.equal(by('a1').href, '/portfolio/a1');                               // tap = the Shop artwork page (Order button there), as before
+  assert.equal(by('a7').href, '/portfolio/a7');
   assert.ok(Array.isArray(r.data.featured) && r.data.featured.length === 1);
 });
 
@@ -164,72 +164,70 @@ test('home strip with nothing at all: empty (the section hides itself)', async (
   assert.deepEqual(r.data.portfolioStrip, []); assert.equal(r.data.portfolioTotal, 0);
 });
 
-test('Portfolio page: photos with grid price + order link, filter chips in shop order, no photo = skipped', async () => {
+test('Portfolio page: every photo at once (newest first), grid price, tap = that photo\'s own page, no photo = skipped', async () => {
   artworks = [art(1)];
   portfolio = [shot(1, { category: 'Blood Art', size: 'A2' }), shot(2, { category: 'Pencil Art', size: 'A4', title: 'Little Krishna' }), shot(3, { category: 'Pencil Art', size: 'A3' }), shot(4, { image_url: '' }), shot(5, { category: 'Old Removed Type', size: 'A4' })];
   const r = (await call('GET /our-portfolio')).rendered;
   assert.equal(r.view, 'our-portfolio');
-  const { items, types } = r.data;
-  assert.equal(items.length, 4);
+  const { items } = r.data;
+  assert.deepEqual(items.map(i => i.id), ['p1', 'p2', 'p3', 'p5']);               // all of them, newest first, the one without a photo skipped
   const pencil = items.find(i => i.id === 'p2');
-  assert.equal(pencil.price, '1500'); assert.equal(pencil.href, '/order?art_type=Pencil%20Art&size=A4');
+  assert.equal(pencil.price, '1500'); assert.equal(pencil.href, '/our-portfolio/p2');
   assert.equal(items.find(i => i.id === 'p3').price, '2500');
   assert.equal(items.find(i => i.id === 'p1').price, '4000');
-  assert.deepEqual(types.map(t => t.name + ':' + t.count), ['Pencil Art:2', 'Blood Art:1', 'Old Removed Type:1']);
+  assert.equal(r.data.types, undefined); assert.equal(r.data.activeType, undefined);   // no categories on this page
   // nothing from the Shop artworks leaks onto the Portfolio page
   assert.ok(items.every(i => i.image_url.indexOf('/shot') !== -1));
   portfolio = []; artworks = [];
   assert.deepEqual((await call('GET /our-portfolio')).rendered.data.items, []);
 });
 
-test('Portfolio page before any Portfolio photo exists: shows the Shop artworks (Featured first), tap = order form; own photos replace them', async () => {
+test('Portfolio page before any Portfolio photo exists: shows the Shop artworks (Featured first), tap = the Shop artwork page; own photos replace them', async () => {
   portfolio = [];
   artworks = [art(1), art(2, { category: 'Blood Art', size: 'A2', featured: true }), art(3, { image: '' }), art(4, { artwork_mode: 'original', price: '12000', size: '30x40 cm' })];
   let d = (await call('GET /our-portfolio')).rendered.data;
   assert.deepEqual(d.items.map(i => i.id), ['a2', 'a1', 'a4']);                 // Featured first, then newest; no photo = skipped
-  assert.equal(d.items[0].href, '/order?art_type=Blood%20Art&size=A2'); assert.equal(d.items[0].price, '4000');
+  assert.equal(d.items[0].href, '/portfolio/a2'); assert.equal(d.items[0].price, '4000');
   assert.equal(d.items[0].image_url, artworks[1].image);
   assert.equal(d.items[2].href, '/portfolio/a4'); assert.equal(d.items[2].price, '12000');
-  assert.deepEqual(d.types.map(t => t.name + ':' + t.count), ['Pencil Art:2', 'Blood Art:1']);
-  d = (await call('GET /our-portfolio', { query: { type: 'Blood Art' } })).rendered.data;
-  assert.equal(d.activeType, 'Blood Art'); assert.equal(d.items.length, 1);
   portfolio = [shot(1, { category: 'Colour Art', size: 'A4' })];                 // the first Portfolio photo takes over completely
   d = (await call('GET /our-portfolio')).rendered.data;
   assert.deepEqual(d.items.map(i => i.id), ['p1']);
   artworks = [];
 });
 
-test('homepage art-type cards open the Portfolio page for that art type (old Shop default replaced, custom links kept)', async () => {
+test('homepage art-type cards work exactly as before: Shop link by default, the admin\'s own link when typed', async () => {
   artworks = []; portfolio = [];
   cards = [
-    { _id: 'c1', art_type: 'Pencil Art', button_text: 'Explore Pencil Art', button_link: '/portfolio?category=Pencil%20Art' },   // old default saved by the admin form
-    { _id: 'c2', art_type: 'Colour Art', button_text: 'View Collection', button_link: '' },                                          // nothing typed
-    { _id: 'c3', art_type: 'Blood Art', button_text: 'Explore Blood Art', button_link: '/custom-page' }                                  // the admin's own link
+    { _id: 'c1', art_type: 'Pencil Art', button_text: 'Explore Pencil Art', button_link: '' },
+    { _id: 'c3', art_type: 'Blood Art', button_text: 'Explore Blood Art', button_link: '/custom-page' }
   ];
   const r = (await call('GET /')).rendered;
   const link = (n) => r.data.categoryPreviews.find(c => c.name === n).button_link;
-  assert.equal(link('Pencil Art'), '/our-portfolio?type=Pencil%20Art');
-  assert.equal(link('Colour Art'), '/our-portfolio?type=Colour%20Art');
+  assert.equal(link('Pencil Art'), '/portfolio?category=Pencil%20Art');      // the Shop page for the art type, as before
+  assert.equal(link('Colour Art'), '/portfolio?category=Colour%20Art');      // no card saved yet: same default
   assert.equal(link('Blood Art'), '/custom-page');
   cards = [];
-  assert.equal((await call('GET /')).rendered.data.categoryPreviews.find(c => c.name === 'Blood Art').button_link, '/our-portfolio?type=Blood%20Art');
 });
 
-test('Portfolio page with ?type=: only that art type; unknown type = everything + note; nothing odd gets through', async () => {
+test('a Portfolio photo\'s own page: big photo, grid price, Order button link; other photos below; missing = 404', async () => {
   artworks = [];
-  portfolio = [shot(1, { category: 'Blood Art', size: 'A2' }), shot(2, { category: 'Pencil Art', size: 'A4' }), shot(3, { category: 'Pencil Art', size: 'A3' }), shot(4, { category: 'Colour Art', size: 'A4' })];
-  let d = (await call('GET /our-portfolio', { query: { type: 'pencil ART' } })).rendered.data;
-  assert.equal(d.activeType, 'Pencil Art'); assert.equal(d.missingType, ''); assert.equal(d.allCount, 4);
-  assert.deepEqual(d.items.map(i => i.id).sort(), ['p2', 'p3']);
-  assert.equal(d.items.find(i => i.id === 'p2').href, '/order?art_type=Pencil%20Art&size=A4');   // still opens the order form
-  d = (await call('GET /our-portfolio', { query: { category: 'Blood Art' } })).rendered.data;      // the old ?category= name works too
-  assert.equal(d.activeType, 'Blood Art'); assert.equal(d.items.length, 1);
-  d = (await call('GET /our-portfolio', { query: { type: 'Acrylic Canvas Art' } })).rendered.data;  // an art type with no photos
-  assert.equal(d.activeType, ''); assert.equal(d.missingType, 'Acrylic Canvas Art'); assert.equal(d.items.length, 4);
-  d = (await call('GET /our-portfolio', { query: { type: { $ne: 'x' } } })).rendered.data;           // injection-style value is ignored
-  assert.equal(d.activeType, ''); assert.equal(d.missingType, ''); assert.equal(d.items.length, 4);
-  d = (await call('GET /our-portfolio')).rendered.data;
-  assert.equal(d.activeType, ''); assert.equal(d.items.length, 4);
+  portfolio = [shot(1, { category: 'Blood Art', size: 'A2', title: 'Warrior' }), shot(2, { category: 'Pencil Art', size: 'A4' }), shot(3, { category: 'Pencil Art', size: 'A5' }), shot(4, { image_url: '' })];
+  for (let i = 5; i <= 9; i++) portfolio.push(shot(i));
+  let o = await call('GET /our-portfolio/:id', { params: { id: 'p1' } });
+  assert.equal(o.rendered.view, 'our-portfolio-item');
+  const d = o.rendered.data;
+  assert.equal(d.item.id, 'p1'); assert.equal(d.item.price, '4000');                                  // Pricing grid: Blood Art A2
+  assert.equal(d.orderHref, '/order?art_type=Blood%20Art&size=A2');                                  // the Order button
+  assert.equal(d.more.length, 4); assert.ok(!d.more.some(m => m.id === 'p1' || m.id === 'p4'));       // others, never itself, never one without a photo
+  assert.ok(d.more.every(m => m.href === '/our-portfolio/' + m.id));
+  o = await call('GET /our-portfolio/:id', { params: { id: 'p3' } });
+  assert.equal(o.rendered.data.item.price, ''); assert.equal(o.rendered.data.orderHref, '/order?art_type=Pencil%20Art&size=A5');   // no grid price: no invented number
+  o = await call('GET /our-portfolio/:id', { params: { id: 'p4' } });                                  // a photo-less record
+  assert.equal(o.rendered.view, '404'); assert.equal(o.status, 404);
+  o = await call('GET /our-portfolio/:id', { params: { id: 'nope' } });
+  assert.equal(o.rendered.view, '404'); assert.equal(o.status, 404);
+  portfolio = [];
 });
 
 test('admin: add many photos at once, art type + size checked, price never typed; edit; delete', async () => {
