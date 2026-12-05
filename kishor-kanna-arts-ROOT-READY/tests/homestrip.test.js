@@ -6,6 +6,7 @@
 //    art type + size; the price is the Pricing-grid price (same as the Shop); "See all" opens the Portfolio page.
 //  - until the first Portfolio photo exists, the strip falls back to the newest Shop artworks (Featured first).
 //  - the Portfolio page (/our-portfolio) and the admin page that feeds it.
+//  - every "Portfolio" link (banner button, menu, footer) opens the Portfolio page; Shop links stay on the Shop.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('module');
@@ -72,6 +73,7 @@ Module._load = function (request, parent, isMain) { return Object.prototype.hasO
 const art = (i, o) => Object.assign({ _id: 'a' + i, title: 'Piece ' + i, category: 'Pencil Art', size: 'A4', image: 'https://res.cloudinary.com/x/image/upload/p' + i + '.jpg', price: '999999', artwork_mode: 'commission', featured: false, created_at: new Date(2026, 0, 100 - i) }, o || {});
 const shot = (i, o) => Object.assign({ _id: 'p' + i, title: '', category: 'Pencil Art', size: 'A4', image_url: 'https://res.cloudinary.com/x/image/upload/shot' + i + '.jpg', created_at: new Date(2026, 5, 100 - i).toISOString() }, o || {});
 let artworks = [], portfolio = [], cards = [];
+const settingsLog = [];           // every db.setSetting(key, value) the routes make
 const fakeDb = {
   ObjectId: class { },
   normalize: (d) => Array.isArray(d) ? d.map(x => Object.assign({}, x, { id: String(x._id) })) : (d ? Object.assign({}, d, { id: String(d._id) }) : d),
@@ -92,7 +94,7 @@ const fakeDb = {
   async deleteById(col, id) { if (col === 'portfolio_items') portfolio = portfolio.filter(x => x._id !== id); },
   async getArtTypes() { return ['Pencil Art', 'Colour Art', 'Blood Art']; }, async getSizes() { return ['A5', 'A4', 'A3', 'A2', 'Custom']; },
   async getOccasions() { return []; }, async getHowItWorks() { return []; },
-  async findOne() { return null; }, async findById(col, id) { return (col === 'portfolio_items' ? portfolio : (col === 'artworks' ? artworks : [])).find(x => x._id === id) || null; }, async setSetting() { }, async getAllSettings() { return {}; }
+  async findOne() { return null; }, async findById(col, id) { return (col === 'portfolio_items' ? portfolio : (col === 'artworks' ? artworks : [])).find(x => x._id === id) || null; }, async setSetting(k, v) { settingsLog.push([k, v]); }, async getAllSettings() { return {}; }
 };
 const dbPath = require.resolve('../db');
 require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: fakeDb };
@@ -257,4 +259,79 @@ test('admin: add many photos at once, art type + size checked, price never typed
   // delete
   r = await call('POST /admin/portfolio-photos/:id/delete', { params: { id } });
   assert.match(r.redirected, /msg=/); assert.equal(portfolio.length, 2);
+});
+
+// ---------------- "Portfolio" links open the Portfolio page; Shop links stay on the Shop ----------------
+const fs = require('fs'), path = require('path');
+const siteLayout = require('../layout-config');
+const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const label = (nav) => nav.map(i => i.label);
+
+test('menu: a saved menu without a Portfolio link gets one right before the Shop item; Courses and the rest keep their places', () => {
+  const saved = [
+    { type: 'link', label: 'Home', url: '/' }, { type: 'link', label: 'Meet the Artist', url: '/about' },
+    { type: 'shop', label: 'Shop', url: '/portfolio' },
+    { type: 'dropdown', label: 'More', children: [{ label: 'Contact', url: '/contact' }, { label: 'Gift Finder', url: '/portfolio' }] }
+  ];
+  const nav = siteLayout.getNav({ nav_items_json: JSON.stringify(saved), courses_enabled: 'on' });
+  assert.deepEqual(label(nav), ['Home', 'Meet the Artist', 'Portfolio', 'Shop', 'Courses', 'More']);
+  assert.equal(nav.find(i => i.label === 'Portfolio').url, '/our-portfolio');
+  assert.equal(nav.find(i => i.type === 'shop').url, '/portfolio');                                         // the Shop menu still opens the Shop
+  assert.equal(nav.find(i => i.type === 'dropdown').children.find(c => c.label === 'Gift Finder').url, '/portfolio');
+  assert.equal(JSON.parse(JSON.stringify(saved)).length, 4);                                                // the saved list itself is never changed
+  assert.deepEqual(label(siteLayout.getNav({ nav_items_json: JSON.stringify(saved) })), ['Home', 'Meet the Artist', 'Portfolio', 'Shop', 'More']);   // courses off
+});
+
+test('menu: no saved menu = the default one with the Portfolio link; no Shop item = before the first dropdown', () => {
+  assert.deepEqual(label(siteLayout.getNav({})), ['Home', 'Portfolio', 'Portraits', 'Gallery', 'More']);
+  const noShop = [{ type: 'link', label: 'Home', url: '/' }, { type: 'dropdown', label: 'More', children: [{ label: 'Contact', url: '/contact' }] }];
+  assert.deepEqual(label(siteLayout.getNav({ nav_items_json: JSON.stringify(noShop) })), ['Home', 'Portfolio', 'More']);
+  assert.deepEqual(label(siteLayout.getNav({ nav_items_json: JSON.stringify([{ type: 'link', label: 'Home', url: '/' }]) })), ['Home', 'Portfolio']);
+});
+
+test('menu: never a second Portfolio link when the menu already has one (any label, top level or inside a dropdown, relative or full address)', () => {
+  const base = [{ type: 'link', label: 'Home', url: '/' }, { type: 'shop', label: 'Shop', url: '/portfolio' }];
+  const count = (nav) => nav.filter(i => /our-portfolio/.test(i.url) || (i.children || []).some(c => /our-portfolio/.test(c.url))).length;
+  const cases = [
+    base.concat([{ type: 'link', label: 'Our Work', url: '/our-portfolio' }]),
+    base.concat([{ type: 'dropdown', label: 'More', children: [{ label: 'Portfolio', url: '/our-portfolio/' }] }]),
+    base.concat([{ type: 'link', label: 'Work', url: 'https://kishor-kanna-artss.onrender.com/our-portfolio?x=1' }])
+  ];
+  cases.forEach(c => { const n = siteLayout.getNav({ nav_items_json: JSON.stringify(c) }); assert.equal(count(n), 1); assert.equal(n.length, c.length); });
+});
+
+test('menu: once the admin has saved the menu, it is used exactly as saved (the Portfolio link can be deleted for good)', () => {
+  const saved = [{ type: 'link', label: 'Home', url: '/' }, { type: 'shop', label: 'Shop', url: '/portfolio' }];
+  const nav = siteLayout.getNav({ nav_items_json: JSON.stringify(saved), nav_portfolio_decided: '1' });
+  assert.deepEqual(label(nav), ['Home', 'Shop']);
+  assert.deepEqual(label(siteLayout.getNav({ nav_portfolio_decided: '1' })), ['Home', 'Portraits', 'Gallery', 'More']);
+});
+
+test('admin Site Layout: saving the menu marks it as the admin\'s own (so a deleted Portfolio link stays deleted); reset puts the automatic link back', async () => {
+  settingsLog.length = 0;
+  const navJson = JSON.stringify([{ type: 'link', label: 'Home', url: '/' }, { type: 'link', label: 'Portfolio', url: '/our-portfolio' }, { type: 'shop', label: 'Shop', url: '/portfolio' }]);
+  let o = await call('POST /admin/site-layout/save', { body: { nav_json: navJson, stats_json: '[]', promises_json: '[]', footer_json: '{}' } });
+  assert.equal(o.redirected, '/admin/site-layout?saved=1');
+  const last = (k) => { const r = settingsLog.filter(x => x[0] === k); return r.length ? r[r.length - 1][1] : undefined; };
+  assert.equal(last('nav_portfolio_decided'), '1');
+  assert.deepEqual(JSON.parse(last('nav_items_json')).map(i => i.label), ['Home', 'Portfolio', 'Shop']);   // saved exactly as sent
+  settingsLog.length = 0;
+  o = await call('POST /admin/site-layout/reset');
+  assert.equal(o.redirected, '/admin/site-layout?reset=1');
+  assert.equal(last('nav_portfolio_decided'), '');                                                           // cleared: the default menu gets its Portfolio link again
+  assert.equal(last('nav_items_json'), '');
+});
+
+test('banner button and footer "Portfolio" link open the Portfolio page; every Shop link stays on the Shop', () => {
+  const hero = read('views/partials/home/hero.ejs');
+  assert.ok(/<a class="kkh-btn kkh-btn-line" href="\/our-portfolio">/.test(hero));
+  assert.ok(!/href="\/portfolio"/.test(hero));                                                      // nothing in the banner still opens the Shop
+  assert.ok(/<a class="kkh-btn kkh-btn-gold" href="\/order">/.test(hero));                          // the order button is untouched
+  const footer = read('views/partials/footer.ejs');
+  assert.ok(footer.includes('<a href="/our-portfolio">Portfolio</a>'));
+  assert.ok(!footer.includes('<a href="/portfolio">Portfolio</a>'));
+  assert.ok(footer.includes('<a href="/portfolio?category=<%= encodeURIComponent(cat) %>">'));      // "Our Services" art-type links still open the Shop
+  const nav = read('views/partials/main-nav-links.ejs');
+  assert.ok(nav.includes('href="/portfolio?category='));                                             // Shop menu: art types -> Shop
+  assert.ok(nav.includes("item.url || '/portfolio'"));                                               // ...and "View All Portraits" -> Shop
 });
