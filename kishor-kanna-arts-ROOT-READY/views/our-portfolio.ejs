@@ -1,41 +1,60 @@
-<% pageTitle = settings.seo_portfolio_title || 'Our Portfolio' %>
-<% pageDescription = settings.seo_portfolio_description || `Hand-drawn pencil, colour, pen, digital and canvas portraits by ${settings.site_name}. Tap any photo to order the same art type and size.` %>
+<%
+  // /our-portfolio            -> everything in one strip
+  // /our-portfolio?type=Blood Art -> only that art type (the route passes activeType); the same page, same look.
+  var _active = (typeof activeType !== 'undefined' && activeType) ? activeType : '';
+  var _missing = (typeof missingType !== 'undefined' && missingType) ? missingType : '';
+  var _allCount = (typeof allCount !== 'undefined' && allCount) ? allCount : (items || []).length;
+  pageTitle = _active ? (_active + ' Portfolio') : (settings.seo_portfolio_title || 'Our Portfolio');
+  pageDescription = _active
+    ? ('Hand-drawn ' + _active + ' portraits by ' + settings.site_name + '. Tap any photo to order the same art type and size.')
+    : (settings.seo_portfolio_description || `Hand-drawn pencil, colour, pen, digital and canvas portraits by ${settings.site_name}. Tap any photo to order the same art type and size.`);
+%>
 <%- include('partials/header') %>
 
 <div class="container" style="padding-top:18px;">
-  <% crumbs = [{ name: 'Home', url: '/' }, { name: 'Portfolio' }]; %>
+  <% crumbs = _active ? [{ name: 'Home', url: '/' }, { name: 'Portfolio', url: '/our-portfolio' }, { name: _active }] : [{ name: 'Home', url: '/' }, { name: 'Portfolio' }]; %>
   <%- include('partials/breadcrumbs') %>
 </div>
 
 <%
-  // ONE auto-scrolling strip holding every portfolio photo, all art types together (no category rows).
-  // The art types are dealt out in turn (Pencil, Colour, Blood, Pencil, ...) so the whole range shows from the first screen;
-  // inside each type the newest photo comes first. Same look as the homepage strip (views/partials/auto-strip.ejs).
-  // Tapping a photo opens the order form for its art type and size.
+  // ONE auto-scrolling strip, no category rows. Everything: the art types are dealt out in turn (Pencil, Colour, Blood, Pencil, ...)
+  // so the whole range shows from the first screen; inside each type the newest photo comes first. One art type: just its photos.
+  // Same look as the homepage strip (views/partials/auto-strip.ejs). Tapping a photo opens the order form for its art type and size.
   var _all = (items || []).map(function (it) {
     return { href: it.href, image: it.image_url, title: it.title || it.category, category: it.category, size: it.size, price: it.price };
   });
-  var _groups = [], _byKey = {};
-  (types || []).forEach(function (t) { var k = String(t.name).trim().toLowerCase(); _byKey[k] = []; _groups.push(_byKey[k]); });
-  var _rest = [];
-  _all.forEach(function (a) { var g = _byKey[String(a.category || '').trim().toLowerCase()]; if (g) g.push(a); else _rest.push(a); });
-  var _mixed = [], _more = true;
-  for (var _i = 0; _more; _i++) {
-    _more = false;
-    _groups.forEach(function (g) { if (_i < g.length) { _mixed.push(g[_i]); _more = true; } });
+  var _mixed;
+  if (_active) {
+    _mixed = _all;
+  } else {
+    var _groups = [], _byKey = {};
+    (types || []).forEach(function (t) { var k = String(t.name).trim().toLowerCase(); _byKey[k] = []; _groups.push(_byKey[k]); });
+    var _rest = [];
+    _all.forEach(function (a) { var g = _byKey[String(a.category || '').trim().toLowerCase()]; if (g) g.push(a); else _rest.push(a); });
+    _mixed = []; var _more = true;
+    for (var _i = 0; _more; _i++) {
+      _more = false;
+      _groups.forEach(function (g) { if (_i < g.length) { _mixed.push(g[_i]); _more = true; } });
+    }
+    _mixed = _mixed.concat(_rest);
   }
-  _mixed = _mixed.concat(_rest);
-  var _rows = [{ id: 'kkpg-all', title: 'All our work', count: _mixed.length, head: 'left', dir: 1, big: true, showType: true, items: _mixed }];
+  var _rows = [{ id: 'kkpg-all', title: _active || 'All our work', count: _mixed.length, head: 'left', dir: 1, big: true, showType: !_active, items: _mixed }];
 %>
 <section class="kkpg" style="padding: 0 0 36px;">
   <div class="container">
     <h1 class="section-title" style="text-align:center;">Our Portfolio</h1>
     <p class="sub" style="text-align:center; max-width:620px; margin:0 auto 14px;">Every piece is hand-drawn, never printed. Tap any photo to order that art type and size &mdash; you add your own photo on the next step.</p>
+    <% if (_missing && items.length) { %>
+      <p class="sub" style="text-align:center; margin:0 auto 10px;">We don&rsquo;t have <%= _missing %> photos here yet &mdash; here is the rest of our work.</p>
+    <% } %>
     <% if (!items.length) { %>
       <p class="sub" style="text-align:center; margin-top:8px;">Our portfolio photos are coming soon. In the meantime, you can <a href="/portfolio" style="text-decoration:underline;">browse the Shop</a> or <a href="/order" style="text-decoration:underline;">order a custom portrait</a>.</p>
     <% } %>
   </div>
   <%- include('partials/auto-strip', { rows: _rows }) %>
+  <% if (_active && _allCount > items.length) { %>
+    <p style="text-align:center; margin:14px 0 0;"><a href="/our-portfolio" style="text-decoration:underline; font-weight:600;">See all art types (<%= _allCount %> photos) &rarr;</a></p>
+  <% } %>
 </section>
 
 <%- include('partials/footer') %>
