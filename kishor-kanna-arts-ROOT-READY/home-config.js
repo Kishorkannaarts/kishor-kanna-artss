@@ -20,6 +20,7 @@ const L = require('./layout-config');
 const SECTION_DEFS = [
   { key: 'hero',        label: 'Hero (top banner)',            info: 'Edit the hero text, buttons and tick-list below. The hero photo is in Site Settings.', hasHead: false },
   { key: 'trust',       label: 'Numbers bar',                  info: 'Edit the numbers in Admin > Site Layout.', hasHead: false },
+  { key: 'portfolio',   label: 'Portfolio strip (auto-scrolling artworks)', info: 'Shows your latest artworks (the ones marked Featured in Admin > Shop come first). Clicking one opens its artwork page; prices come from the Pricing grid.', hasHead: true, hasSub: true },
   { key: 'promise',     label: 'Promise strip',                info: 'Edit the promises in Admin > Site Layout.', hasHead: false },
   { key: 'offers',      label: 'Offer banners',                info: 'Shown only while you have an active offer (Admin > Offers / Updates).', hasHead: false },
   { key: 'styles',      label: 'Art styles',                   info: 'The style cards come from Admin > Shop Categories & Sizes.', hasHead: true, hasSub: true },
@@ -48,6 +49,7 @@ SECTION_DEFS.forEach(d => { DEF_BY_KEY[d.key] = d; });
 function defaultText(key, s) {
   const pick = (k, d) => (s[k] && String(s[k]).trim()) || d;
   switch (key) {
+    case 'portfolio':  return { heading: 'Our Portfolio', sub: 'Every piece is hand-drawn, never printed. Tap any artwork to see sizes and order.' };
     case 'styles':     return { heading: 'Choose Your Perfect Art Style', sub: 'Pencil Portraits, Color Portraits, Pen Sketches, Digital Portraits, Canvas Paintings & Blood Portraits' };
     case 'featured':   return { heading: pick('featured_heading', 'Our Most Loved Portraits'), sub: pick('featured_sub', 'A glimpse of recent handcrafted pieces') };
     case 'occasions':  return { heading: 'Find the Perfect Gift for Every Occasion', sub: 'A handcrafted portrait makes every moment unforgettable' };
@@ -140,8 +142,19 @@ function sanitizeSections(list, settings) {
     if (def.hasBtn) { sec.btn = cleanText(it.btn, 40); sec.btnUrl = cleanUrl(it.btnUrl) || '/order'; }
     out.push(sec);
   });
-  // Add back any built-in section that was never mentioned.
-  defaults.forEach(d => { if (!seen[d.key]) out.push(d); });
+  // Add back any built-in section that was never mentioned (for example one added in a newer version of the site).
+  // It goes right after the section that comes before it in the default order, so a new section appears where it
+  // was designed to be instead of at the very bottom of an older saved layout.
+  defaults.forEach((d, i) => {
+    if (seen[d.key]) return;
+    let at = out.length;
+    for (let j = i - 1; j >= 0; j--) {
+      const idx = out.findIndex(o => o.key === defaults[j].key);
+      if (idx !== -1) { at = idx + 1; break; }
+    }
+    out.splice(at, 0, d);
+    seen[d.key] = true;
+  });
   return out;
 }
 
