@@ -1,0 +1,69 @@
+<%
+  // One Portfolio photo's own page: the big photo, art type + size, the Pricing-grid price and the Order button.
+  var _title = item.title || ((item.category || 'Artwork') + (item.size ? ' · ' + item.size : ''));
+  var _priceNum = parseFloat(String(item.price == null ? '' : item.price).replace(/[^0-9.]/g, ''));
+  pageTitle = _title + ' – Portfolio';
+  pageDescription = ('A hand-drawn ' + (item.category || 'custom') + ' portrait' + (item.size ? ' in ' + item.size : '') + ' by ' + settings.site_name + '. Order the same style from your own photo.').slice(0, 160);
+  pageImage = item.image_url;
+%>
+<%- include('partials/header') %>
+
+<div class="container" style="padding-top:18px;">
+  <% crumbs = [{ name: 'Home', url: '/' }, { name: 'Portfolio', url: '/our-portfolio' }, { name: _title }]; %>
+  <%- include('partials/breadcrumbs') %>
+</div>
+
+<section class="section" style="padding-top:8px;">
+  <div class="container" style="max-width:var(--content-max);">
+    <div class="pfi">
+      <div class="pfi-pic">
+        <img src="<%= cld(item.image_url, 'c_limit,w_1200') %>" alt="<%= _title %><%= item.category && item.title ? ' — ' + item.category : '' %>" fetchpriority="high" decoding="async">
+      </div>
+      <div class="pfi-info">
+        <% if (item.category) { %><p class="pfi-type"><%= item.category %></p><% } %>
+        <h1><%= _title %></h1>
+        <% if (item.size) { %><p class="pfi-size">Size <strong><%= item.size %></strong></p><% } %>
+        <% if (_priceNum > 0) { %>
+          <p class="pfi-price">₹<%= _priceNum.toLocaleString('en-IN') %></p>
+          <p class="pfi-note">Frame &amp; delivery are added when you order.</p>
+        <% } else { %>
+          <p class="pfi-note">The price is shown when you order.</p>
+        <% } %>
+        <a class="btn btn-gold pfi-order" href="<%= orderHref %>">Order Now</a>
+        <p class="pfi-how">You add your own photo on the next step &mdash; we draw it by hand in this style.</p>
+        <ul class="pfi-points">
+          <li><strong>100% handmade.</strong> Drawn or painted by hand from your photo, never printed.</li>
+          <li><strong>Approve before you pay.</strong> See the finished artwork before the balance payment.</li>
+          <li><strong>Safe delivery.</strong> Carefully packed, with tracking details shared.</li>
+        </ul>
+        <p style="margin:18px 0 0;"><a href="/our-portfolio" style="text-decoration:underline;">&larr; Back to the Portfolio</a></p>
+      </div>
+    </div>
+
+    <% if (more && more.length) { %>
+      <h2 class="pfi-more">More from our portfolio</h2>
+      <%- include('partials/portfolio-grid', { cards: more.map(function (p) { return { href: p.href, image: p.image_url, title: p.title || p.category, category: p.category, size: p.size, price: p.price }; }) }) %>
+    <% } %>
+  </div>
+</section>
+
+<style>
+  .pfi { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
+  @media (min-width: 860px) { .pfi { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 40px; } }
+  .pfi-pic { background: var(--bg-secondary, #f7f2ea); border: 1px solid var(--border-color); border-radius: 18px; padding: 12px; display: flex; justify-content: center; }
+  .pfi-pic img { display: block; width: auto; max-width: 100%; height: auto; max-height: 82vh; object-fit: contain; border-radius: 10px; }
+  .pfi-type { margin: 0 0 4px; font: 700 .78rem/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .pfi-info h1 { margin: 0 0 8px; font-family: var(--font-display); font-size: clamp(1.6rem, 3.2vw, 2.2rem); line-height: 1.15; }
+  .pfi-size { margin: 0 0 10px; color: var(--text-secondary); }
+  .pfi-size strong { color: var(--text-primary); }
+  .pfi-price { margin: 6px 0 2px; font: 700 1.9rem/1.1 var(--font-display); color: var(--text-primary); }
+  .pfi-note { margin: 0 0 16px; color: var(--text-secondary); font-size: .9rem; }
+  .pfi-order { display: inline-block; min-width: 200px; text-align: center; }
+  .pfi-how { margin: 12px 0 0; color: var(--text-secondary); font-size: .9rem; }
+  .pfi-points { list-style: none; margin: 18px 0 0; padding: 14px 16px; border: 1px solid var(--border-color); border-radius: 12px; display: grid; gap: 8px; font-size: .92rem; color: var(--text-secondary); }
+  .pfi-points strong { color: var(--text-primary); }
+  .pfi-more { margin: 34px 0 0; font-family: var(--font-display); font-size: 1.5rem; text-align: center; }
+  @media (max-width: 859px) { .pfi-order { display: block; width: 100%; box-sizing: border-box; } }
+</style>
+
+<%- include('partials/footer') %>
