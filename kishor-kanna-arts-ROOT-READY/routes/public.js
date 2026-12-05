@@ -8,6 +8,12 @@ const { chatLimiter, contactLimiter } = require('../services/limiters');
 
 module.exports = function registerPublicRoutes(app) {
 
+  // Clicking a Portfolio photo opens the order form already set to that photo's art type and size
+  // (the same link the Shop's "Order Now" button uses; the price is then worked out from the Pricing grid).
+  const portfolioOrderHref = function (category, size) {
+    return '/order?art_type=' + encodeURIComponent(category || '') + (size ? '&size=' + encodeURIComponent(size) : '');
+  };
+
 
   // =========================================================
   // PUBLIC ROUTES
@@ -29,6 +35,7 @@ module.exports = function registerPublicRoutes(app) {
     const staticUrls = [
       { loc: '/', priority: '1.0', changefreq: 'daily' },
       { loc: '/portfolio', priority: '0.9', changefreq: 'daily' },
+      { loc: '/our-portfolio', priority: '0.8', changefreq: 'weekly' },
       { loc: '/order', priority: '0.8', changefreq: 'monthly' },
       { loc: '/about', priority: '0.7', changefreq: 'monthly' },
       { loc: '/blog', priority: '0.7', changefreq: 'weekly' },
@@ -70,7 +77,7 @@ module.exports = function registerPublicRoutes(app) {
     const [
       featuredRaw, testimonialsRaw, videosRaw, services, offers, blocks,
       recentPosts, beforeAfterRaw, galleryPhotosRaw, instagramPhotosRaw,
-      artTypes, categoryCardsRaw, faqsRaw, occasions, howItWorks, stripRaw, portfolioTotal
+      artTypes, categoryCardsRaw, faqsRaw, occasions, howItWorks, stripRaw, artworkTotal, portfolioRaw, portfolioCount
     ] = await Promise.all([
       db.find('artworks', { featured: true }, { created_at: -1 }, 8),
       db.find('testimonials', { approved: true }, { created_at: -1 }, 6),
@@ -88,18 +95,34 @@ module.exports = function registerPublicRoutes(app) {
       db.getOccasions(),
       db.getHowItWorks(),
       db.find('artworks', {}, { created_at: -1 }, 30),
-      db.count('artworks')
+      db.count('artworks'),
+      db.find('portfolio_items', {}, { created_at: -1 }, 30),
+      db.count('portfolio_items')
     ]);
 
     const featured = withGridPrices(db.normalize(featuredRaw), services);
 
-    // Auto-scrolling portfolio strip: the newest artworks, Featured ones first. The price is the same one the Shop
-    // shows (Pricing grid for made-to-order pieces, own price for originals) and every tile opens /portfolio/<id>.
-    const stripPool = withGridPrices(db.normalize(stripRaw), services).filter(function (a) { return a && a.image; });
-    const portfolioStrip = stripPool.filter(function (a) { return a.featured; })
-      .concat(stripPool.filter(function (a) { return !a.featured; }))
-      .slice(0, 16)
-      .map(function (a) { return { id: a.id, title: a.title, category: a.category, size: a.size, price: a.price, image: a.image, artwork_mode: a.artwork_mode, sold: !!a.sold }; });
+    // Auto-scrolling portfolio strip. Normally it shows the Portfolio photos (Admin > Portfolio Photos), newest first;
+    // a tap opens the order form for that photo's art type + size. Until the first Portfolio photo is added it shows
+    // the newest Shop artworks (Featured first) exactly as before, so the homepage is never empty. Either way the
+    // price is the Pricing-grid price (originals keep their own), the same one the Shop shows.
+    const portfolioPool = withGridPrices(db.normalize(portfolioRaw), services).filter(function (p) { return p && p.image_url; });
+    let portfolioStrip, portfolioTotal, portfolioLink;
+    if (portfolioPool.length) {
+      portfolioStrip = portfolioPool.slice(0, 16).map(function (p) {
+        return { id: p.id, title: p.title || p.category, category: p.category, size: p.size, price: p.price, image: p.image_url, href: portfolioOrderHref(p.category, p.size) };
+      });
+      portfolioTotal = Math.max(Number(portfolioCount) || 0, portfolioPool.length);
+      portfolioLink = '/our-portfolio';
+    } else {
+      const stripPool = withGridPrices(db.normalize(stripRaw), services).filter(function (a) { return a && a.image; });
+      portfolioStrip = stripPool.filter(function (a) { return a.featured; })
+        .concat(stripPool.filter(function (a) { return !a.featured; }))
+        .slice(0, 16)
+        .map(function (a) { return { id: a.id, title: a.title, category: a.category, size: a.size, price: a.price, image: a.image, artwork_mode: a.artwork_mode, sold: !!a.sold, href: '/portfolio/' + a.id }; });
+      portfolioTotal = artworkTotal;
+      portfolioLink = '/portfolio';
+    }
     const testimonials = db.normalize(testimonialsRaw).map(t => ({ ...t, embed_url: videoEmbedUrl(t.video_url) }));
     const videos = db.normalize(videosRaw).map(v => ({ ...v, embed_url: videoEmbedUrl(v.video_url) }));
     const recentPostsNorm = db.normalize(recentPosts);
@@ -161,7 +184,25 @@ module.exports = function registerPublicRoutes(app) {
       };
     });
 
-    res.render('index', { featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions, howItWorks, portfolioStrip, portfolioTotal });
+    res.render('index', { featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions, howItWorks, portfolioStrip, portfolioTotal, portfolioLink });
+  }));
+
+  // The Portfolio page: a photo wall using the Portfolio photos (separate from the Shop photos). Price and size come from
+  // the same Pricing grid as the Shop; there is no order button - tapping a photo opens the order form for it.
+  app.get('/our-portfolio', ah(async (req, res) => {
+    const [raw, services, artTypes] = await Promise.all([
+      db.find('portfolio_items', {}, { created_at: -1 }, 300), getAllServices(), db.getArtTypes()
+    ]);
+    const items = withGridPrices(db.normalize(raw), services)
+      .filter(function (p) { return p && p.image_url; })
+      .map(function (p) { return Object.assign({}, p, { href: portfolioOrderHref(p.category, p.size) }); });
+    // Filter chips: art types in the shop's own order, only the ones that have photos (plus any older name still in use).
+    const counts = new Map();
+    items.forEach(function (p) { const k = String(p.category || '').trim(); if (k) counts.set(k.toLowerCase(), { name: k, count: ((counts.get(k.toLowerCase()) || {}).count || 0) + 1 }); });
+    const types = [];
+    (artTypes || []).forEach(function (t) { const c = counts.get(String(t).trim().toLowerCase()); if (c) { types.push({ name: String(t), count: c.count }); counts.delete(String(t).trim().toLowerCase()); } });
+    counts.forEach(function (c) { types.push(c); });
+    res.render('our-portfolio', { items, types });
   }));
 
   app.get('/portfolio', ah(async (req, res) => {
