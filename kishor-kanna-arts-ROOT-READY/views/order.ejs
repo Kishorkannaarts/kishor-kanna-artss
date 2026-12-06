@@ -1,5 +1,8 @@
 <% pageTitle = settings.seo_order_title || 'Order Now' %>
 <% pageDescription = settings.seo_order_description || `Order a custom hand-made portrait from ${settings.site_name} in a few simple steps — choose your art type, upload a photo, and see your price instantly.` %>
+<% /* Friend (referral) discount facts come from routes/orders.js. Display only: the server recomputes the real price. */ %>
+<% const _friendPct = (typeof friendDiscount !== 'undefined' && Number(friendDiscount) > 0) ? Number(friendDiscount) : 0; %>
+<% const _guestPct = (!_friendPct && typeof referralGuestPercent !== 'undefined' && Number(referralGuestPercent) > 0) ? Number(referralGuestPercent) : 0; %>
 <%- include('partials/header') %>
 
 <section class="section">
@@ -43,6 +46,33 @@
 
             <!-- STEP 1: Art type + size + contact -->
             <div class="wizard-panel active" data-panel="1">
+              <% if (_friendPct || _guestPct) { %>
+              <style>
+                .ord-ref { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--gold, #c99a3a); border-radius: 12px; background: var(--bg-secondary, #faf6f0); color: var(--text-primary, #221a16); font-size: .9rem; line-height: 1.45; }
+                @supports (color: color-mix(in srgb, red 50%, blue)) { .ord-ref { background: color-mix(in srgb, var(--gold, #c99a3a) 14%, var(--bg-primary, #fff)); } }
+                .ord-ref__ic { flex: none; font-size: 1.15rem; line-height: 1.3; }
+                .ord-ref__txt { min-width: 0; }
+                .ord-ref a { color: var(--accent, #b5451b); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+                [data-theme="dark"] .ord-ref a { color: var(--color-gold-light, #E4C878); }
+              </style>
+              <% } %>
+              <% if (_friendPct) { %>
+              <p class="ord-ref ord-ref--friend" id="friendDiscountNote">
+                <span class="ord-ref__ic" aria-hidden="true">🎁</span>
+                <span class="ord-ref__txt">
+                  <% if ((Number(offerDiscount) || 0) > _friendPct) { %>
+                    <strong>You get <%= Number(offerDiscount) %>% off</strong> your first order. Today's offer beats your <%= _friendPct %>% friend discount.
+                  <% } else { %>
+                    <strong>Friend discount: <%= _friendPct %>% off</strong> your first order, applied automatically.
+                  <% } %>
+                </span>
+              </p>
+              <% } else if (_guestPct) { %>
+              <p class="ord-ref ord-ref--guest" id="friendLoginNote">
+                <span class="ord-ref__ic" aria-hidden="true">🎁</span>
+                <span class="ord-ref__txt">Invited by a friend? <a href="/account/login?next=<%= encodeURIComponent(typeof referralLoginNext !== 'undefined' && referralLoginNext ? referralLoginNext : '/order') %>">Log in first</a> to get <strong><%= _guestPct %>% off</strong> your first order.</span>
+              </p>
+              <% } %>
               <% const _orig = (typeof originalArtwork !== 'undefined' && originalArtwork) ? originalArtwork : null; %>
               <% if (_orig) { %>
                 <input type="hidden" name="artwork_id" value="<%= _orig.id %>">
@@ -286,6 +316,11 @@
   <% } %>
   const servicesData = <%- safeJson(services || []) %>;
   const offerDiscount = <%- offerDiscount || 0 %>;
+  // A referred friend's first-order discount (0 = not eligible or not logged in). This mirrors the
+  // server rule in routes/orders.js for the live preview only: the better of the site-wide offer and
+  // the friend discount applies, and a valid coupon code replaces both. The server recomputes the price.
+  const friendDiscount = <%- _friendPct %>;
+  const baseDiscount = Math.max(offerDiscount, friendDiscount);
   // Frame / people / express / custom / worldwide-delivery charges come from the
   // admin panel. KKAPricing (pricing-core.js) is the SAME calculator the server
   // uses to charge the order, so this preview always matches the final price.
@@ -339,7 +374,7 @@
       customRequirements: !!(customReqCheck && customReqCheck.checked),
       express: !!(expressCheck && expressCheck.checked),
       country: countrySelect ? countrySelect.value : '',
-      discountPercent: couponDiscount || offerDiscount
+      discountPercent: couponDiscount || baseDiscount
     }, PRICING_CFG);
   }
 
@@ -360,7 +395,11 @@
     if (r.framePrice) row('Frame', '+ ' + rupee(r.framePrice));
     if (r.customFee) row('Custom requirements', '+ ' + rupee(r.customFee));
     if (r.expressFee) row('Express priority', '+ ' + rupee(r.expressFee));
-    if (r.discountAmount) row('Discount (' + r.discountPercent + '% off)', '− ' + rupee(r.discountAmount));
+    if (r.discountAmount) {
+      // Name the friend discount so a referred friend can see it was applied (a coupon or the site-wide offer keeps the plain label).
+      const isFriendDiscount = !couponDiscount && friendDiscount > 0 && friendDiscount >= offerDiscount && r.discountPercent === friendDiscount;
+      row((isFriendDiscount ? 'Friend discount (' : 'Discount (') + r.discountPercent + '% off)', '− ' + rupee(r.discountAmount));
+    }
     if (r.shippingKnown) row('Delivery to ' + (countrySelect ? countrySelect.value : '') + ' (' + r.shippingZone + ')', r.shippingCharge ? '+ ' + rupee(r.shippingCharge) : 'Free');
   }
 
