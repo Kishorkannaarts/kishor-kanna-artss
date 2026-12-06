@@ -2,6 +2,7 @@
 const bcrypt = require('bcryptjs');
 const db = require('../../db');
 const referral = require('../../referral');
+const refer = require('../../services/refer');
 const { ORDER_STATUSES, ah, csrfCheck, memoryUpload, requireAdmin, safeEqual, uploadImage } = require('../../services/helpers');
 const { loginLimiter } = require('../../services/limiters');
 
@@ -384,7 +385,37 @@ module.exports = function registerAdminCoreRoutes(app) {
       referrer_email: byId[r.referrer_id] ? byId[r.referrer_id].email : '',
     }));
     const { rewardAmount, discountPercent } = await referral.getReferralSettings();
-    res.render('admin/referrals', { referrals: rows, rewardAmount, discountPercent });
+    res.render('admin/referrals', {
+      referrals: rows, rewardAmount, discountPercent,
+      picture: refer.pictureOf(res.locals.settings),
+      pictureFlash: ['saved', 'failed', 'badfile'].includes(req.query.picture) ? req.query.picture : '',
+      cloudinaryReady: !!process.env.CLOUDINARY_CLOUD_NAME
+    });
+  }));
+
+  // The picture on the Refer & Earn card (the place where the two friends are in the design). Upload a new one,
+  // choose which part stays visible, or remove it to go back to the card's own drawing.
+  app.post('/admin/referrals/picture', requireAdmin, (req, res, next) => {
+    memoryUpload.single('refer_image')(req, res, (err) => {
+      if (err) return res.redirect('/admin/referrals?picture=badfile'); // not an image, or larger than 15 MB
+      next();
+    });
+  }, csrfCheck, ah(async (req, res) => {
+    const b = req.body || {};
+    await db.setSetting('refer_image_focus', ['top', 'center', 'bottom'].includes(b.refer_image_focus) ? b.refer_image_focus : 'top');
+    let flag = 'saved';
+    if (b.remove_picture === 'on') {
+      await db.setSetting('refer_image_url', '');
+    } else if (req.file) {
+      try {
+        const url = await uploadImage(req.file, 'refer');
+        if (url) await db.setSetting('refer_image_url', url); else flag = 'failed';
+      } catch (e) {
+        flag = (e && e.message === 'INVALID_FILE_TYPE') ? 'badfile' : 'failed';
+        if (flag === 'failed') console.error('[refer picture] upload failed:', e && e.message);
+      }
+    }
+    res.redirect('/admin/referrals?picture=' + flag);
   }));
 
   app.post('/admin/referrals/settings', requireAdmin, ah(async (req, res) => {
