@@ -310,6 +310,7 @@ module.exports = function registerAdminContentRoutes(app) {
         sections: homeConfig.getSections(st),
         defs: homeConfig.SECTION_DEFS.reduce((o, d) => { o[d.key] = { label: d.label, info: d.info, hasHead: !!d.hasHead, hasSub: !!d.hasSub, hasBtn: !!d.hasBtn }; return o; }, {}),
         hero: homeConfig.getHero(st),
+        heroMax: homeConfig.HERO_MAX_CHECKS,
         why: homeConfig.getWhy(st),
         icons: siteLayout.ICONS,
         cloudinaryReady: !!process.env.CLOUDINARY_CLOUD_NAME
@@ -321,13 +322,13 @@ module.exports = function registerAdminContentRoutes(app) {
     const b = req.body || {};
     const st = res.locals.settings;
     await db.setSetting('home_sections_json', JSON.stringify(homeConfig.sanitizeSections(parseJsonField(b.sections_json), st)));
-    await db.setSetting('home_hero_json', JSON.stringify(homeConfig.sanitizeHero(parseJsonField(b.hero_json), st)));
+    await db.setSetting(homeConfig.HERO_KEY, JSON.stringify(homeConfig.sanitizeHero(parseJsonField(b.hero_json))));
     await db.setSetting('why_items_json', JSON.stringify(homeConfig.sanitizeWhy(parseJsonField(b.why_json))));
     res.redirect('/admin/homepage-builder?saved=1');
   }));
 
   app.post('/admin/homepage-builder/reset', requireAdmin, ah(async (req, res) => {
-    for (const k of ['home_sections_json', 'home_hero_json', 'why_items_json']) await db.setSetting(k, '');
+    for (const k of ['home_sections_json', homeConfig.HERO_KEY, 'home_hero_json', 'why_items_json']) await db.setSetting(k, '');   // 'home_hero_json' is the old, unused name
     res.redirect('/admin/homepage-builder?reset=1');
   }));
 
