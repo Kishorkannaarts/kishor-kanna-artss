@@ -19,7 +19,7 @@ module.exports = function registerLeadRoutes(app) {
       rows: leads.map(l => [when(l.created_at), l.name || '', [l.email, l.phone].filter(Boolean).join(' / '), l.source || '', (l.message || '').slice(0, 120),
         { html: `<form method="POST" action="/admin/leads/${l._id}" style="display:flex;gap:4px;flex-wrap:wrap;">
           <select name="status">${STATUSES.map(s => `<option ${l.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
-          <input type="date" name="follow_up_date" value="${escapeHtml(l.follow_up_date || '')}" ${l.follow_up_date && l.follow_up_date <= today && !['converted','lost'].includes(l.status) ? 'style="border-color:#e74c3c"' : ''}>
+          <input type="date" name="follow_up_date" value="${escapeHtml(l.follow_up_date || '')}" ${l.follow_up_date && l.follow_up_date <= today && !['converted','lost'].includes(l.status) ? 'style="border-color:var(--danger)"' : ''}>
           <input name="note" placeholder="Note" maxlength="200">
           <button class="btn btn-primary btn-sm">Save</button></form>` }])
     });

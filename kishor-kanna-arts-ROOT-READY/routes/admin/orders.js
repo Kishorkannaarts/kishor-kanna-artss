@@ -12,6 +12,7 @@ const orderflow = require('../../services/orderflow');
 const ledger = require('../../services/ledger');
 const originals = require('../../services/originals');
 const { dispatchBlocked } = require('../../services/pure');
+const dashboard = require('../../services/dashboard');
 
 module.exports = function registerAdminOrdersRoutes(app) {
 
@@ -28,16 +29,30 @@ module.exports = function registerAdminOrdersRoutes(app) {
       filter.$or = [{ order_code: re }, { name: re }, { phone: re }, { email: re }];
     }
     const sortOpt = sort === 'oldest' ? { created_at: 1 } : { created_at: -1 };
-    const allMatching = db.normalize(await db.find('orders', filter, sortOpt));
+    // ?show= and ?month= come from the Dashboard cards. They use the SAME rules as the Dashboard numbers
+    // (services/dashboard.js), so a card that says 3 opens a list of exactly 3 orders.
+    const show = dashboard.SHOW_LABELS[req.query.show] ? String(req.query.show) : '';
+    const month = dashboard.isMonthKey(req.query.month) ? String(req.query.month) : '';
+    const needsAllMoney = show === 'unpaid';        // "money still to collect" must look at every order's payments
+    let matching = db.normalize(await db.find('orders', filter, sortOpt));
+    // The payment ledger (UPI checks, Razorpay) is where orders on the UPI workflow keep what was paid.
+    const loadLedger = (ids) => (needsAllMoney
+      ? db.find('payment_transactions', {}, { created_at: 1 }, 0, { order_id: 1, type: 1, amount_minor: 1 })
+      : db.find('payment_transactions', { order_id: { $in: ids } }, { created_at: 1 }, 0, { order_id: 1, type: 1, amount_minor: 1 })
+    ).catch(() => []);
+    const ledAll = needsAllMoney ? dashboard.ledgerIndex(await loadLedger([])) : null;
+    if (show || month) matching = dashboard.filterOrders(matching, { show, month }, { today: dashboard.istDay(new Date()), led: ledAll || {} });
     const perPage = 20;
-    const totalMatching = allMatching.length;
+    const totalMatching = matching.length;
     const pages = Math.max(1, Math.ceil(totalMatching / perPage));
     const page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
-    const orders = allMatching.slice((page - 1) * perPage, page * perPage);
+    const pageOrders = matching.slice((page - 1) * perPage, page * perPage);
+    const ledPage = ledAll || dashboard.ledgerIndex(await loadLedger(pageOrders.map((o) => o.id)));
+    const orders = pageOrders.map((o) => Object.assign({}, o, { _money: dashboard.moneyOf(o, ledPage[o.id]), _placed: dashboard.istStamp(o.created_at) }));
     const everyOrder = db.normalize(await db.find('orders', {}, { created_at: -1 }, 0, { status: 1 }));
     const statusTotals = { all: everyOrder.length };
     ORDER_STATUSES.forEach(st => { statusTotals[st] = everyOrder.filter(o => o.status === st).length; });
-    res.render('admin/orders', { orders, q, status, sort, statuses: ORDER_STATUSES, statusTotals, page, pages, totalMatching,
+    res.render('admin/orders', { orders, q, status, sort, show, month, showText: dashboard.showLabel(show, month), statuses: ORDER_STATUSES, statusTotals, page, pages, totalMatching,
       notice: String(req.query.notice || '').slice(0, 300), noticeWarn: req.query.warn === '1' });
   }));
 

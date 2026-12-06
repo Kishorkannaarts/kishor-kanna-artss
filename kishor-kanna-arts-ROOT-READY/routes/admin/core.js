@@ -6,6 +6,7 @@ const refer = require('../../services/refer');
 const { ORDER_STATUSES, ah, csrfCheck, memoryUpload, requireAdmin, safeEqual, uploadImage } = require('../../services/helpers');
 const { loginLimiter } = require('../../services/limiters');
 const { cleanNumber } = require('../../services/pure');
+const dashboard = require('../../services/dashboard');
 
 module.exports = function registerAdminCoreRoutes(app) {
 
@@ -72,98 +73,49 @@ module.exports = function registerAdminCoreRoutes(app) {
 
   app.post('/admin/logout', requireAdmin, (req, res) => req.session.destroy(() => { res.clearCookie('connect.sid'); res.redirect('/admin/login'); }));
 
+  // The Dashboard. All the counting lives in services/dashboard.js (one definition per number, shared with the Orders page
+  // filters), so every card opens a list with exactly that many rows. Dates and the greeting use India time.
   app.get('/admin/dashboard', requireAdmin, ah(async (req, res) => {
-    const counts = {
-      artworks:     await db.count('artworks'),
-      orders:       await db.count('orders'),
-      newOrders:    await db.count('orders', { status: 'Received' }),
-      messages:     await db.count('messages', { read: false }),
-      testimonials: await db.count('testimonials', { approved: false }),
-      subscribers:  await db.count('newsletter')
-    };
-    const recentOrders = db.normalize(await db.find('orders', {}, { created_at: -1 }, 5));
-
-    const allOrders = db.normalize(await db.find('orders', {}, { created_at: -1 }));
-    let totalReceived = 0, totalPending = 0, totalExpenses = 0;
-    allOrders.forEach(o => {
-      const adv = parseFloat(o.advance_amount) || 0;
-      const bal = parseFloat(o.balance_amount) || 0;
-      const exp = parseFloat(o.expenses) || 0;
-      if (o.advance_amount) { if (o.advance_paid) totalReceived += adv; else totalPending += adv; }
-      if (o.balance_amount) { if (o.balance_paid) totalReceived += bal; else totalPending += bal; }
-      totalExpenses += exp;
-    });
-    const finance = { totalReceived, totalPending, totalExpenses, totalProfit: totalReceived - totalExpenses };
-
-    // Order status breakdown (for the dashboard bar chart)
-    const statusList = ORDER_STATUSES;
-    const statusCounts = statusList
-      .map(s => ({ status: s, count: allOrders.filter(o => o.status === s).length }))
-      .filter(s => s.count > 0);
-    const maxStatusCount = Math.max(1, ...statusCounts.map(s => s.count));
-
-    // Orders placed per day, last 14 days
-    const days = [];
-    for (let i = 13; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const key = d.toISOString().slice(0, 10);
-      const count = allOrders.filter(o => String(o.created_at || '').slice(0, 10) === key).length;
-      days.push({ label: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }), count });
-    }
-    const maxDayCount = Math.max(1, ...days.map(d => d.count));
-
-    // Orders needing admin follow-up
     const now = new Date();
-    const soon = new Date(now.getTime() + 3 * 86400000);
-    const needsAttention = allOrders.filter(o => {
-      if (o.status === 'Delivered' || o.status === 'Cancelled') return false;
-      if (o.advance_amount && !o.advance_paid) return true;
-      if (o.balance_amount && !o.balance_paid) return true;
-      if (o.final_artwork_image && !o.customer_confirmed) return true;
-      if (o.delivery_date) { const dd = new Date(o.delivery_date); if (dd >= now && dd <= soon) return true; }
-      return false;
-    }).slice(0, 8).map(o => {
-      let reason = 'Delivery date coming up';
-      if (o.advance_amount && !o.advance_paid) reason = 'Advance payment pending';
-      else if (o.balance_amount && !o.balance_paid) reason = 'Balance payment pending';
-      else if (o.final_artwork_image && !o.customer_confirmed) reason = 'Awaiting customer confirmation';
-      return { ...o, reason };
-    });
+    const today = dashboard.istDay(now);
+    // A side collection that fails to load must not take the whole Dashboard down: that number just shows 0.
+    const safe = (p, fallback) => Promise.resolve(p).catch((e) => { console.error('[dashboard] could not load a number:', e && e.message); return fallback; });
 
-    // This month vs last month (orders placed + money received on those orders)
-    const ym = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-    const thisKey = ym(new Date());
-    const lastD = new Date(); lastD.setDate(1); lastD.setMonth(lastD.getMonth() - 1);
-    const lastKey = ym(lastD);
-    const monthStats = (key) => {
-      const list = allOrders.filter(o => String(o.created_at || '').slice(0, 7) === key);
-      let received = 0;
-      list.forEach(o => {
-        if (o.advance_amount && o.advance_paid) received += parseFloat(o.advance_amount) || 0;
-        if (o.balance_amount && o.balance_paid) received += parseFloat(o.balance_amount) || 0;
-      });
-      return { orders: list.length, received };
+    const [orders, ledgerRows, pendingPayments, unreadMessages, pendingReviews, pendingGallery, refundRequests, parcelClaims, failedEmails,
+      artworks, customers, subscribers, leads, walletRows, offer, coupons] = await Promise.all([
+      db.find('orders', {}, { created_at: -1 }).then(db.normalize),
+      safe(db.find('payment_transactions', {}, { created_at: 1 }, 0, { order_id: 1, type: 1, amount_minor: 1, created_at: 1 }), []),
+      safe(db.count('manual_payments', { status: 'awaiting' }), 0),                       // UPI payments waiting for your bank check
+      safe(db.count('messages', { read: false }), 0),
+      safe(db.count('testimonials', { approved: false }), 0),
+      safe(db.count('gallery_photos', { approved: false }), 0),
+      safe(db.count('refund_requests', { status: { $in: ['requested', 'approved'] } }), 0),
+      safe(db.count('parcel_claims', { status: 'open' }), 0),
+      safe(db.count('outbox', { status: 'failed' }), 0),
+      safe(db.count('artworks'), 0),
+      safe(db.count('customers'), 0),
+      safe(db.count('newsletter'), 0),
+      safe(db.find('leads', { status: { $nin: ['converted', 'lost'] } }, { follow_up_date: 1 }, 500, { follow_up_date: 1 }), []),
+      safe(db.find('customers', { wallet_balance: { $gt: 0 } }, { created_at: -1 }, 0, { wallet_balance: 1 }), []),
+      safe(db.findOne('offers', { active: true }, { created_at: -1 }), null),
+      safe(db.find('coupons', {}, { created_at: -1 }), [])
+    ]);
+
+    const extra = {
+      pendingPayments, unreadMessages, pendingReviews, pendingGallery, failedEmails,
+      refundWork: refundRequests + parcelClaims,
+      leadsDue: leads.filter((l) => l.follow_up_date && dashboard.dayOnly(l.follow_up_date) && dashboard.dayOnly(l.follow_up_date) <= today).length
     };
-    const thisMonth = monthStats(thisKey), lastMonth = monthStats(lastKey);
+    const d = dashboard.buildDashboard({ now, orders, ledgerRows, statuses: ORDER_STATUSES, extra });
 
-    // Work that is open right now, grouped the way an artist thinks about it
-    const open = allOrders.filter(o => o.status !== 'Delivered' && o.status !== 'Cancelled');
-    const todo = {
-      toConfirm:       allOrders.filter(o => o.status === 'Received').length,
-      advancePending:  open.filter(o => o.advance_amount && !o.advance_paid).length,
-      inProgress:      allOrders.filter(o => o.status === 'In Progress').length,
-      awaitingCustomer: open.filter(o => o.final_artwork_image && !o.customer_confirmed).length,
-      balancePending:  open.filter(o => o.balance_amount && !o.balance_paid).length,
-      toShip:          allOrders.filter(o => o.status === 'Customer Confirmed' || o.status === 'Packing').length,
-      toReview:        allOrders.filter(o => o.status === 'Delivered' && !o.review_requested).length
+    // The "shop at a glance" row: things that are not tasks, but you want to know. Each one links to where you change it.
+    const liveCoupons = coupons.filter((c) => c.active && (!c.expires_at || dashboard.dayOnly(c.expires_at) >= today) && (!c.max_uses || (c.used_count || 0) < c.max_uses)).length;
+    const shop = {
+      artworks, customers, subscribers, liveCoupons,
+      walletOwed: Math.round(walletRows.reduce((sum, c) => sum + (parseFloat(c.wallet_balance) || 0), 0) * 100) / 100,
+      offerTitle: offer ? String(offer.title || 'Live offer') : ''
     };
-    const upcoming = open
-      .filter(o => o.delivery_date)
-      .sort((a, b) => new Date(a.delivery_date) - new Date(b.delivery_date))
-      .slice(0, 5);
-
-    res.render('admin/dashboard', { counts, recentOrders, finance, statusCounts, maxStatusCount, days, maxDayCount, needsAttention, thisMonth, lastMonth, todo, upcoming });
+    res.render('admin/dashboard', { d, shop });
   }));
 
   // ---- Analytics ----
@@ -177,30 +129,19 @@ module.exports = function registerAdminCoreRoutes(app) {
     const allOrders = db.normalize(await db.find('orders', {}, { created_at: -1 }));
     const allCustomers = db.normalize(await db.find('customers', {}, { created_at: -1 }));
 
-    // Last 6 months, oldest to newest
+    // Last 6 months (India calendar months), oldest to newest
     const monthKeys = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(1);
-      d.setMonth(d.getMonth() - i);
-      monthKeys.push({ key: d.toISOString().slice(0, 7), label: d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }) });
-    }
+    for (let key = dashboard.istMonth(new Date()), i = 0; i < 6; i++, key = dashboard.previousMonth(key)) monthKeys.unshift({ key, label: dashboard.monthShort(key) });
 
-    const revenueByMonth = monthKeys.map(m => {
-      let total = 0;
-      allOrders.forEach(o => {
-        const monthKey = String(o.created_at || '').slice(0, 7);
-        if (monthKey !== m.key) return;
-        if (o.advance_amount && o.advance_paid) total += parseFloat(o.advance_amount) || 0;
-        if (o.balance_amount && o.balance_paid) total += parseFloat(o.balance_amount) || 0;
-      });
-      return { label: m.label, total };
-    });
+    // Money collected in each month, counted the same way as the Dashboard (payment ledger + the older paid ticks, each payment once).
+    const ledgerRows = await db.find('payment_transactions', {}, { created_at: 1 }, 0, { order_id: 1, type: 1, amount_minor: 1, created_at: 1 }).catch(() => []);
+    const led = dashboard.ledgerIndex(ledgerRows);
+    const revenueByMonth = monthKeys.map(m => ({ label: m.label, total: Math.max(0, dashboard.monthReceived(m.key, allOrders, ledgerRows, led)) }));
     const maxMonthRevenue = Math.max(1, ...revenueByMonth.map(m => m.total));
 
     const customersByMonth = monthKeys.map(m => ({
       label: m.label,
-      count: allCustomers.filter(c => String(c.created_at || '').slice(0, 7) === m.key).length
+      count: allCustomers.filter(c => dashboard.istMonth(c.created_at) === m.key).length
     }));
     const maxMonthCustomers = Math.max(1, ...customersByMonth.map(m => m.count));
 

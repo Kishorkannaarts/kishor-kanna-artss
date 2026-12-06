@@ -2,6 +2,7 @@
 const db = require('../../db');
 const audit = require('../../services/audit');
 const { ah, csrfCheck, requireAdmin } = require('../../services/helpers');
+const dashboard = require('../../services/dashboard');
 
 const STAGES = ['Not started', 'Sketching', 'Painting', 'Detailing', 'Finishing / drying', 'Ready for QC', 'QC passed'];
 const QC_ITEMS = [
@@ -18,7 +19,7 @@ module.exports = function registerProductionRoutes(app) {
 
   app.get('/admin/production', requireAdmin, ah(async (req, res) => {
     const all = db.normalize(await db.find('orders', { advance_paid: true }, { created_at: -1 }));
-    const today = new Date().toISOString().slice(0, 10);
+    const today = dashboard.istDay(new Date());   // India's today (the server clock runs on UTC), same as the Dashboard's "Running late" card
     const active = all.filter(o => !DONE.includes(o.status) && o.order_type !== 'original').map(o => {
       const due = o.due_date || o.delivery_date || '';
       return Object.assign({}, o, { _due: due, _overdue: !!due && due < today, _stage: o.production_stage || 'Not started' });
