@@ -7,6 +7,7 @@
 //  - until the first Portfolio photo exists, the strip falls back to the newest Shop artworks (Featured first).
 //  - the Portfolio page (/our-portfolio) and the admin page that feeds it.
 //  - every "Portfolio" link (banner button, menu, footer) opens the Portfolio page; Shop links stay on the Shop.
+//  - the homepage Instagram gallery (swiping carousel): newest 12 photos, reel links kept, admin add/delete.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('module');
@@ -72,7 +73,7 @@ Module._load = function (request, parent, isMain) { return Object.prototype.hasO
 
 const art = (i, o) => Object.assign({ _id: 'a' + i, title: 'Piece ' + i, category: 'Pencil Art', size: 'A4', image: 'https://res.cloudinary.com/x/image/upload/p' + i + '.jpg', price: '999999', artwork_mode: 'commission', featured: false, created_at: new Date(2026, 0, 100 - i) }, o || {});
 const shot = (i, o) => Object.assign({ _id: 'p' + i, title: '', category: 'Pencil Art', size: 'A4', image_url: 'https://res.cloudinary.com/x/image/upload/shot' + i + '.jpg', created_at: new Date(2026, 5, 100 - i).toISOString() }, o || {});
-let artworks = [], portfolio = [], cards = [];
+let artworks = [], portfolio = [], cards = [], instagram = [];
 const settingsLog = [];           // every db.setSetting(key, value) the routes make
 const fakeDb = {
   ObjectId: class { },
@@ -84,14 +85,15 @@ const fakeDb = {
       return limit ? r.slice(0, limit) : r;
     }
     if (col === 'portfolio_items') { const r = portfolio.slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); return limit ? r.slice(0, limit) : r; }
+    if (col === 'instagram_gallery') { const r = instagram.slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); return limit ? r.slice(0, limit) : r; }
     if (col === 'category_cards') return cards;
     if (col === 'services') return [{ _id: 's1', title: 'Pencil Art', prices: { A4: '1500', A3: '2500' }, created_at: new Date() }, { _id: 's2', title: 'Blood Art', prices: { A2: '4000' }, created_at: new Date() }];
     return [];
   },
   async count(col) { return col === 'artworks' ? artworks.length : (col === 'portfolio_items' ? portfolio.length : 0); },
-  async insertOne(col, doc) { if (col === 'portfolio_items') portfolio.push(Object.assign({ _id: 'n' + portfolio.length + '_' + Math.random().toString(36).slice(2, 6), created_at: new Date().toISOString() }, doc)); return doc; },
+  async insertOne(col, doc) { if (col === 'instagram_gallery') instagram.push(Object.assign({ _id: 'ig' + instagram.length + '_' + Math.random().toString(36).slice(2, 6), created_at: new Date().toISOString() }, doc)); if (col === 'portfolio_items') portfolio.push(Object.assign({ _id: 'n' + portfolio.length + '_' + Math.random().toString(36).slice(2, 6), created_at: new Date().toISOString() }, doc)); return doc; },
   async updateById(col, id, set) { const d = portfolio.find(x => x._id === id); if (col === 'portfolio_items' && d) Object.assign(d, set); },
-  async deleteById(col, id) { if (col === 'portfolio_items') portfolio = portfolio.filter(x => x._id !== id); },
+  async deleteById(col, id) { if (col === 'portfolio_items') portfolio = portfolio.filter(x => x._id !== id); if (col === 'instagram_gallery') instagram = instagram.filter(x => x._id !== id); },
   async getArtTypes() { return ['Pencil Art', 'Colour Art', 'Blood Art']; }, async getSizes() { return ['A5', 'A4', 'A3', 'A2', 'Custom']; },
   async getOccasions() { return []; }, async getHowItWorks() { return []; },
   async findOne() { return null; }, async findById(col, id) { return (col === 'portfolio_items' ? portfolio : (col === 'artworks' ? artworks : [])).find(x => x._id === id) || null; }, async setSetting(k, v) { settingsLog.push([k, v]); }, async getAllSettings() { return {}; }
@@ -105,11 +107,11 @@ require('../routes/public')(fakeApp);
 require('../routes/admin/content')(fakeApp);
 
 // Runs a route's final handler (the earlier ones are login/upload/security checks, covered elsewhere).
-async function call(key, { body = {}, files, params = {}, query = {} } = {}) {
+async function call(key, { body = {}, files, file, params = {}, query = {} } = {}) {
   const out = { rendered: null, redirected: null };
   const res = { locals: { sizes: ['A5', 'A4', 'A3', 'A2', 'Custom'], artTypes: ['Pencil Art', 'Colour Art', 'Blood Art'], siteUrl: 'https://shop.test' }, render(view, data) { out.rendered = { view, data }; }, redirect(u) { out.redirected = u; }, status(c) { out.status = c; return res; } };
   const chain = routes[key]; assert.ok(chain, 'route registered: ' + key);
-  await new Promise((resolve, reject) => { const r = chain[chain.length - 1]({ query, params, body, files, session: { isAdmin: true } }, res, (e) => e ? reject(e) : resolve()); if (r && r.then) r.then(resolve, reject); else resolve(); });
+  await new Promise((resolve, reject) => { const r = chain[chain.length - 1]({ query, params, body, files, file, session: { isAdmin: true } }, res, (e) => e ? reject(e) : resolve()); if (r && r.then) r.then(resolve, reject); else resolve(); });
   return out;
 }
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
@@ -334,4 +336,52 @@ test('banner button and footer "Portfolio" link open the Portfolio page; every S
   const nav = read('views/partials/main-nav-links.ejs');
   assert.ok(nav.includes('href="/portfolio?category='));                                             // Shop menu: art types -> Shop
   assert.ok(nav.includes("item.url || '/portfolio'"));                                               // ...and "View All Portraits" -> Shop
+});
+
+// ---------------- Instagram gallery (homepage carousel) ----------------
+const ig = (i, o) => Object.assign({ _id: 'g' + i, image_url: 'https://res.cloudinary.com/x/image/upload/ig' + i + '.jpg', caption: 'Reel ' + i, link_url: 'https://www.instagram.com/reel/R' + i + '/', created_at: new Date(2026, 5, i).toISOString() }, o || {});
+
+test('home page feeds the Instagram carousel the 12 newest photos, with the fields the page reads', async () => {
+  artworks = []; portfolio = []; instagram = [];
+  for (let i = 1; i <= 15; i++) instagram.push(ig(i));
+  const r = (await call('GET /')).rendered;
+  const list = r.data.instagramPhotos;
+  assert.equal(list.length, 12);                                              // a carousel of 12 is plenty; more would only make the dots long
+  assert.equal(list[0].id, 'g15');                                            // newest first
+  assert.equal(list[11].id, 'g4');
+  assert.ok(list.every(x => x.image_url && x.link_url && x.caption));        // image_url / link_url / caption = what Admin saves
+  instagram = [];
+  assert.deepEqual((await call('GET /')).rendered.data.instagramPhotos, []);  // none: the section hides itself
+});
+
+test('admin Instagram Gallery: add a photo with its reel link, list it, delete it', async () => {
+  instagram = []; uploads = 0;
+  let r = await call('POST /admin/instagram-gallery/save', { body: { caption: 'Baby Krishna reel', link_url: 'https://www.instagram.com/reel/ABC123/' }, file: png() });
+  assert.equal(r.redirected, '/admin/instagram-gallery');
+  assert.equal(instagram.length, 1);
+  assert.equal(instagram[0].caption, 'Baby Krishna reel');
+  assert.equal(instagram[0].link_url, 'https://www.instagram.com/reel/ABC123/');
+  assert.match(instagram[0].image_url, /^https:\/\/res\.cloudinary\.com/);
+  await call('POST /admin/instagram-gallery/save', { body: { caption: '', link_url: '' }, file: png() });          // no link typed = profile (decided by the page)
+  assert.equal(instagram.length, 2); assert.equal(instagram[1].link_url, '');
+  await call('POST /admin/instagram-gallery/save', { body: { caption: 'x' } });                                    // no picture: nothing stored
+  assert.equal(instagram.length, 2);
+  const list = (await call('GET /admin/instagram-gallery')).rendered;
+  assert.equal(list.view, 'admin/instagram-gallery'); assert.equal(list.data.photos.length, 2);
+  await call('POST /admin/instagram-gallery/:id/delete', { params: { id: instagram[0]._id } });
+  assert.equal(instagram.length, 1);
+  instagram = [];
+});
+
+test('Instagram carousel page: reads the saved field names, only opens http(s) links, never crops, keeps working without JavaScript', () => {
+  const v = read('views/partials/home/instagram.ejs');
+  assert.ok(v.includes('p.image_url || p.image'));                           // the old section read p.image, which Admin never saves = blank pictures
+  assert.ok(v.includes('/^https?:\\/\\//i.test(link)'));                     // a saved link that is not http(s) is never used as an address
+  assert.ok(v.includes('target="_blank" rel="noopener noreferrer"'));       // the reel opens in a new tab, safely
+  assert.ok(v.includes('object-fit: contain'));                              // the picture is shown whole
+  assert.ok(v.includes('.igc:not(.is-js)'));                                 // no-JavaScript fallback: a swipeable row
+  assert.ok(v.includes('prefers-reduced-motion'));                           // no auto-scroll for people who asked for less motion
+  assert.ok(/class="igc-pause"/.test(v));                                    // pause button for the auto-scroll
+  assert.ok(!/instagramPhotos\.forEach/.test(v));                            // old markup is gone
+  assert.ok(read('views/admin/instagram-gallery.ejs').includes('Copy link'));  // admin explains how to get the reel link
 });
