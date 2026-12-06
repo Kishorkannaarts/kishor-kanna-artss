@@ -1,0 +1,93 @@
+<%- include('partials/header') %>
+
+<section class="section rfp-section">
+  <div class="container">
+    <%- include('partials/refer-card', {
+      rfCopy: copy,
+      rfCode: customer ? customer.referral_code : '',
+      rfShare: share,
+      rfPicture: picture,
+      rfHeading: 'h1',
+      rfNext: '/refer-and-earn'
+    }) %>
+
+    <div class="rf rfp">
+      <% if (customer) { %>
+        <div class="rfp-stats" aria-label="Your referrals so far">
+          <div class="rfp-stat"><strong><%= stats.invited %></strong><span>Friends invited</span></div>
+          <div class="rfp-stat"><strong><%= stats.rewarded %></strong><span>Rewards credited</span></div>
+          <div class="rfp-stat"><strong>&#8377;<%= customer.wallet_balance || 0 %></strong><span>In your wallet</span></div>
+        </div>
+        <p class="rfp-more"><a href="/account/referrals">See all my referrals and wallet &rarr;</a></p>
+      <% } %>
+
+      <h2 class="rfp-h">How it works</h2>
+      <ol class="rfp-steps">
+        <% copy.steps.forEach(function (s, i) { %>
+          <li class="rfp-step">
+            <span class="rfp-ic" aria-hidden="true">
+              <% if (s.icon === 'share') { %>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/></svg>
+              <% } else if (s.icon === 'gift') { %>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="18" height="12" rx="2"/><path d="M12 9v12M3 14h18"/><path d="M12 9c-1.6-4.4-6-4.2-6-1.6S10.4 9 12 9zm0 0c1.6-4.4 6-4.2 6-1.6S13.6 9 12 9z"/></svg>
+              <% } else { %>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6.5A1.5 1.5 0 0 1 5.5 5H17v3"/><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M16 14h2.2"/></svg>
+              <% } %>
+            </span>
+            <div>
+              <p class="rfp-eyebrow">Step <%= i + 1 %></p>
+              <h3><%= s.title %></h3>
+              <p><%= s.text %></p>
+            </div>
+          </li>
+        <% }) %>
+      </ol>
+
+      <ul class="rfp-notes">
+        <% copy.notes.forEach(function (n) { %><li><%= n %></li><% }) %>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<style>
+.rfp-section { padding-top: 34px; }
+.rfp { margin-top: 26px; }
+.rfp-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.rfp-stat {
+  padding: 14px 8px; text-align: center; border: 1px solid var(--rf-line); border-radius: var(--radius-md, 16px); background: var(--rf-bg);
+}
+.rfp-stat strong { display: block; font-family: var(--font-display); font-size: 1.45rem; line-height: 1.15; color: var(--rf-ink); }
+.rfp-stat span { display: block; margin-top: 3px; font-size: .74rem; font-weight: 600; line-height: 1.25; color: var(--rf-mute); }
+.rfp-more { margin: 12px 0 0; text-align: center; font-size: .9rem; }
+.rfp-more a { color: var(--rf-accent); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+.rfp .rfp-h { margin: 38px 0 32px; text-align: center; font-family: var(--font-display); color: var(--rf-ink); }
+.rfp-steps { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.rfp-step {
+  display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 14px; align-items: start; padding: 16px;
+  border: 1px solid var(--rf-line); border-radius: var(--radius-md, 16px); background: var(--rf-bg);
+}
+.rfp-ic {
+  display: grid; place-items: center; width: 52px; height: 52px; border: 2.5px solid var(--rf-gold); border-radius: 50%;
+  color: var(--rf-accent-dark); background: var(--rf-soft);
+}
+.rfp-ic svg { width: 24px; height: 24px; }
+.rfp-eyebrow { margin: 0 0 2px; font-size: .66rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--rf-accent); }
+.rfp-step h3 { margin: 0 0 4px; font-family: var(--font-display); font-size: 1.08rem; line-height: 1.25; color: var(--rf-ink); }
+.rfp-step p:last-child { margin: 0; font-size: .88rem; line-height: 1.5; color: var(--rf-mute); }
+.rfp-notes { max-width: 760px; margin: 22px auto 0; padding: 0; list-style: none; }
+.rfp-notes li { position: relative; margin: 0 0 8px; padding-left: 20px; font-size: .86rem; line-height: 1.5; color: var(--rf-mute); }
+.rfp-notes li::before { content: ''; position: absolute; left: 2px; top: .55em; width: 7px; height: 7px; border-radius: 50%; background: var(--rf-gold); }
+@media (min-width: 860px) {
+  .rfp-section { padding-top: 44px; }
+  .rfp { margin-top: 34px; }
+  .rfp-stats { max-width: 620px; margin: 0 auto; gap: 14px; }
+  .rfp-stat strong { font-size: 1.7rem; }
+  .rfp-stat span { font-size: .82rem; }
+  .rfp-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .rfp-step { grid-template-columns: 1fr; gap: 14px; padding: 24px 22px; }
+}
+</style>
+
+<%- include('partials/footer') %>
