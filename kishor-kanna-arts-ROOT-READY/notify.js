@@ -13,17 +13,12 @@ const whatsapp = require('./whatsapp');
 const db = require('./db');
 
 // Converts a customer-entered phone number into E.164 format, defaulting to
-// India (+91) since that's this business's customer base. Numbers already
-// given with a country code (+ prefix) are left as-is. Override the default
-// country with DEFAULT_COUNTRY_CODE in .env if needed.
-function toE164(raw) {
-  if (!raw) return null;
-  let digits = String(raw).replace(/[^\d+]/g, '');
-  if (digits.startsWith('+')) return digits;
-  digits = digits.replace(/^0+/, '');
-  const cc = process.env.DEFAULT_COUNTRY_CODE || '91';
-  return digits.length ? `+${cc}${digits}` : null;
-}
+// India (+91) since that's this business's customer base. Numbers that already
+// carry a country code (a "+" prefix, or 11+ digits typed without the "+") are
+// left as they are. Override the default country with DEFAULT_COUNTRY_CODE in
+// .env if needed. The conversion itself lives in whatsapp.js, next to the API
+// that needs it, so there is only one version of it.
+const toE164 = whatsapp.toE164;
 
 // One entry per order event. `template` must match an approved WhatsApp
 // template name exactly (see whatsapp.js setup notes); `params` supplies its

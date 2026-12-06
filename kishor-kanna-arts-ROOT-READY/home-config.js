@@ -2,12 +2,12 @@
 // Everything the admin "Homepage Builder" and the footer editor can change:
 //   - which homepage sections show, and in what order
 //   - each section's heading / sub-heading (and button, for the last section)
-//   - the hero (eyebrow, buttons, tick-list)
+//   - the hero (eyebrow, title, buttons, and the strip of short points at the bottom of the banner)
 //   - the "Why Choose Us" cards
 //   - extra custom sections the admin adds
 //   - the footer columns and links
 // Each piece is stored as JSON in a normal setting (home_sections_json,
-// home_hero_json, why_items_json, footer_json), so no new database tables are
+// home_hero_v2_json, why_items_json, footer_json), so no new database tables are
 // needed. If a setting is empty, the defaults below (which match the original
 // design) are used.
 
@@ -184,41 +184,98 @@ function getSections(settings) {
 }
 
 // ---------- Hero ----------
-function defaultHero(settings) {
-  const s = settings || {};
+// The banner words that are on the website right now. The Homepage Builder shows these until you change them, so opening the
+// Builder and saving it without any edit leaves the homepage exactly as it is.
+// In the title, put * on both sides of one word to show that word in the handwriting style: Drawn by *Hand*.
+function defaultHero() {
   return {
-    eyebrow: 'Handmade in India',
-    title: (s.hero_title && String(s.hero_title).trim()) || 'Turn Your Precious Memories into Timeless Handcrafted Portraits',
-    subtitle: (s.hero_subtitle && String(s.hero_subtitle).trim()) || "From pencil sketches to colorful masterpieces, we transform your cherished moments into handcrafted artwork you'll treasure forever.",
-    btn1Label: 'Order Your Portrait', btn1Url: '/order',
-    btn2Label: 'Explore Portfolio', btn2Url: '/portfolio',
-    checks: ['100% hand-drawn, never printed', 'You approve it before the final payment', 'Track every step of your order'],
+    eyebrow: 'Custom Handmade Portraits',
+    title: 'Your Favourite Memories, Drawn by *Hand* and Made to Last.',
+    subtitle: 'Your photographs, turned into handcrafted portraits made to be treasured.',
+    btn1Label: 'Create Your Portrait', btn1Url: '/order',
+    btn2Label: 'Explore Our Artwork', btn2Url: '/our-portfolio',
+    checks: ['Premium Handmade Art', 'Preview & Approval Before Payment', 'Perfect for Gifting & Keepsakes', 'Worldwide Delivery'],
     showProof: true
   };
 }
 
-function sanitizeHero(h, settings) {
-  const d = defaultHero(settings);
-  if (!h || typeof h !== 'object') return d;
+// The hero used to be saved under 'home_hero_json', but the homepage never read it, so whatever sat there (usually just the
+// words the Builder pre-filled) never reached the website. A new setting name starts clean: nothing saved before this change
+// can suddenly appear on the homepage; the first save from the Builder after the update is the first thing that counts.
+const HERO_KEY = 'home_hero_v2_json';
+const HERO_MAX_CHECKS = 6;
+
+function sanitizeHero(h) {
+  const d = defaultHero();
+  if (!h || typeof h !== 'object' || Array.isArray(h)) return d;
   const checks = [];
-  (Array.isArray(h.checks) ? h.checks : []).slice(0, 8).forEach(c => {
+  (Array.isArray(h.checks) ? h.checks : []).forEach(c => {
     const t = cleanText(c, 100);
-    if (t) checks.push(t);
+    if (t && checks.length < HERO_MAX_CHECKS) checks.push(t);   // empty rows do not use up the allowance
   });
   return {
     eyebrow: cleanText(h.eyebrow, 40),
     title: cleanText(h.title, 160) || d.title,
     subtitle: cleanText(h.subtitle, 320),
-    btn1Label: cleanText(h.btn1Label, 30), btn1Url: cleanUrl(h.btn1Url) || '/order',
-    btn2Label: cleanText(h.btn2Label, 30), btn2Url: cleanUrl(h.btn2Url) || '/portfolio',
+    btn1Label: cleanText(h.btn1Label, 30), btn1Url: cleanUrl(h.btn1Url) || d.btn1Url,
+    btn2Label: cleanText(h.btn2Label, 30), btn2Url: cleanUrl(h.btn2Url) || d.btn2Url,
     checks,
     showProof: h.showProof !== false
   };
 }
 
 function getHero(settings) {
-  const saved = parseSettingJson(settings, 'home_hero_json');
-  return saved ? sanitizeHero(saved, settings) : defaultHero(settings);
+  const saved = parseSettingJson(settings, HERO_KEY);
+  return saved ? sanitizeHero(saved) : defaultHero();
+}
+
+// Which little picture goes in front of a line in the strip at the bottom of the banner, chosen from the words used.
+const HERO_ICON_RULES = [
+  ['truck', /deliver|\bship|worldwide|courier|dispatch/i],
+  ['gift', /gift|keepsake|present|occasion|birthday|anniversar/i],
+  ['shield', /approv|preview|proof|secure|safe|guarantee|refund|payment|track/i],
+  ['gem', /hand|premium|quality|original|\bart|portrait|draw|paint|sketch|craft/i]
+];
+function heroIconFor(text) {
+  const hit = HERO_ICON_RULES.find(r => r[1].test(text));
+  return hit ? hit[0] : 'check';
+}
+
+// "Preview & Approval Before Payment" -> ["Preview & Approval", "Before Payment"]: two lines of about the same length (the
+// longer one first when it is a tie), the way the strip has always been laid out. One-word lines stay on one line.
+function heroTwoLines(text) {
+  const w = String(text).trim().split(/\s+/);
+  if (w.length < 2) return [w.join(' ')];
+  let best = 1, bestGap = Infinity;
+  for (let i = 1; i < w.length; i++) {
+    const gap = Math.abs(w.slice(0, i).join(' ').length - w.slice(i).join(' ').length);
+    if (gap <= bestGap) { bestGap = gap; best = i; }
+  }
+  return [w.slice(0, best).join(' '), w.slice(best).join(' ')];
+}
+
+// Everything the banner template needs, already cleaned and split up, so the template only has to print it.
+function getHeroView(settings) {
+  const h = getHero(settings);
+  const d = defaultHero();
+  // Title: the first *word* is shown in the handwriting style; any other stars are dropped. A title with no words left
+  // (only stars) falls back to the standard one, so the banner never has an empty heading.
+  const titleParts = (t) => {
+    const m = /^([^*]*)\*([^*]+)\*(.*)$/.exec(t);
+    return m
+      ? [{ text: m[1], script: false }, { text: m[2], script: true }, { text: m[3].replace(/\*/g, ''), script: false }].filter(p => p.text)
+      : [{ text: t.replace(/\*/g, ''), script: false }].filter(p => p.text);
+  };
+  let title = titleParts(h.title);
+  if (!title.some(p => p.text.trim())) title = titleParts(d.title);
+  return {
+    eyebrow: h.eyebrow,
+    title,
+    subtitle: h.subtitle,
+    btn1: { label: h.btn1Label || d.btn1Label, url: h.btn1Url || d.btn1Url },
+    btn2: h.btn2Label ? { label: h.btn2Label, url: h.btn2Url || d.btn2Url } : null,
+    feats: h.checks.map(t => ({ icon: heroIconFor(t), lines: heroTwoLines(t) }))
+  };
 }
 
 // ---------- Why choose us ----------
@@ -319,7 +376,7 @@ function getProofNumbers(settings) {
 
 module.exports = {
   SECTION_DEFS, defaultSections, newCustomSection, sanitizeSections, getSections,
-  defaultHero, sanitizeHero, getHero,
+  HERO_KEY, HERO_MAX_CHECKS, defaultHero, sanitizeHero, getHero, getHeroView,
   defaultWhy, sanitizeWhy, getWhy,
   defaultFooter, sanitizeFooter, getFooter,
   getProofNumbers, cleanImageUrl

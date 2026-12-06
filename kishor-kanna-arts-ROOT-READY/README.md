@@ -274,7 +274,8 @@ You can still paste a manual link (a UPI link, another gateway, etc.) into the P
    | `kka_shipped` | name, order code |
 
    Approval is usually a few minutes, occasionally a day or two. Until a template is approved, that specific notification is silently skipped (logged, not shown to the customer or admin) — everything else keeps working.
-5. Customer phone numbers are assumed to be Indian 10-digit numbers unless they already include a country code; change this with `DEFAULT_COUNTRY_CODE` in `.env` if most of your customers are elsewhere.
+5. Customer phone numbers are assumed to be Indian 10-digit numbers unless they already include a country code (typed with a `+`, or as 11 or more digits such as `91 98765 43210`); change this with `DEFAULT_COUNTRY_CODE` in `.env` if most of your customers are elsewhere.
+6. Optional: `WHATSAPP_API_VERSION` in `.env` chooses the Meta (Graph API) version. The site uses `v24.0`; Meta retires each version about two years after release, so if WhatsApp ever stops working, set a newer one (for example `v25.0`).
 
 ### Notes
 
