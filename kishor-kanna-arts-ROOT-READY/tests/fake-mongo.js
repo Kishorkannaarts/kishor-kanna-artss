@@ -1,7 +1,7 @@
 // A small pretend MongoDB for the refer / discount / wallet tests (not a test itself: the test runner only runs *.test.js).
 // It behaves like the real thing where these tests need it to:
 //  - one update changes ONE document in ONE step, so two clicks at the same moment cannot both win ("atomic")
-//  - $set, $inc, $unset, $push and the filters $ne, $gt, $gte, $in, $exists, $or, $and and the coupon's $expr check
+//  - $set, $inc, $unset, $push and the filters $ne, $gt, $gte, $lt, $lte, $in, $nin, $exists, $or, $and and the coupon's $expr check
 //  - modifiedCount is 1 only when something really changed (setting a field to the value it already has changes nothing)
 //  - every call lets other callers run first (an `await`), so tests can really make two requests overlap
 //  - faults can be planted (the Nth call to a collection fails) and hooks can run right after a read
@@ -53,6 +53,9 @@ function createFakeMongo() {
           if (op === '$ne') return k === '_id' ? String(have) !== String(v) : have !== v;
           if (op === '$gt') return have != null && have > v;
           if (op === '$gte') return have != null && have >= v;
+          if (op === '$lt') return have != null && have < v;
+          if (op === '$lte') return have != null && have <= v;
+          if (op === '$nin') return !v.some((x) => (k === '_id' ? String(x) === String(have) : x === have));
           if (op === '$in') return v.some((x) => (k === '_id' ? String(x) === String(have) : x === have));
           if (op === '$exists') return (have !== undefined) === !!v;
           throw new Error('fake mongo: unsupported filter ' + op);
@@ -112,7 +115,37 @@ function createFakeMongo() {
     },
     async countDocuments(filter) { await null; return col(name).filter((d) => matches(d, filter)).length; },
     async findOne(filter) { await null; return clone(col(name).find((d) => matches(d, filter)) || null); },
-    find(filter) { return { toArray: async () => { await null; return col(name).filter((d) => matches(d, filter)).map(clone); } }; }
+    // like the driver's cursor: .sort({field: 1 or -1}) .skip(n) .limit(n) .project(...) in any order, then .toArray()
+    find(filter) {
+      let sortBy = null, skipN = 0, limitN = 0;
+      const cursor = {
+        sort(spec) { sortBy = spec; return cursor; },
+        skip(n) { skipN = n; return cursor; },
+        limit(n) { limitN = n; return cursor; },
+        project() { return cursor; },
+        async toArray() {
+          await null;
+          let rows = col(name).filter((d) => matches(d, filter)).map(clone);
+          if (sortBy) {
+            const keys = Object.keys(sortBy);
+            rows.sort((a, b) => {
+              for (const k of keys) {
+                const x = a[k], y = b[k];
+                if (x === y) continue;
+                if (x === undefined || x === null) return 1;
+                if (y === undefined || y === null) return -1;
+                return (x < y ? -1 : 1) * (sortBy[k] < 0 ? -1 : 1);
+              }
+              return 0;
+            });
+          }
+          if (skipN) rows = rows.slice(skipN);
+          if (limitN) rows = rows.slice(0, limitN);
+          return rows;
+        }
+      };
+      return cursor;
+    }
   });
 
   const db = {
