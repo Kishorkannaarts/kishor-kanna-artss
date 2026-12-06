@@ -27,4 +27,13 @@ function computeRefund({ paidMinor, refundedMinor, feePercent, feeApplies }) {
   const fee = feeApplies ? Math.min(remaining, Math.round(remaining * (feePercent || 0) / 100)) : 0;
   return { feeMinor: fee, refundableMinor: Math.max(0, remaining - fee) };
 }
-module.exports = { toMinor, looksLikeImage, dispatchBlocked, computeRefund };
+// A number the admin typed into a settings box. Blank or not-a-number gives `fallback`; any real number is kept
+// (0 is a real answer, never "missing") and held between `min` and `max`.
+function cleanNumber(raw, { fallback = 0, min = 0, max = Infinity, decimals = 2 } = {}) {
+  const n = parseFloat(String(raw === undefined || raw === null ? '' : raw).replace(/,/g, ''));
+  if (!Number.isFinite(n)) return fallback;
+  const f = Math.pow(10, decimals);
+  return Math.min(max, Math.max(min, Math.round(n * f) / f));
+}
+
+module.exports = { toMinor, looksLikeImage, dispatchBlocked, computeRefund, cleanNumber };
