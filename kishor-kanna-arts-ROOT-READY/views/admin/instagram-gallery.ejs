@@ -9,16 +9,16 @@
     <div class="admin-topbar"><h1>Instagram Gallery</h1></div>
     <%- include('partials/page-help') %>
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-16px; margin-bottom:20px;">
-      Shows on the homepage as an "Instagram Gallery" section. Add photos here manually — this doesn't pull automatically from Instagram, so add your latest posts whenever you post something new. Each tile links to the URL you set below, or your Instagram profile link (from Site Settings) if left blank.
+      Shows on the homepage as a swiping Instagram gallery: the photo in the middle is big, the others sit smaller on both sides, and it scrolls by itself. When a visitor taps the middle photo, the <strong>reel link</strong> you saved with it opens on Instagram. This doesn't pull automatically from Instagram, so add each new reel here when you post it. The newest 12 are shown.
     </p>
 
     <table>
-      <tr><th>Photo</th><th>Caption</th><th>Links To</th><th>Actions</th></tr>
+      <tr><th>Photo</th><th>Caption</th><th>Opens (reel link)</th><th>Actions</th></tr>
       <% photos.forEach(p => { %>
         <tr>
           <td><img class="thumb" src="<%= p.image_url %>" alt=""></td>
           <td style="max-width:300px;"><%= p.caption || '—' %></td>
-          <td><%= p.link_url || 'Instagram profile (default)' %></td>
+          <td style="word-break:break-all;"><%= p.link_url || 'Your Instagram profile (no reel link added)' %></td>
           <td class="actions-row">
             <form action="/admin/instagram-gallery/<%= p.id %>/delete" method="POST" onsubmit="return confirm('Delete this photo?');">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
@@ -31,12 +31,16 @@
 
     <h2 style="font-size:1.1rem;">Add a Photo</h2>
     <form class="admin-form" action="/admin/instagram-gallery/save" method="POST" enctype="multipart/form-data">
-      <div class="form-group"><label>Photo</label><input type="file" name="image" accept="image/*" required></div>
+      <div class="form-group">
+        <label>Photo (the reel's cover picture)</label>
+        <small style="color:var(--muted); display:block; margin-bottom:6px;">Upload the picture you want people to see in the gallery. It is shown whole, never cropped.</small>
+        <input type="file" name="image" accept="image/*" required>
+      </div>
       <div class="form-group"><label>Caption (optional)</label><input type="text" name="caption" placeholder="e.g. Custom pencil portrait for a birthday gift"></div>
       <div class="form-group">
-        <label>Link URL (optional)</label>
-        <small style="color:var(--muted); display:block; margin-bottom:6px;">Leave blank to link to your Instagram profile (set in Site Settings). Paste the direct post URL here if you want this tile to open that specific Instagram post instead.</small>
-        <input type="text" name="link_url" placeholder="https://instagram.com/p/...">
+        <label>Reel link (optional)</label>
+        <small style="color:var(--muted); display:block; margin-bottom:6px;">To get it: open your reel on Instagram, tap the Share (paper-plane) button, choose <strong>Copy link</strong>, then paste it here. Visitors who tap the photo go to that reel. Leave blank to send them to your Instagram profile instead (set in Site Settings).</small>
+        <input type="text" name="link_url" placeholder="https://www.instagram.com/reel/...">
       </div>
       <button class="btn btn-primary" type="submit">Add Photo</button>
     </form>
