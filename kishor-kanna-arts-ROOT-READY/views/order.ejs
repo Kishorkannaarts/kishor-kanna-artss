@@ -715,7 +715,8 @@
 
     dropzoneLoading.style.display = 'none';
     dropzoneFilled.style.display = 'flex';
-    previewImg.src = URL.createObjectURL(file);
+    // Use the data: copy of the photo for the preview. The site security policy blocks blob: images, so a blob: address would show a broken picture.
+    previewImg.src = compressedImageDataInput.value || URL.createObjectURL(file);
     fileNameLabel.textContent = rawFile.name + (file.size < rawFile.size ? ' · optimized for upload' : '');
     checkQuality(width, height, sharpness);
   }

@@ -104,89 +104,62 @@
         %>
         <% if (_dims && artwork.image) { %>
         <div class="pd-wall" style="margin:16px 0;">
-          <button type="button" class="btn btn-outline" id="pdWallToggle" aria-expanded="false">🖼 View on Wall</button>
+          <button type="button" class="btn btn-outline" id="pdWallToggle" aria-expanded="false" aria-controls="pdWallBox">🖼 View on Wall</button>
           <div id="pdWallBox" style="display:none; margin-top:12px;">
-            <div class="pd-size-options" id="pdWallRooms" style="margin-bottom:10px;">
-              <button type="button" class="pd-size-btn active" data-room="sofa">Living room</button>
-              <button type="button" class="pd-size-btn" data-room="bed">Bedroom</button>
-              <button type="button" class="pd-size-btn" data-room="desk">Study</button>
-              <button type="button" class="pd-size-btn" data-room="console">Hallway</button>
-            </div>
-            <div id="pdWallScene" style="position:relative; background:#ece6dc; transition:background .25s ease; border-radius:10px; overflow:hidden; height:260px; transition:height .25s ease;">
-              <div id="pdWallArt" style="position:absolute; left:50%; transform:translateX(-50%); background:#fff url('<%= cld(artwork.image, 'w_800') %>') center/cover; box-shadow:0 6px 18px rgba(0,0,0,.35); border:2px solid #1a1614; box-sizing:border-box; transition:width .25s ease, height .25s ease, bottom .25s ease;"></div>
-              <div id="pdWallSofa" style="position:absolute; left:50%; transform:translateX(-50%); bottom:0; transition:width .25s ease, height .25s ease;"></div>
-              <div id="pdWallFloor" style="position:absolute; left:0; right:0; bottom:0; height:0; background:rgba(0,0,0,.08);"></div>
-            </div>
-            <small id="pdWallNote" style="color:var(--text-secondary);">Shown to scale above a 2 m sofa. Actual size: <%= Math.round(_dims[0]) %> × <%= Math.round(_dims[1]) %> cm.</small>
+            <%- include('partials/wall-scene', { wsId: 'pdWallScene' }) %>
           </div>
         </div>
         <script>
           (function () {
-            var btn = document.getElementById('pdWallToggle'), box = document.getElementById('pdWallBox'),
-                art = document.getElementById('pdWallArt'), scene = document.getElementById('pdWallScene'),
-                sofa = document.getElementById('pdWallSofa'), note = document.getElementById('pdWallNote');
-            if (!btn) return;
-            var STD = { a5:[14.8,21], a4:[21,29.7], a3:[29.7,42], a2:[42,59.4], a1:[59.4,84.1] };
-            function dimsFor(sz) {
-              var k = String(sz || '').toLowerCase().trim();
-              if (STD[k]) return STD[k];
-              var m = k.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(cm|in|inch|inches|")?/);
-              if (!m) return null;
-              var f = (m[3] && m[3] !== 'cm') ? 2.54 : 1;
-              return [parseFloat(m[1]) * f, parseFloat(m[2]) * f];
+            var btn = document.getElementById('pdWallToggle'), box = document.getElementById('pdWallBox'), root = document.getElementById('pdWallScene');
+            if (!btn || !box || !root || !window.KKWall) return;
+            var M = window.KKWall.math, ctl = null, pendingImg = '';
+            var DEFAULT_WALL_IMG = <%- safeJson(cld(artwork.image, 'w_800')) %>;
+            var FALLBACK = { key: <%- safeJson(String(artwork.size || 'Size')) %>, dims: [<%= _dims[0] %>, <%= _dims[1] %>] };
+            function sizeBtns() { return document.querySelectorAll('#pdSizeOptions .pd-size-btn'); }
+            function frameBtns() { return document.querySelectorAll('#pdFrameOptions .pd-size-btn'); }
+            function sizeList() {
+              var out = [];
+              Array.prototype.forEach.call(sizeBtns(), function (b) { var d = M.parseDims(b.dataset.size); if (d) out.push({ key: b.dataset.size, label: b.dataset.size, dims: d }); });
+              return out.length ? out : [{ key: FALLBACK.key, label: FALLBACK.key, dims: FALLBACK.dims }];
             }
-            var dims = [<%= _dims[0] %>, <%= _dims[1] %>];
-            var WALL_W = 260, GAP_DEFAULT = 25, TOP = 30; // cm — the visible wall is 2.6 m wide in every room
-            // Real-world furniture sizes (cm) so the art is always shown to true scale
-            var ROOMS = {
-              sofa:    { label: 'a 2 m sofa',        w: 200, h: 85,  gap: 25, wall: '#ece6dc', css: 'background:#6b5d4f; border-radius:14px 14px 0 0;' },
-              bed:     { label: 'a king-size bed',   w: 180, h: 110, gap: 20, wall: '#e3e8ec', css: 'background:linear-gradient(#8a7766 0 100%); border-radius:8px 8px 0 0; box-shadow:inset 0 -52px 0 #f4efe8, inset 0 -58px 0 #d8cfc2;' },
-              desk:    { label: 'a 1.4 m study desk', w: 140, h: 75,  gap: 45, wall: '#e9e4d8', css: 'background:linear-gradient(#7a5c3e 0 8%, transparent 8%); border-left:6px solid #7a5c3e; border-right:6px solid #7a5c3e; box-sizing:border-box;' },
-              console: { label: 'a 1 m console table', w: 100, h: 80,  gap: 40, wall: '#ddd5ca', css: 'background:linear-gradient(#3f3a36 0 7%, transparent 7%); border-left:5px solid #3f3a36; border-right:5px solid #3f3a36; box-sizing:border-box;' }
-            };
-            var room = ROOMS.sofa;
-            function draw() {
-              var pxPerCm = scene.clientWidth / WALL_W;
-              var aw = dims[0] * pxPerCm, ah = dims[1] * pxPerCm;
-              var fw = room.w * pxPerCm, fh = room.h * pxPerCm;
-              scene.style.background = room.wall;
-              scene.style.height = Math.round((room.h + room.gap + dims[1] + TOP) * pxPerCm) + 'px'; // wall grows so big sizes are never squashed
-              sofa.style.cssText = 'position:absolute; left:50%; transform:translateX(-50%); bottom:0; transition:width .25s ease, height .25s ease; ' + room.css;
-              sofa.style.width = Math.round(fw) + 'px';
-              sofa.style.height = Math.round(fh) + 'px';
-              art.style.width = Math.round(aw) + 'px';
-              art.style.height = Math.round(ah) + 'px';
-              art.style.bottom = Math.round(fh + room.gap * pxPerCm) + 'px';
-              note.textContent = 'Shown to scale above ' + room.label + '. Actual size: ' + Math.round(dims[0]) + ' × ' + Math.round(dims[1]) + ' cm.';
+            function activeSize() {
+              var a = document.querySelector('#pdSizeOptions .pd-size-btn.active');
+              return a ? a.dataset.size : FALLBACK.key;
             }
-            document.querySelectorAll('#pdWallRooms .pd-size-btn').forEach(function (rb) {
-              rb.addEventListener('click', function () {
-                document.querySelectorAll('#pdWallRooms .pd-size-btn').forEach(function (x) { x.classList.remove('active'); });
-                rb.classList.add('active');
-                room = ROOMS[rb.dataset.room] || ROOMS.sofa;
-                draw();
+            function isFramed() {
+              var a = document.querySelector('#pdFrameOptions .pd-size-btn.active');
+              return !!(a && a.dataset.frame === 'With Frame');
+            }
+            function frameChoices() {
+              var list = [];
+              Array.prototype.forEach.call(frameBtns(), function (b) { list.push({ framed: b.dataset.frame === 'With Frame', label: b.textContent.trim() }); });
+              return list.length ? list : null;
+            }
+            function clickPicker(btns, test) { Array.prototype.some.call(btns, function (b) { if (test(b)) { b.click(); return true; } return false; }); }
+            function mount() {
+              if (ctl) return;
+              ctl = window.KKWall.create(root, {
+                sizes: sizeList(), size: activeSize(), framed: isFramed(), frameChoices: frameChoices(), image: pendingImg || DEFAULT_WALL_IMG,
+                // tapping a size or frame inside the picture presses the same button in the page, so price and order link follow
+                onSize: function (key) { clickPicker(sizeBtns(), function (b) { return b.dataset.size === key; }); },
+                onFrame: function (on) { clickPicker(frameBtns(), function (b) { return (b.dataset.frame === 'With Frame') === on; }); }
               });
-            });
+            }
             btn.addEventListener('click', function () {
               var open = box.style.display === 'none';
               box.style.display = open ? 'block' : 'none';
               btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-              if (open) draw();
+              if (!open) return;
+              mount();
+              ctl.setSize(activeSize()); ctl.setFrame(isFramed()); ctl.refresh();
+              if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
             });
-            // Re-draw whenever a different size is picked
-            document.querySelectorAll('#pdSizeOptions .pd-size-btn').forEach(function (b) {
-              b.addEventListener('click', function () {
-                var d = dimsFor(b.dataset.size);
-                if (!d) return;
-                dims = d;
-                if (box.style.display !== 'none') draw();
-              });
-            });
-            // If the page opens with a size other than the saved one selected, sync to it
-            var act = document.querySelector('#pdSizeOptions .pd-size-btn.active');
-            if (act) { var d0 = dimsFor(act.dataset.size); if (d0) dims = d0; }
-            document.addEventListener('pd:image', function (e) { if (e.detail) art.style.backgroundImage = "url('" + e.detail + "')"; });
-            window.addEventListener('resize', function () { if (box.style.display !== 'none') draw(); });
+            // follow the page's own size and frame buttons
+            Array.prototype.forEach.call(sizeBtns(), function (b) { b.addEventListener('click', function () { if (ctl) ctl.setSize(b.dataset.size); }); });
+            Array.prototype.forEach.call(frameBtns(), function (b) { b.addEventListener('click', function () { if (ctl) ctl.setFrame(b.dataset.frame === 'With Frame'); }); });
+            // a different photo for the chosen size
+            document.addEventListener('pd:image', function (e) { if (!e.detail) return; pendingImg = e.detail; if (ctl) ctl.setImage(e.detail); });
           })();
         </script>
         <% } %>
