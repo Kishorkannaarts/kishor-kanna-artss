@@ -34,7 +34,7 @@
                   <button class="btn btn-sm btn-outline" type="submit">Make Default</button>
                 </form>
                 <% } %>
-                <form action="/account/addresses/<%= a.id %>/delete" method="POST" style="display:inline;" onsubmit="return confirm('Remove this address?');">
+                <form action="/account/addresses/<%= a.id %>/delete" method="POST" style="display:inline;" data-confirm="Remove this address?">
                   <button class="btn btn-sm btn-outline" type="submit">Remove</button>
                 </form>
               </div>

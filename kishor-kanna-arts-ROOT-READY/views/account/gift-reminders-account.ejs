@@ -28,7 +28,7 @@
               <p class="sub">We'll remind you <%= r.remind_days_before %> day<%= r.remind_days_before == 1 ? '' : 's' %> before.</p>
               <div class="address-actions">
                 <a class="btn btn-sm btn-outline" href="/order">Order a Gift Now</a>
-                <form action="/account/gift-reminders/<%= r.id %>/delete" method="POST" style="display:inline;" onsubmit="return confirm('Remove this reminder?');">
+                <form action="/account/gift-reminders/<%= r.id %>/delete" method="POST" style="display:inline;" data-confirm="Remove this reminder?">
                   <button class="btn btn-sm btn-outline" type="submit">Remove</button>
                 </form>
               </div>
