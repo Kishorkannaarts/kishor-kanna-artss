@@ -48,6 +48,15 @@ async function generateUniqueReferralCode(name) {
   return `FRND${Date.now().toString().slice(-6)}`;
 }
 
+// A customer who signed up before referral codes existed gets one the first time they open a
+// Refer & Earn page. Returns the customer (reloaded, with the code on it).
+async function ensureReferralCode(customer) {
+  if (!customer || customer.referral_code) return customer;
+  const code = await generateUniqueReferralCode(customer.name);
+  await db.updateById('customers', customer.id, { referral_code: code });
+  return db.normalize(await db.findById('customers', customer.id));
+}
+
 // ---------- Linking a new signup to whoever referred them ----------
 // Call this right after a new customer account is created. `refCode` is
 // whatever came in on ?ref=CODE (signup page) or the referral form field.
@@ -117,6 +126,7 @@ function calcWalletRedemption(customer, priceAfterDiscount, wantsToUseWallet) {
 module.exports = {
   getReferralSettings,
   generateUniqueReferralCode,
+  ensureReferralCode,
   linkReferralIfAny,
   getFirstOrderDiscountPercent,
   rewardIfEligible,

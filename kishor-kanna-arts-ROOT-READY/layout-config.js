@@ -65,6 +65,7 @@ function getFonts(settings) {
 const MORE_LINKS = [
   { label: 'About Us', url: '/about' },
   { label: 'Blog', url: '/blog' },
+  { label: 'Refer & Earn', url: '/refer-and-earn' },
   { label: 'Track Order', url: '/track-order' },
   { label: 'Contact', url: '/contact' }
 ];
