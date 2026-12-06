@@ -28,19 +28,42 @@ module.exports = function registerAccountRoutes(app) {
   // =========================================================
   // Customer Accounts
   // =========================================================
-  app.get('/account/signup', (req, res) => {
+  // A friend who mistypes the referral code must be told. Otherwise the account is made with no discount, and a code
+  // cannot be added afterwards.
+  const unknownCodeMessage = (typed, where) => `We could not find the referral code "${String(typed).trim().slice(0, 30)}"${where}. Please check it with your friend, or clear the box to sign up without one.`;
+
+  // Draws the sign-up page. `refDiscount` is the friend discount the admin has set (0 = none), so the welcome line
+  // never promises a discount that does not exist.
+  async function renderSignup(req, res, { error = null, old = {}, refCode = '' } = {}) {
+    let refDiscount = 0;
+    if (refCode && !error) { try { refDiscount = (await referral.getReferralSettings()).discountPercent; } catch (e) { refDiscount = 0; } }
+    return res.render('account/signup', { error, old, refCode, refDiscount, next: safeNext(req.query.next) });
+  }
+
+  app.get('/account/signup', ah(async (req, res) => {
     if (req.session && req.session.customerId) return res.redirect('/account/dashboard');
-    res.render('account/signup', { error: null, old: {}, refCode: req.query.ref || '', next: safeNext(req.query.next) });
-  });
+    const wanted = String(req.query.ref || '').trim().slice(0, 60);
+    let error = null;
+    if (wanted) {
+      let known = null;
+      try { known = await referral.findReferrerByCode(wanted); } catch (e) { known = true; }   // if the check itself fails, do not scare the visitor
+      if (!known) error = unknownCodeMessage(wanted, ' in your link');
+    }
+    return renderSignup(req, res, { error, refCode: wanted });
+  }));
 
   app.post('/account/signup', loginLimiter, ah(async (req, res) => {
     const { name, email, phone, password, ref_code } = req.body;
     if (!name || !email || !password || password.length < 8) {
-      return res.render('account/signup', { error: 'Please fill all fields. Password must be at least 8 characters.', old: req.body, refCode: ref_code || '', next: safeNext(req.query.next) });
+      return renderSignup(req, res, { error: 'Please fill all fields. Password must be at least 8 characters.', old: req.body, refCode: ref_code || '' });
     }
     const existing = await db.findOne('customers', { email: email.toLowerCase().trim() });
     if (existing) {
-      return res.render('account/signup', { error: 'An account with this email already exists. Please log in instead.', old: req.body, refCode: ref_code || '', next: safeNext(req.query.next) });
+      return renderSignup(req, res, { error: 'An account with this email already exists. Please log in instead.', old: req.body, refCode: ref_code || '' });
+    }
+    // A code was typed but nobody owns it: say so now, before the account is made.
+    if (referral.cleanReferralCode(ref_code) && !(await referral.findReferrerByCode(ref_code))) {
+      return renderSignup(req, res, { error: unknownCodeMessage(ref_code, ''), old: req.body, refCode: String(ref_code).trim().slice(0, 60) });
     }
     const password_hash = bcrypt.hashSync(password, 10);
     const referral_code = await referral.generateUniqueReferralCode(name);

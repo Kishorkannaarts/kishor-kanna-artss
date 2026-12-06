@@ -175,15 +175,19 @@ module.exports = function registerOrdersRoutes(app) {
     // Precedence: an actively-entered coupon always wins (matches the client
     // preview); otherwise the better of the referral discount or the passive
     // site-wide offer applies.
-    let discount_percent_applied = Math.max(offerDiscount, referralDiscount);
+    let validCoupon = null;
     let appliedCouponCode = null;
     if (coupon_code) {
       const couponResult = await checkCoupon(coupon_code);
       if (couponResult.valid) {
-        discount_percent_applied = couponResult.coupon.discount_percent;
+        validCoupon = couponResult.coupon;
         appliedCouponCode = couponResult.coupon.code;
       }
     }
+    // referral.pickDiscount holds the rule (coupon replaces; otherwise the better of offer / friend discount)
+    // and says which one applied, so the order can show it.
+    const pickedDiscount = referral.pickDiscount({ offerDiscount, referralDiscount, coupon: validCoupon });
+    const discount_percent_applied = pickedDiscount.percent;
     // Recompute the true price server-side with the same calculator the order
     // form uses (public/js/pricing-core.js): art type + size, number of people,
     // frame, custom requirements, express, discount and worldwide delivery.
@@ -261,7 +265,7 @@ module.exports = function registerOrdersRoutes(app) {
     };
     let newOrder;
     try {
-    newOrder = await db.insertOne('orders', { checkout_token: checkoutToken || undefined, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null });
+    newOrder = await db.insertOne('orders', { checkout_token: checkoutToken || undefined, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null });
     } catch (e) {
       await undoClaims();
       if (e && e.code === 11000 && originalArtwork && /original_lock/.test(String(e.message))) {
