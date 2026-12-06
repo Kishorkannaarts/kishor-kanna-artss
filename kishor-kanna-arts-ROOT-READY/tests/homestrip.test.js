@@ -381,7 +381,8 @@ test('Instagram carousel page: reads the saved field names, only opens http(s) l
   assert.ok(v.includes('object-fit: contain'));                              // the picture is shown whole
   assert.ok(v.includes('.igc:not(.is-js)'));                                 // no-JavaScript fallback: a swipeable row
   assert.ok(v.includes('prefers-reduced-motion'));                           // no auto-scroll for people who asked for less motion
-  assert.ok(/class="igc-pause"/.test(v));                                    // pause button for the auto-scroll
+  assert.ok(!/igc-pause/.test(v));                                           // dots only: no pause button
+  assert.ok(v.includes('igc-kb'));                                           // the focus ring shows only for keyboard users (never left behind by a tap or click)
   assert.ok(!/instagramPhotos\.forEach/.test(v));                            // old markup is gone
   assert.ok(read('views/admin/instagram-gallery.ejs').includes('Copy link'));  // admin explains how to get the reel link
 });
