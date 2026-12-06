@@ -325,10 +325,15 @@ test('admin Site Layout: saving the menu marks it as the admin\'s own (so a dele
 });
 
 test('banner button and footer "Portfolio" link open the Portfolio page; every Shop link stays on the Shop', () => {
+  // The banner's buttons are drawn from the Homepage Builder's hero settings (tests/home-hero.test.js renders the banner and
+  // checks the finished links); here: the standard links are the Portfolio page and the order form, never the Shop.
   const hero = read('views/partials/home/hero.ejs');
-  assert.ok(/<a class="kkh-btn kkh-btn-line" href="\/our-portfolio">/.test(hero));
+  const standard = require('../home-config').defaultHero();
+  assert.equal(standard.btn2Url, '/our-portfolio');
+  assert.equal(standard.btn1Url, '/order');
+  assert.ok(/<a class="kkh-btn kkh-btn-line" href="<%= _hv\.btn2\.url %>">/.test(hero));
+  assert.ok(/<a class="kkh-btn kkh-btn-gold" href="<%= _hv\.btn1\.url %>">/.test(hero));
   assert.ok(!/href="\/portfolio"/.test(hero));                                                      // nothing in the banner still opens the Shop
-  assert.ok(/<a class="kkh-btn kkh-btn-gold" href="\/order">/.test(hero));                          // the order button is untouched
   const footer = read('views/partials/footer.ejs');
   assert.ok(footer.includes('<a href="/our-portfolio">Portfolio</a>'));
   assert.ok(!footer.includes('<a href="/portfolio">Portfolio</a>'));
