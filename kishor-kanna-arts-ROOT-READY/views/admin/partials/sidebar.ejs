@@ -68,11 +68,15 @@
   var needsYou = (B.newOrders || 0) + (B.unreadMessages || 0) + (B.pendingReviews || 0) + (B.pendingGallery || 0);
 %>
 <button class="admin-menu-toggle" id="adminMenuToggle" aria-label="Open menu" aria-expanded="false">&#9776;<% if (needsYou > 0) { %><span class="admin-menu-dot"></span><% } %></button>
+<%- include('theme-toggle', { cls: 'theme-fab' }) %>
 <div class="admin-sidebar-overlay" id="adminSidebarOverlay"></div>
 <nav class="admin-sidebar" id="adminSidebar" aria-label="Admin menu">
   <div class="brand">
-    <span class="brand-name"><%= settings.site_name %></span>
-    <small>Admin Panel</small>
+    <div class="brand-text">
+      <span class="brand-name"><%= settings.site_name %></span>
+      <small>Admin Panel</small>
+    </div>
+    <%- include('theme-toggle', { cls: '' }) %>
   </div>
 
   <div class="nav-search">
@@ -107,6 +111,7 @@
   </div>
 </nav>
 <div class="admin-toast" id="adminToast" role="status" aria-live="polite" hidden></div>
+<script src="/public/js/admin-actions.js?v=1"></script>
 
 <script>
   (function () {

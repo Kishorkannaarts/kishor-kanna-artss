@@ -1,6 +1,6 @@
 <% /* One channel's status. Params: row, label, csrfToken, back */ %>
 <% if (!row) { %><span class="le-help">-</span><% } else { %>
-  <b style="color:<%= row.status === 'sent' ? '#1a7f37' : (row.status === 'failed' ? '#b3261e' : '#8a6d00') %>;"><%= row.delivery === 'read' ? 'Read by customer' : (row.delivery === 'delivered' ? 'Delivered to phone' : (label[row.status] || row.status)) %></b>
+  <b class="<%= row.status === 'sent' ? 'ink-ok' : (row.status === 'failed' ? 'ink-bad' : 'ink-warn') %>"><%= row.delivery === 'read' ? 'Read by customer' : (row.delivery === 'delivered' ? 'Delivered to phone' : (label[row.status] || row.status)) %></b>
   <div class="le-help"><%= row.to_masked || '' %><%= row.attempts ? ' · tries: ' + row.attempts : '' %></div>
   <% if (row.last_error && row.status !== 'sent') { %><div class="le-help" style="max-width:260px;word-break:break-word;"><%= row.last_error %></div><% } %>
   <% if (row.status === 'failed' || row.status === 'not_configured') { %>
