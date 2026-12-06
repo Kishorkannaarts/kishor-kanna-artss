@@ -1,0 +1,130 @@
+<%
+  // The Refer & Earn banner on the home page: a slim teaser with a coupon-style box and a button that opens the Refer & Earn page.
+  // The two amounts come from services/refer.js (buildReferBanner), which reads the numbers set in Admin > Referrals & Wallet,
+  // so nothing is typed in here and the banner can never promise a reward the site does not pay. There is nothing to show while
+  // both amounts are 0, and then the home route hands in nothing and the whole section stays out of the page.
+  // The admin can move, rename or hide the banner in Admin > Homepage Builder.
+  // Colours are the website's own theme colours, so it follows light / dark mode and any colour change.
+  //   sec          the section from the Homepage Builder (sec.heading is the big line)
+  //   referBanner  the banner words and amounts (services/refer.js buildReferBanner), or null
+  const _rb = (typeof referBanner !== 'undefined' && referBanner) ? referBanner : null;
+  const _member = (typeof isCustomer !== 'undefined' && isCustomer) ? true : false;
+%>
+<% if (_rb) { %>
+<style>
+.rfb {
+  --rfb-gold: var(--gold, #c99a3a); --rfb-gold-2: var(--color-gold-light, #E4C878);
+  --rfb-accent: var(--accent, #b5451b); --rfb-accent-dark: var(--accent-dark, #8c3413);
+  --rfb-ink: var(--text-primary, #221a16); --rfb-mute: var(--text-secondary, #7A7168);
+  --rfb-bg: var(--bg-primary, #fff); --rfb-bg2: var(--bg-secondary, #faf6f0); --rfb-line: var(--border-color, #E8E1D6);
+  --rfb-label: var(--rfb-accent);
+  --rfb-soft: #f3e7c8; --rfb-glow: rgba(201, 154, 58, .22);
+  max-width: 1040px; margin: 0 auto; text-align: left; color: var(--rfb-ink);
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  .rfb {
+    --rfb-soft: color-mix(in srgb, var(--rfb-gold) 20%, var(--rfb-bg));
+    --rfb-glow: color-mix(in srgb, var(--rfb-gold) 22%, transparent);
+    --rfb-mute: color-mix(in srgb, var(--text-secondary, #7A7168) 72%, var(--text-primary, #221a16));
+  }
+}
+/* the red-brown accent is too dim on the dark page, so small labels use the light gold there */
+[data-theme="dark"] .rfb { --rfb-label: var(--rfb-gold-2); }
+.rfb *, .rfb *::before, .rfb *::after { box-sizing: border-box; }
+section.section.rfb-section { padding: 22px 0; }
+
+.rfb-card {
+  position: relative; overflow: hidden; display: grid; gap: 14px; grid-template-areas: "copy" "ticket" "cta"; padding: 20px 18px 18px;
+  border: 1px solid var(--rfb-line); border-radius: var(--radius-lg, 24px); box-shadow: var(--shadow-soft, 0 4px 24px rgba(34, 26, 22, .06));
+  background: radial-gradient(110% 90% at 100% 0%, var(--rfb-glow), transparent 62%), radial-gradient(90% 80% at 0% 100%, var(--rfb-glow), transparent 60%), linear-gradient(180deg, var(--rfb-bg), var(--rfb-bg2));
+}
+.rfb-copy { grid-area: copy; min-width: 0; }
+.rfb-top { display: flex; align-items: center; gap: 10px; margin: 0 0 9px; }
+.rfb-gift {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 2px solid var(--rfb-gold); border-radius: 50%;
+  color: var(--rfb-accent-dark); background: var(--rfb-soft);
+}
+[data-theme="dark"] .rfb-gift { color: var(--rfb-gold-2); }
+.rfb-gift svg { width: 16px; height: 16px; }
+.rfb-eyebrow { font: 700 .72rem/1.2 var(--font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--rfb-label); }
+section.section.rfb-section .rfb-title {
+  margin: 0; text-align: left; font-family: var(--font-display); font-size: clamp(1.4rem, 6.2vw, 1.75rem); font-weight: 600; line-height: 1.15; color: var(--rfb-ink);
+}
+section.section.rfb-section .rfb-line { margin: 7px 0 0; font-size: .95rem; line-height: 1.5; color: var(--rfb-mute); }
+
+.rfb-ticket {
+  grid-area: ticket; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none;
+  border: 1.5px dashed var(--rfb-gold); border-radius: 16px; background: var(--rfb-bg); box-shadow: 0 8px 22px var(--rfb-glow);
+}
+.rfb-cell { min-width: 0; margin: 0; padding: 12px 8px 11px; text-align: center; }
+.rfb-cell + .rfb-cell { border-left: 1.5px dashed var(--rfb-gold); }
+.rfb-label { display: block; font: 700 .64rem/1.2 var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--rfb-label); }
+.rfb-value { display: block; margin-top: 5px; font-family: var(--font-display); font-size: 1.7rem; font-weight: 700; line-height: 1.05; color: var(--rfb-ink); overflow-wrap: anywhere; }
+.rfb-value small { font: 700 .46em/1 var(--font-body); letter-spacing: .08em; color: var(--rfb-label); }
+.rfb-note { display: block; margin-top: 6px; font-size: .74rem; line-height: 1.3; color: var(--rfb-mute); }
+
+.rfb-btn { grid-area: cta; width: 100%; min-height: 50px; padding: 0 24px; font-size: 1rem; -webkit-tap-highlight-color: transparent; }
+.rfb-btn svg { width: 18px; height: 18px; flex: none; }
+
+@media (min-width: 560px) {
+  section.section.rfb-section { padding: 26px 0; }
+  .rfb-card { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "copy copy" "ticket cta"; column-gap: 16px; row-gap: 16px; align-items: center; padding: 24px 26px 22px; }
+  .rfb-btn { width: auto; min-width: 168px; padding: 0 22px; }
+  section.section.rfb-section .rfb-title { font-size: 1.8rem; }
+  .rfb-cell { padding: 14px 8px 13px; }
+}
+@media (min-width: 900px) {
+  section.section.rfb-section { padding: 28px 0; }
+  .rfb-card { grid-template-columns: minmax(0, 1fr) minmax(0, 320px); grid-template-areas: "copy ticket" "cta ticket"; column-gap: 32px; row-gap: 18px; padding: 28px 32px; }
+  .rfb-copy { align-self: end; }
+  .rfb-ticket { align-self: stretch; }
+  .rfb-cell { display: flex; flex-direction: column; justify-content: center; padding: 18px 10px; }
+  .rfb-btn { align-self: start; justify-self: start; min-width: 190px; padding: 0 24px; }
+  section.section.rfb-section .rfb-title { font-size: 1.9rem; }
+  .rfb-value { font-size: 2.1rem; }
+  .rfb-label { font-size: .7rem; }
+  .rfb-note { font-size: .82rem; }
+}
+@media (min-width: 1100px) {
+  .rfb-card { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); column-gap: 44px; padding: 32px 42px; }
+  section.section.rfb-section .rfb-title { font-size: 2.2rem; }
+  section.section.rfb-section .rfb-line { font-size: 1.02rem; }
+  .rfb-cell { padding: 20px 14px; }
+  .rfb-label { font-size: .72rem; }
+  .rfb-value { font-size: 2.6rem; }
+  .rfb-note { font-size: .86rem; }
+}
+@media (max-width: 359px) { .rfb-card { padding: 18px 14px 16px; } .rfb-value { font-size: 1.5rem; } }
+</style>
+<section class="section rfb-section" id="refer-banner" aria-labelledby="rfb-title">
+  <div class="container">
+    <div class="rfb">
+      <div class="rfb-card">
+        <div class="rfb-copy">
+          <div class="rfb-top">
+            <span class="rfb-gift" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="9" width="18" height="12" rx="2"/><path d="M12 9v12M3 14h18"/><path d="M12 9c-1.6-4.4-6-4.2-6-1.6S10.4 9 12 9zm0 0c1.6-4.4 6-4.2 6-1.6S13.6 9 12 9z"/></svg>
+            </span>
+            <span class="rfb-eyebrow"><%= _rb.eyebrow %></span>
+          </div>
+          <h2 class="rfb-title" id="rfb-title"><%= sec.heading %></h2>
+          <p class="rfb-line"><%= _rb.line %></p>
+        </div>
+        <ul class="rfb-ticket">
+          <% _rb.cells.forEach(function (c) { %>
+            <li class="rfb-cell">
+              <span class="rfb-label"><%= c.label %></span>
+              <span class="rfb-value"><%= c.value %><% if (c.suffix) { %> <small><%= c.suffix %></small><% } %></span>
+              <span class="rfb-note"><%= c.note %></span>
+            </li>
+          <% }) %>
+        </ul>
+        <a class="btn btn-gold rfb-btn" href="<%= _rb.href %>">
+          <%= _member ? _rb.ctaLoggedIn : _rb.cta %>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+<% } %>
