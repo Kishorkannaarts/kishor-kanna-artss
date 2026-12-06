@@ -15,7 +15,7 @@
         <input type="file" name="logo" accept="image/*">
       </div>
       <div class="form-group">
-        <label>Hero Background Image (shown behind "Art That Tells Your Story")</label>
+        <label>Hero Background Image (the first picture of the home banner)</label>
         <% if (settings.hero_image_url) { %><img src="<%= settings.hero_image_url %>" style="max-width:260px; margin-bottom:10px; display:block; border-radius:8px;"><% } %>
         <input type="file" name="hero_image" accept="image/*">
       </div>
@@ -27,8 +27,10 @@
         </select>
       </div>
       <div class="form-group"><label>Site Name</label><input type="text" name="site_name" value="<%= settings.site_name %>"></div>
-      <div class="form-group"><label>Home Banner Title</label><input type="text" name="hero_title" value="<%= settings.hero_title %>"></div>
-      <div class="form-group"><label>Home Banner Subtitle</label><input type="text" name="hero_subtitle" value="<%= settings.hero_subtitle %>"></div>
+      <div class="form-group">
+        <label>Home Banner Words</label>
+        <p style="color:var(--muted); font-size:0.88rem; margin:0;">The banner's title, text, buttons and short points are now edited in <a href="/admin/homepage-builder"><strong>Homepage Builder</strong></a> (open its <em>Hero</em> section).</p>
+      </div>
       <div class="form-group">
   <label>About / Artist Photo</label>
   <p style="color:var(--muted); font-size:0.88rem; margin:0;">The artist photo, name and framing are now managed in <a href="/admin/meet-artist"><strong>Meet the Artist</strong></a>.</p>

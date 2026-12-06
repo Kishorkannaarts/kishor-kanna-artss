@@ -109,38 +109,34 @@
   // ---------- Editors that open inside a section ----------
   function heroEditor() {
     var box = h('div', { 'class': 'hb-edit' });
+    var maxPoints = CFG.heroMax || 6;
+    box.appendChild(labelled('Main title', textInput(hero.title, 'Your big headline', 160, function (v) { hero.title = v; })));
+    box.appendChild(h('p', { 'class': 'le-help', text: 'Tip: put a star on both sides of one word to show that word in the handwriting style, for example: Drawn by *Hand* and Made to Last.' }));
+    box.appendChild(labelled('Text under the title (leave empty to hide)', area(hero.subtitle, 'One or two lines about your art', 320, 3, function (v) { hero.subtitle = v; })));
     box.appendChild(h('div', { 'class': 'le-grid2' }, [
-      labelled('Small text above the title', textInput(hero.eyebrow, 'Handmade in India', 40, function (v) { hero.eyebrow = v; })),
-      labelled('Main title', textInput(hero.title, 'Your big headline', 160, function (v) { hero.title = v; }))
-    ]));
-    box.appendChild(labelled('Text under the title', area(hero.subtitle, 'One or two lines about your art', 320, 3, function (v) { hero.subtitle = v; })));
-    box.appendChild(h('div', { 'class': 'le-grid2' }, [
-      labelled('Gold button text', textInput(hero.btn1Label, 'Order Your Portrait', 30, function (v) { hero.btn1Label = v; })),
+      labelled('Gold button text', textInput(hero.btn1Label, 'Create Your Portrait', 30, function (v) { hero.btn1Label = v; })),
       labelled('Gold button link', textInput(hero.btn1Url, '/order', 300, function (v) { hero.btn1Url = v; })),
-      labelled('Second button text (leave empty to hide)', textInput(hero.btn2Label, 'Explore Portfolio', 30, function (v) { hero.btn2Label = v; })),
-      labelled('Second button link', textInput(hero.btn2Url, '/portfolio', 300, function (v) { hero.btn2Url = v; }))
+      labelled('Second button text (leave empty to hide)', textInput(hero.btn2Label, 'Explore Our Artwork', 30, function (v) { hero.btn2Label = v; })),
+      labelled('Second button link', textInput(hero.btn2Url, '/our-portfolio', 300, function (v) { hero.btn2Url = v; }))
     ]));
-    box.appendChild(h('div', { 'class': 'hb-sublabel', text: 'Tick-list under the buttons' }));
+    box.appendChild(h('div', { 'class': 'hb-sublabel', text: 'Short points along the bottom of the banner (a small picture is chosen from the words you write)' }));
     var list = h('div');
     function renderChecks() {
       list.innerHTML = '';
-      if (!hero.checks.length) list.appendChild(empty('No tick points — the list is hidden.'));
+      if (!hero.checks.length) list.appendChild(empty('No points — the strip along the bottom is hidden.'));
       hero.checks.forEach(function (c, i) {
         list.appendChild(h('div', { 'class': 'le-row' }, [
-          h('div', { 'class': 'le-fields' }, [textInput(c, 'e.g. 100% hand-drawn, never printed', 100, function (v) { hero.checks[i] = v; })]),
+          h('div', { 'class': 'le-fields' }, [textInput(c, 'e.g. Worldwide Delivery', 100, function (v) { hero.checks[i] = v; })]),
           miniControls(hero.checks, i, renderChecks)
         ]));
       });
     }
     renderChecks();
     box.appendChild(list);
-    box.appendChild(h('button', { type: 'button', 'class': 'btn btn-ghost btn-sm', text: '+ Add tick point', onclick: function () {
-      if (hero.checks.length >= 8) return alert('Up to 8 tick points.');
+    box.appendChild(h('button', { type: 'button', 'class': 'btn btn-ghost btn-sm', text: '+ Add point', onclick: function () {
+      if (hero.checks.length >= maxPoints) return alert('Up to ' + maxPoints + ' points.');
       hero.checks.push(''); renderChecks();
     } }));
-    var cb = h('input', { type: 'checkbox' }); cb.checked = hero.showProof !== false;
-    cb.addEventListener('change', function () { hero.showProof = cb.checked; });
-    box.appendChild(h('label', { 'class': 'hb-check' }, [cb, h('span', { text: ' Show "★★★★★ rating · happy customers" line (numbers come from your Numbers Bar)' })]));
     return box;
   }
 
