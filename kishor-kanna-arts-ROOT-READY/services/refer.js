@@ -80,6 +80,28 @@ function buildReferCopy(cfg) {
   };
 }
 
+// The slim banner on the home page (views/partials/home/refer.ejs): a small coupon-style box and a button that opens the
+// Refer & Earn page. It uses the same two numbers as the card and the page, so it can never promise something the site does
+// not pay. When both are 0 there is nothing to promise, so this returns null and the home page leaves the banner out.
+//   cfg = { rewardAmount, discountPercent }
+function buildReferBanner(cfg) {
+  const reward = rupees(cfg && cfg.rewardAmount);
+  const discount = percent(cfg && cfg.discountPercent);
+  if (!reward && !discount) return null;
+  const cells = [];
+  if (discount) cells.push({ label: 'Friend gets', value: discount, suffix: 'OFF', note: 'on their first order' });
+  if (reward) cells.push({ label: 'You earn', value: reward, suffix: '', note: 'wallet credit' });
+  return {
+    eyebrow: 'Refer & Earn',
+    line: 'Send your code to a friend who loves art.',
+    cells,
+    href: '/refer-and-earn',
+    cta: 'Get My Code',                 // a visitor who is not logged in
+    ctaLoggedIn: 'Share My Code',       // a logged-in customer (the page shows their own code and the share buttons)
+    reward, discount
+  };
+}
+
 // The invite link and ready-made messages for one customer's code.
 //   o = { code, siteUrl, siteName, discountPercent }
 function buildShare(o) {
@@ -108,4 +130,4 @@ function pictureOf(settings) {
   return { url, focus, pos: FOCUS[focus] };
 }
 
-module.exports = { FOCUS, rupees, percent, buildReferCopy, buildShare, pictureOf };
+module.exports = { FOCUS, rupees, percent, buildReferCopy, buildReferBanner, buildShare, pictureOf };
