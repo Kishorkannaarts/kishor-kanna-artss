@@ -87,7 +87,7 @@
           <td><%= r.referred_name %><br><small style="color:var(--muted);"><%= r.referred_email %></small></td>
           <td><span class="badge <%= r.status === 'rewarded' ? 'badge-ok' : 'badge-new' %>"><%= r.status === 'rewarded' ? 'Rewarded' : 'Pending First Order' %></span></td>
           <td><small style="color:var(--muted);"><%= new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %></small></td>
-          <td><small style="color:var(--muted);"><%= r.rewarded_at ? new Date(r.rewarded_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—' %></small></td>
+          <td><small style="color:var(--muted);"><%= r.rewarded_at ? new Date(r.rewarded_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—' %><% if (r.status === 'rewarded' && Number(r.reward_amount) > 0) { %> · ₹<%= Number(r.reward_amount).toLocaleString('en-IN', { maximumFractionDigits: 2 }) %> paid<% } %></small></td>
         </tr>
       <% }) %>
       <% if (referrals.length === 0) { %><tr><td colspan="5">No referrals yet.</td></tr><% } %>

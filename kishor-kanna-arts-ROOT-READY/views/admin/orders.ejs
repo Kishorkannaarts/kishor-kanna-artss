@@ -57,6 +57,7 @@
       <a class="btn btn-ghost btn-sm" href="/admin/orders/export<%= qs({ page: null }) %>">⬇ Download CSV</a>
     </div>
     <%- include('partials/page-help') %>
+    <% if (typeof notice !== 'undefined' && notice) { %><div class="alert <%= (typeof noticeWarn !== 'undefined' && noticeWarn) ? 'alert-error' : 'alert-success' %>" style="margin-bottom:12px;"><%= notice %></div><% } %>
 
     <div class="chips">
       <a class="chip <%= !status ? 'on' : '' %>" href="/admin/orders<%= qs({ status: '', page: null }) %>">All <b><%= statusTotals.all %></b></a>
