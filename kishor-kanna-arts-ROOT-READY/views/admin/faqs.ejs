@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FAQs | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>FAQs | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'faqs' %>
@@ -19,8 +19,8 @@
           <td style="max-width:260px;"><%= f.question %></td>
           <td style="max-width:340px;"><%= f.answer %></td>
           <td class="actions-row">
-            <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('edit-<%= f.id %>').style.display='table-row'; this.closest('tr').style.display='none';">Edit</button>
-            <form action="/admin/faqs/<%= f.id %>/delete" method="POST" onsubmit="return confirm('Delete this FAQ?');">
+            <button class="btn btn-ghost btn-sm" type="button" data-show="edit-<%= f.id %>" data-hide="view-<%= f.id %>">Edit</button>
+            <form action="/admin/faqs/<%= f.id %>/delete" method="POST" data-confirm="Delete this FAQ?">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
           </td>
@@ -37,7 +37,7 @@
                 <textarea name="answer" style="min-height:44px;" required><%= f.answer %></textarea>
               </div>
               <button class="btn btn-primary btn-sm" type="submit">Save</button>
-              <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('edit-<%= f.id %>').style.display='none'; document.getElementById('view-<%= f.id %>').style.display='table-row';">Cancel</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-hide="edit-<%= f.id %>" data-show="view-<%= f.id %>">Cancel</button>
             </form>
           </td>
         </tr>

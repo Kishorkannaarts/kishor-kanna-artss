@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Custom Content Blocks | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Custom Content Blocks | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'blocks' %>
@@ -19,7 +19,7 @@
           <td><%= b.title %></td>
           <td><%= b.text %></td>
           <td>
-            <form action="/admin/blocks/<%= b.id %>/delete" method="POST" onsubmit="return confirm('Delete this block?');">
+            <form action="/admin/blocks/<%= b.id %>/delete" method="POST" data-confirm="Delete this block?">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
           </td>

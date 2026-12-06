@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Production Queue | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Production Queue | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'production' %>
@@ -10,10 +10,10 @@
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Paid commission orders still being made. Overdue first, then by due date. Tick every QC item before marking an artwork “QC passed”.</p>
     <% if (msg) { %><div class="alert alert-success" style="margin-bottom:12px;"><%= msg %></div><% } %>
     <% orders.forEach(o => { %>
-      <form method="POST" action="/admin/orders/<%= o.id %>/production" style="background:var(--panel); border:1px solid <%= o._overdue ? '#c0392b' : 'var(--border)' %>; border-radius:10px; padding:14px; margin-bottom:14px;">
+      <form method="POST" action="/admin/orders/<%= o.id %>/production" style="background:var(--panel); border:1px solid <%= o._overdue ? 'var(--danger)' : 'var(--border)' %>; border-radius:10px; padding:14px; margin-bottom:14px;">
         <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
           <strong><%= o.order_code %> · <%= o.name %></strong>
-          <span><%= o.art_type %> / <%= o.size %> <% if (o._overdue) { %><b style="color:#e74c3c;">· OVERDUE</b><% } %> <% if (o.qc_passed) { %><b style="color:#2ecc71;">· QC ✓</b><% } %></span>
+          <span><%= o.art_type %> / <%= o.size %> <% if (o._overdue) { %><b class="ink-bad">· OVERDUE</b><% } %> <% if (o.qc_passed) { %><b class="ink-ok">· QC ✓</b><% } %></span>
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap; margin:10px 0;">
           <label>Stage <select name="production_stage"><% STAGES.forEach(s => { %><option <%= o._stage === s ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
@@ -37,7 +37,7 @@
           <button class="btn btn-ghost btn-sm" type="submit">Record override</button>
         </form>
       <% } else if (o.dispatch_override && o.dispatch_override.reason) { %>
-        <p style="margin:-8px 0 14px; color:#e0a030; font-size:0.85rem;">⚠ Dispatch override recorded: <%= o.dispatch_override.reason %></p>
+        <p class="ink-warn" style="margin:-8px 0 14px; font-size:0.85rem;">⚠ Dispatch override recorded: <%= o.dispatch_override.reason %></p>
       <% } %>
     <% }) %>
     <% if (!orders.length) { %><div class="empty-state"><strong>Nothing in production</strong>Paid commission orders appear here.</div><% } %>

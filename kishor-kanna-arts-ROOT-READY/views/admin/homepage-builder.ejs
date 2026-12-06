@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Homepage Builder | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Homepage Builder | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'homepage-builder' %>
@@ -31,7 +31,7 @@
       </div>
     </form>
 
-    <form action="/admin/homepage-builder/reset" method="POST" onsubmit="return confirm('Put the homepage back to the original order and wording? Your custom sections, hero text and Why-Choose-Us cards from this page will be lost.');" style="margin-top:14px;">
+    <form action="/admin/homepage-builder/reset" method="POST" data-confirm="Put the homepage back to the original order and wording? Your custom sections, hero text and Why-Choose-Us cards from this page will be lost." style="margin-top:14px;">
       <button type="submit" class="btn btn-danger btn-sm">Reset Homepage To Original Design</button>
     </form>
   </div>

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title><%= artwork ? 'Edit' : 'Add' %> Artwork | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title><%= artwork ? 'Edit' : 'Add' %> Artwork | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'artworks' %>
@@ -98,10 +98,10 @@
           </form>
           <% } %>
         </div>
-        <% if (ai === 'bg_ok') { %><p style="color:#2e7d32;">Background removed — image updated above.</p><% } %>
-        <% if (ai === 'upscale_ok') { %><p style="color:#2e7d32;">Image upscaled — updated above.</p><% } %>
-        <% if (ai === 'revert_ok') { %><p style="color:#2e7d32;">Reverted to the original image.</p><% } %>
-        <% if (ai === 'bg_error' || ai === 'upscale_error') { %><p style="color:#c0392b;">That AI transform failed. Make sure Background Removal / AI Upscale are enabled as add-ons on your Cloudinary account, then check the server logs for details.</p><% } %>
+        <% if (ai === 'bg_ok') { %><p class="ink-ok">Background removed — image updated above.</p><% } %>
+        <% if (ai === 'upscale_ok') { %><p class="ink-ok">Image upscaled — updated above.</p><% } %>
+        <% if (ai === 'revert_ok') { %><p class="ink-ok">Reverted to the original image.</p><% } %>
+        <% if (ai === 'bg_error' || ai === 'upscale_error') { %><p class="ink-bad">That AI transform failed. Make sure Background Removal / AI Upscale are enabled as add-ons on your Cloudinary account, then check the server logs for details.</p><% } %>
         <small style="color:var(--muted); display:block;">These run instantly on the saved image (no need to click "Save Artwork" first). The very first original is kept so you can always revert.</small>
       </div>
       <% } %>

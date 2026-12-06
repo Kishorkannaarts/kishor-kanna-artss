@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Offers / Updates | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Offers / Updates | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'offers' %>
@@ -23,7 +23,7 @@
             <form action="/admin/offers/<%= o.id %>/toggle" method="POST">
               <button class="btn btn-ghost btn-sm" type="submit"><%= o.active ? 'Turn Off' : 'Turn On' %></button>
             </form>
-            <form action="/admin/offers/<%= o.id %>/delete" method="POST" onsubmit="return confirm('Delete this offer?');">
+            <form action="/admin/offers/<%= o.id %>/delete" method="POST" data-confirm="Delete this offer?">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
           </td>

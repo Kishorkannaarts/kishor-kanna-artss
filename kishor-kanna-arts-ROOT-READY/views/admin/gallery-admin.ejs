@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Customer Gallery | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Customer Gallery | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'customer-gallery' %>
@@ -30,7 +30,7 @@
                 <button class="btn btn-ghost btn-sm" type="submit">Unapprove</button>
               </form>
             <% } %>
-            <form action="/admin/customer-gallery/<%= p.id %>/delete" method="POST" onsubmit="return confirm('Delete this photo?');">
+            <form action="/admin/customer-gallery/<%= p.id %>/delete" method="POST" data-confirm="Delete this photo?">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
           </td>

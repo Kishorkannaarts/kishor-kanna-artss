@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>About Page Content | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>About Page Content | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'about-content' %>
@@ -20,7 +20,7 @@
           <img src="<%= p.image_url %>" alt="<%= p.caption || 'Studio photo' %>" style="aspect-ratio:1; object-fit:cover;">
           <div class="card-body">
             <p style="font-size:0.85rem;"><%= p.caption || '—' %></p>
-            <form action="/admin/about-content/studio-photo/<%= p.id %>/delete" method="POST" onsubmit="return confirm('Delete this photo?');">
+            <form action="/admin/about-content/studio-photo/<%= p.id %>/delete" method="POST" data-confirm="Delete this photo?">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
           </div>
@@ -41,7 +41,7 @@
         <tr>
           <td><%= a.title %></td><td><%= a.year %></td><td><%= a.issuer %></td>
           <td>
-            <form action="/admin/about-content/award/<%= a.id %>/delete" method="POST" onsubmit="return confirm('Delete this award?');">
+            <form action="/admin/about-content/award/<%= a.id %>/delete" method="POST" data-confirm="Delete this award?">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
           </td>
@@ -63,7 +63,7 @@
         <tr>
           <td><%= t.year_label %></td><td><%= t.text %></td>
           <td>
-            <form action="/admin/about-content/timeline/<%= t.id %>/delete" method="POST" onsubmit="return confirm('Delete this milestone?');">
+            <form action="/admin/about-content/timeline/<%= t.id %>/delete" method="POST" data-confirm="Delete this milestone?">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
           </td>

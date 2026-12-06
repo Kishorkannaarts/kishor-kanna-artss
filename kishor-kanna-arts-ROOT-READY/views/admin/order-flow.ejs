@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Payment workflow <%= order.order_code %> | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Payment workflow <%= order.order_code %> | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'orders' %>
@@ -46,7 +46,7 @@
           <% } %>
         <% } %>
         <% if (next.indexOf('Order Cancelled') !== -1) { %>
-          <form method="POST" action="/admin/orders/cancel" onsubmit="return confirm('Cancel this order? Any refund due will be worked out from the payments received.');">
+          <form method="POST" action="/admin/orders/cancel" data-confirm="Cancel this order? Any refund due will be worked out from the payments received.">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="order_code" value="<%= order.order_code %>">
             <input type="text" name="reason" placeholder="Reason (optional)" maxlength="300">
             <button class="btn btn-ghost">Cancel order</button></form>

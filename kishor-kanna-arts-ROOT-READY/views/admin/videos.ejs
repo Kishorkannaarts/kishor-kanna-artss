@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Videos | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Videos | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'videos' %>
@@ -17,7 +17,7 @@
           <td><%= v.title %></td>
           <td><a href="<%= v.video_url %>" target="_blank">Open link</a></td>
           <td>
-            <form action="/admin/videos/<%= v.id %>/delete" method="POST" onsubmit="return confirm('Delete this video?');">
+            <form action="/admin/videos/<%= v.id %>/delete" method="POST" data-confirm="Delete this video?">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
           </td>

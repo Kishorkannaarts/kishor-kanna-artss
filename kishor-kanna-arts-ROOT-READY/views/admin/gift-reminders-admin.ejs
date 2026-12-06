@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Gift Reminders | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Gift Reminders | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'gift-reminders' %>
@@ -23,7 +23,7 @@
             <form action="/admin/gift-reminders/<%= r.id %>/send-now" method="POST">
               <button class="btn btn-outline btn-sm" type="submit">Send Now</button>
             </form>
-            <form action="/admin/gift-reminders/<%= r.id %>/delete" method="POST" onsubmit="return confirm('Delete this reminder?');">
+            <form action="/admin/gift-reminders/<%= r.id %>/delete" method="POST" data-confirm="Delete this reminder?">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
           </td>

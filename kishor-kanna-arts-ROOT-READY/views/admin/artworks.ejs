@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Artworks | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Artworks | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'artworks' %>
@@ -21,7 +21,7 @@
           <td><% if (a.featured) { %><span class="badge badge-ok">★ Featured</span><% } else { %><span class="muted">—</span><% } %></td>
           <td class="actions-row">
             <a class="btn btn-ghost btn-sm" href="/admin/artworks/<%= a.id %>/edit">Edit</a>
-            <form action="/admin/artworks/<%= a.id %>/delete" method="POST" onsubmit="return confirm('Delete this artwork? This cannot be undone.');">
+            <form action="/admin/artworks/<%= a.id %>/delete" method="POST" data-confirm="Delete this artwork? This cannot be undone.">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
           </td>

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Delivery &amp; Extra Charges | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Delivery &amp; Extra Charges | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'extra-charges' %>
@@ -72,7 +72,7 @@
               <div class="form-group" style="flex:1; min-width:140px;"><label>Delivery charge (₹)</label><input type="number" name="zone_charge" min="0" step="1" value="<%= z.charge %>"></div>
             </div>
             <div class="form-group" style="margin-bottom:6px;"><label>Countries in this zone (separate with commas)</label><textarea name="zone_countries" rows="3"><%= z.countries.join(', ') %></textarea></div>
-            <button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.zone-card').remove()">Remove zone</button>
+            <button type="button" class="btn btn-danger btn-sm" data-remove=".zone-card">Remove zone</button>
           </div>
         <% }) %>
       </div>
@@ -99,7 +99,7 @@
       '<div class="form-group" style="flex:2; min-width:200px;"><label>Zone name</label><input type="text" name="zone_name" maxlength="80"></div>' +
       '<div class="form-group" style="flex:1; min-width:140px;"><label>Delivery charge (₹)</label><input type="number" name="zone_charge" min="0" step="1" value="0"></div></div>' +
       '<div class="form-group" style="margin-bottom:6px;"><label>Countries in this zone (separate with commas)</label><textarea name="zone_countries" rows="3"></textarea></div>' +
-      '<button type="button" class="btn btn-danger btn-sm" onclick="this.closest(\'.zone-card\').remove()">Remove zone</button>';
+      '<button type="button" class="btn btn-danger btn-sm" data-remove=".zone-card">Remove zone</button>';
     document.getElementById('zones').appendChild(d);
   });
 </script>

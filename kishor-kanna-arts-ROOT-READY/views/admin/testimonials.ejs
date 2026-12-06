@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Reviews / Comments | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Reviews / Comments | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'testimonials' %>
@@ -42,8 +42,8 @@
                 <button class="btn btn-ghost btn-sm" type="submit">Unapprove</button>
               </form>
             <% } %>
-            <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('edit-<%= t.id %>').style.display='table-row'; this.closest('tr').style.display='none';">Edit</button>
-            <form action="/admin/testimonials/<%= t.id %>/delete" method="POST" onsubmit="return confirm('Delete this review?');">
+            <button class="btn btn-ghost btn-sm" type="button" data-show="edit-<%= t.id %>" data-hide="view-<%= t.id %>">Edit</button>
+            <form action="/admin/testimonials/<%= t.id %>/delete" method="POST" data-confirm="Delete this review?">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
           </td>
@@ -77,7 +77,7 @@
                 </select>
               </div>
               <button class="btn btn-primary btn-sm" type="submit">Save</button>
-              <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('edit-<%= t.id %>').style.display='none'; document.getElementById('view-<%= t.id %>').style.display='table-row';">Cancel</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-hide="edit-<%= t.id %>" data-show="view-<%= t.id %>">Cancel</button>
             </form>
             <p style="color:var(--muted); font-size:0.8rem; margin:8px 0 0;">Photo and video links can't be changed here — delete and re-add the review if those need fixing.</p>
           </td>

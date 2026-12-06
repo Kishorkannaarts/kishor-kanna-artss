@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Art Types & Sizes | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Art Types & Sizes | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'taxonomy' %>
@@ -13,7 +13,7 @@
       the Services price table, and the Order form (Art Type &amp; Size dropdowns) — no code changes needed.
     </p>
 
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:30px;">
+    <div class="two-col" style="gap:30px;">
 
       <div>
         <h2 style="font-size:1.1rem;">Art Types</h2>
@@ -23,7 +23,7 @@
             <tr>
               <td><%= t %></td>
               <td class="actions-row">
-                <form action="/admin/taxonomy/art-types/delete" method="POST" onsubmit="return confirm('Remove &quot;<%= t %>&quot;? Existing artworks/orders keep the text but it will no longer appear as an option.');">
+                <form action="/admin/taxonomy/art-types/delete" method="POST" data-confirm="Remove &quot;<%= t %>&quot;? Existing artworks/orders keep the text but it will no longer appear as an option.">
                   <input type="hidden" name="value" value="<%= t %>">
                   <button class="btn btn-danger btn-sm" type="submit">Remove</button>
                 </form>
@@ -49,7 +49,7 @@
             <tr>
               <td><%= sz %></td>
               <td class="actions-row">
-                <form action="/admin/taxonomy/sizes/delete" method="POST" onsubmit="return confirm('Remove &quot;<%= sz %>&quot;? Existing artworks/orders keep the text but it will no longer appear as an option.');">
+                <form action="/admin/taxonomy/sizes/delete" method="POST" data-confirm="Remove &quot;<%= sz %>&quot;? Existing artworks/orders keep the text but it will no longer appear as an option.">
                   <input type="hidden" name="value" value="<%= sz %>">
                   <button class="btn btn-danger btn-sm" type="submit">Remove</button>
                 </form>
@@ -82,7 +82,7 @@
     <div style="display:grid; gap:20px;">
       <% artTypesList.forEach(function(t){ var card = categoryCardMap[t] || {}; %>
         <form class="admin-form" action="/admin/taxonomy/category-card/save" method="POST" enctype="multipart/form-data"
-              style="border:1px solid var(--border-color, #e5e0d8); border-radius:10px; padding:16px; display:grid; grid-template-columns:80px 1fr; gap:16px; align-items:start;">
+              style="border:1px solid var(--border); border-radius:10px; padding:16px; display:grid; grid-template-columns:80px 1fr; gap:16px; align-items:start;">
           <input type="hidden" name="art_type" value="<%= t %>">
           <img class="thumb" src="<%= card.image || 'https://placehold.co/80x80?text=' + encodeURIComponent(t) %>" style="width:80px; height:80px; object-fit:cover; border-radius:8px;">
           <div>

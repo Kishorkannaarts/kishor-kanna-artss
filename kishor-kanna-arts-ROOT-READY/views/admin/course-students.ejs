@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Course Students | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Course Students | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'course-students' %>
@@ -23,7 +23,7 @@
           <td><%= r.method === 'razorpay' ? 'Online' : (r.method === 'manual' ? 'Added by you' : 'Free') %></td>
           <td><%= r.amount ? '₹' + r.amount : '-' %></td>
           <td><%= r.created_at ? new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-' %></td>
-          <td><form action="/admin/course-students/<%= r.id %>/revoke" method="POST" onsubmit="return confirm('Remove this student\'s access?');"><button class="btn btn-danger btn-sm" type="submit">Remove</button></form></td>
+          <td><form action="/admin/course-students/<%= r.id %>/revoke" method="POST" data-confirm="Remove this student's access?"><button class="btn btn-danger btn-sm" type="submit">Remove</button></form></td>
         </tr>
         <% if (r.submissions && r.submissions.length) { %>
           <tr><td colspan="8" style="background:var(--panel);">

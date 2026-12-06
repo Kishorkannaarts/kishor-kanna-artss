@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Messages | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Messages | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'messages' %>
@@ -21,7 +21,7 @@
             <% const _wa = String(m.phone || '').replace(/\D/g, ''); const _waN = _wa.length === 10 ? '91' + _wa : _wa; %>
             <% if (m.email) { %><a class="btn btn-primary btn-sm" href="mailto:<%= m.email %>?subject=<%= encodeURIComponent('Re: ' + (m.subject || 'Your message')) %>">✉ Reply</a><% } %>
             <% if (_waN) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://wa.me/<%= _waN %>?text=<%= encodeURIComponent('Hi ' + (m.name || '') + ', thank you for contacting us.') %>">💬 WhatsApp</a><% } %>
-            <form action="/admin/messages/<%= m.id %>/delete" method="POST" onsubmit="return confirm('Delete this message? This cannot be undone.');">
+            <form action="/admin/messages/<%= m.id %>/delete" method="POST" data-confirm="Delete this message? This cannot be undone.">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
           </td>

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Orders | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Orders | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'orders' %>
@@ -13,6 +13,8 @@
         const p = new URLSearchParams();
         if (q) p.set('q', q);
         if (status) p.set('status', status);
+        if (show) p.set('show', show);
+        if (month) p.set('month', month);
         if (sort && sort !== 'newest') p.set('sort', sort);
         Object.keys(extra || {}).forEach(k => { if (extra[k] === '' || extra[k] === null) p.delete(k); else p.set(k, extra[k]); });
         const t = p.toString();
@@ -66,7 +68,13 @@
       <% }) %>
     </div>
 
+    <% if (typeof showText !== 'undefined' && showText) { %>
+      <div class="showing"><span>Showing only <strong><%= showText %></strong> (<%= totalMatching %>)</span><a class="btn btn-ghost btn-sm" href="/admin/orders">Show all orders</a></div>
+    <% } %>
+
     <form method="GET" action="/admin/orders" class="filter-bar">
+      <% if (show) { %><input type="hidden" name="show" value="<%= show %>"><% } %>
+      <% if (month) { %><input type="hidden" name="month" value="<%= month %>"><% } %>
       <input type="text" name="q" value="<%= q %>" placeholder="Search by order ID, name, phone or email">
       <select name="status" aria-label="Status">
         <option value="">All statuses</option>
@@ -77,14 +85,16 @@
         <option value="oldest" <%= sort === 'oldest' ? 'selected' : '' %>>Oldest first</option>
       </select>
       <button class="btn btn-primary btn-sm" type="submit">Search</button>
-      <% if (q || status || sort !== 'newest') { %><a class="btn btn-ghost btn-sm" href="/admin/orders">Clear</a><% } %>
+      <% if (q || status || show || month || sort !== 'newest') { %><a class="btn btn-ghost btn-sm" href="/admin/orders">Clear</a><% } %>
     </form>
     <p class="result-count">Showing <%= orders.length %> of <%= totalMatching %> order<%= totalMatching === 1 ? '' : 's' %><% if (pages > 1) { %> · page <%= page %> of <%= pages %><% } %></p>
 
     <% orders.forEach(o => {
          const step = nextStep(o);
          const price = num(o.estimated_price);
-         const paid = (o.advance_paid ? num(o.advance_amount) : 0) + (o.balance_paid ? num(o.balance_amount) : 0);
+         const paid = o._money ? o._money.received : ((o.advance_paid ? num(o.advance_amount) : 0) + (o.balance_paid ? num(o.balance_amount) : 0));
+         const advRs = num(o.advance_amount) || (o.advance_due_minor ? o.advance_due_minor / 100 : 0);
+         const balRs = num(o.balance_amount) || (o.balance_due_minor ? o.balance_due_minor / 100 : 0);
          const pct = price > 0 ? Math.min(100, Math.round((paid / price) * 100)) : 0;
          const idx = flow.indexOf(o.status);
          const wa = waNumber(o.phone);
@@ -93,7 +103,7 @@
         <div class="oc-head">
           <div>
             <span class="oc-code"><%= o.order_code %></span>
-            <span class="oc-date">Placed <%= o.created_at %></span>
+            <span class="oc-date">Placed <%= o._placed || o.created_at %></span>
           </div>
           <span class="badge <%= statusBadgeClass(o.status) %>"><%= o.status %></span>
         </div>
@@ -137,16 +147,16 @@
             <% } else if (o.status === 'Cancelled') { %>
               <div class="steps"><% flow.forEach(() => { %><i class="cancel"></i><% }) %></div>
             <% } %>
-            <% if (o.advance_amount) { %>
-              <div class="pay-row"><span>Advance <%= rupee(num(o.advance_amount)) %></span><span class="badge <%= o.advance_paid ? 'badge-ok' : 'badge-new' %>"><%= o.advance_paid ? '✓ Paid' : 'Pending' %></span></div>
+            <% if (advRs > 0) { %>
+              <div class="pay-row"><span>Advance <%= rupee(advRs) %></span><span class="badge <%= o.advance_paid ? 'badge-ok' : 'badge-new' %>"><%= o.advance_paid ? '✓ Paid' : 'Pending' %></span></div>
             <% } %>
-            <% if (o.balance_amount) { %>
-              <div class="pay-row"><span>Balance <%= rupee(num(o.balance_amount)) %></span><span class="badge <%= o.balance_paid ? 'badge-ok' : 'badge-new' %>"><%= o.balance_paid ? '✓ Paid' : 'Pending' %></span></div>
+            <% if (balRs > 0) { %>
+              <div class="pay-row"><span>Balance <%= rupee(balRs) %></span><span class="badge <%= o.balance_paid ? 'badge-ok' : 'badge-new' %>"><%= o.balance_paid ? '✓ Paid' : 'Pending' %></span></div>
             <% } %>
-            <% if (!o.advance_amount && !o.balance_amount) { %><p><small>No payment requested yet.</small></p><% } %>
+            <% if (!(advRs > 0) && !(balRs > 0)) { %><p><small>No payment requested yet.</small></p><% } %>
             <% if (price > 0) { %>
               <div class="pay-bar" title="<%= pct %>% paid"><i style="width:<%= pct %>%;"></i></div>
-              <small><%= rupee(paid) %> paid of <%= rupee(price) %><% if (price - paid > 0) { %> · <%= rupee(price - paid) %> left<% } %></small>
+              <small><%= rupee(paid) %> paid of <%= rupee(price) %><% if (price - paid > 0 && o.status !== 'Cancelled') { %> · <%= rupee(price - paid) %> left<% } %></small>
             <% } %>
             <form class="exp-form" action="/admin/orders/<%= o.id %>/expenses" method="POST" title="Money you spent on this order (colours, paper, frame, courier)">
               <input type="text" name="expenses" value="<%= o.expenses || '' %>" placeholder="Expenses ₹" inputmode="decimal">
@@ -164,7 +174,7 @@
               <% } else if (step.href) { %>
                 <a class="btn <%= step.cls %>" href="<%= step.href %>"><%= step.label %></a>
               <% } else { %>
-                <form action="<%= step.post %>" method="POST"<% if (step.confirm) { %> onsubmit="return confirm('<%= step.confirm %>');"<% } %>>
+                <form action="<%= step.post %>" method="POST"<% if (step.confirm) { %> data-confirm="<%= step.confirm %>"<% } %>>
                   <button class="btn <%= step.cls %>" type="submit"><%= step.label %></button>
                 </form>
               <% } %>
@@ -193,11 +203,11 @@
               <a href="/admin/orders/<%= o.id %>/send-artwork">🖼️ <%= o.final_artwork_image ? 'Resend' : 'Send' %> final artwork</a>
 
               <div class="mm-title">Packing &amp; delivery</div>
-              <form action="/admin/orders/<%= o.id %>/packing" method="POST" onsubmit="return confirm('Mark as packing? The customer will be emailed.');"><button type="submit">📦 Mark as packing</button></form>
+              <form action="/admin/orders/<%= o.id %>/packing" method="POST" data-confirm="Mark as packing? The customer will be emailed."><button type="submit">📦 Mark as packing</button></form>
               <a href="/admin/orders/<%= o.id %>/tracking">🚚 Add tracking details &amp; ship</a>
-              <form action="/admin/orders/<%= o.id %>/shipped" method="POST" onsubmit="return confirm('Mark this order as sent and email the customer?');"><button type="submit">📮 Mark as sent (no tracking)</button></form>
-              <form action="/admin/orders/<%= o.id %>/delivered" method="POST" onsubmit="return confirm('Mark as delivered? The customer will be emailed.');"><button type="submit">🏠 Mark as delivered</button></form>
-              <form action="/admin/orders/<%= o.id %>/review-request" method="POST" onsubmit="return confirm('Send a review request email to this customer?');"><button type="submit">⭐ Ask for a review</button></form>
+              <form action="/admin/orders/<%= o.id %>/shipped" method="POST" data-confirm="Mark this order as sent and email the customer?"><button type="submit">📮 Mark as sent (no tracking)</button></form>
+              <form action="/admin/orders/<%= o.id %>/delivered" method="POST" data-confirm="Mark as delivered? The customer will be emailed."><button type="submit">🏠 Mark as delivered</button></form>
+              <form action="/admin/orders/<%= o.id %>/review-request" method="POST" data-confirm="Send a review request email to this customer?"><button type="submit">⭐ Ask for a review</button></form>
 
               <div class="mm-title">Problems</div>
               <a class="danger" href="/admin/orders/<%= o.id %>/reject">↩ Reject / suggest a new date</a>
@@ -206,7 +216,7 @@
 
           <form action="/admin/orders/<%= o.id %>/status" method="POST" style="min-width:210px;">
             <select name="status" class="status-select" data-cur="<%= o.status %>" aria-label="Change status"
-              onchange="if (confirm('Change status to “' + this.value + '”? The customer will get an update email.')) { this.form.submit(); } else { this.value = this.dataset.cur; }">
+              data-confirm-change="Change status to “{value}”? The customer will get an update email.">
               <% statuses.forEach(s => { %><option value="<%= s %>" <%= o.status === s ? 'selected' : '' %>><%= s %></option><% }) %>
             </select>
           </form>

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Portfolio Photos | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Portfolio Photos | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'portfolio-photos' %>
@@ -12,8 +12,8 @@
       These photos fill your <a href="/our-portfolio" target="_blank" rel="noopener">Portfolio page</a> (all of them, standing still) and the moving strip on the homepage. They are separate from your Shop photos &mdash; only the <strong>art type and size</strong> are shared, so the <strong>price always comes from Pricing</strong> and matches the Shop. When a visitor taps a photo, that photo's own page opens (big picture, size, price and an <strong>Order Now</strong> button that opens the order form with the art type and size already chosen).
     </p>
 
-    <% if (msg) { %><div style="background:#e8f5ec; border:1px solid #b9dcc4; color:#1d5a35; padding:10px 14px; border-radius:8px; margin-bottom:16px; max-width:760px;"><%= msg %></div><% } %>
-    <% if (err) { %><div style="background:#fdecea; border:1px solid #f1b7b1; color:#8a1f17; padding:10px 14px; border-radius:8px; margin-bottom:16px; max-width:760px;"><%= err %></div><% } %>
+    <% if (msg) { %><div class="alert alert-success" style="margin-bottom:16px; max-width:760px;"><%= msg %></div><% } %>
+    <% if (err) { %><div class="alert alert-error" style="margin-bottom:16px; max-width:760px;"><%= err %></div><% } %>
 
     <h2 style="font-size:1.1rem;">Add Photos</h2>
     <form class="admin-form" action="/admin/portfolio-photos/add" method="POST" enctype="multipart/form-data">
@@ -52,7 +52,7 @@
            var _p = parseFloat(String(it.price || '').replace(/[^0-9.]/g, ''));
       %>
         <div class="stat-card" style="padding:12px;">
-          <div style="background:#f3efe9; border-radius:8px; display:flex; align-items:center; justify-content:center; height:190px; overflow:hidden; margin-bottom:10px;">
+          <div style="background:var(--panel-2); border-radius:8px; display:flex; align-items:center; justify-content:center; height:190px; overflow:hidden; margin-bottom:10px;">
             <img src="<%= it.image_url %>" alt="" style="max-width:100%; max-height:190px; object-fit:contain;">
           </div>
           <form action="/admin/portfolio-photos/<%= it.id %>/update" method="POST">
@@ -70,7 +70,7 @@
             </div>
             <button class="btn btn-primary btn-sm" type="submit">Save</button>
           </form>
-          <form action="/admin/portfolio-photos/<%= it.id %>/delete" method="POST" onsubmit="return confirm('Remove this photo from the Portfolio?');" style="margin-top:8px;">
+          <form action="/admin/portfolio-photos/<%= it.id %>/delete" method="POST" data-confirm="Remove this photo from the Portfolio?" style="margin-top:8px;">
             <button class="btn btn-danger btn-sm" type="submit">Delete</button>
           </form>
         </div>

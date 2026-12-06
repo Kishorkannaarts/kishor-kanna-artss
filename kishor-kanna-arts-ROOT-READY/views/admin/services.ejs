@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Services | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=4"></head>
+<title>Services | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'services' %>
@@ -24,7 +24,7 @@
             <% if (s.virtual) { %>
               <a class="btn btn-sm" href="/admin/artworks">Artworks</a>
             <% } else { %>
-            <form action="/admin/services/<%= s.id %>/delete" method="POST" onsubmit="return confirm('Delete this service?');">
+            <form action="/admin/services/<%= s.id %>/delete" method="POST" data-confirm="Delete this service?">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
             </form>
             <% } %>
@@ -34,7 +34,7 @@
       <% if (services.length === 0) { %><tr><td colspan="<%= sizes.length + 3 %>">No services yet.</td></tr><% } %>
     </table>
 
-    <% if (typeof saved !== 'undefined' && saved) { %><p style="background:#e6f6ea; padding:10px 14px; border-radius:8px;">Prices saved.</p><% } %>
+    <% if (typeof saved !== 'undefined' && saved) { %><p class="alert alert-success">Prices saved.</p><% } %>
     <h2 style="font-size:1.1rem;">Set prices (art type × size)</h2>
     <p style="color:var(--muted); font-size:0.85rem;">Pricing and Shop / Artworks are linked: a price saved on an artwork (category + size) fills this grid, and a price saved here shows on the shop cards, the order form and the final quote. Type the price in rupees for each size. Leave blank if you don't offer that size. These prices appear on the shop cards and the order form.</p>
     <form class="admin-form" action="/admin/services/prices" method="POST">
