@@ -198,7 +198,14 @@ module.exports = function registerPublicRoutes(app) {
       };
     });
 
-    res.render('index', { featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions, howItWorks, portfolioStrip, portfolioTotal, portfolioLink });
+    // The slim Refer & Earn banner: the same two numbers as the Refer & Earn page (Admin > Referrals & Wallet), read from the settings
+    // that are already loaded for this request. null while both are 0, and the home page then leaves the banner out.
+    // A banner is only decoration, so if anything about it ever goes wrong the page simply shows without it.
+    let referBanner = null;
+    try { referBanner = refer.buildReferBanner(referral.referralSettingsFrom(res.locals.settings)); }
+    catch (e) { console.error('Refer & Earn banner skipped: ' + (e && e.message)); }
+
+    res.render('index', { featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions, howItWorks, portfolioStrip, portfolioTotal, portfolioLink, referBanner });
   }));
 
   // The Portfolio page: a photo wall using the Portfolio photos (separate from the Shop photos). Price and size come from
