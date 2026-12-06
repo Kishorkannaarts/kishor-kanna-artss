@@ -12,7 +12,7 @@
     <% if (_b.frame) { %><tr><td>Frame</td><td style="text-align:right;">+ <%= _r(_b.frame) %></td></tr><% } else if (order.frame === 'With Frame') { %><tr><td>Frame</td><td style="text-align:right;">included</td></tr><% } %>
     <% if (_b.custom) { %><tr><td>Custom requirements</td><td style="text-align:right;">+ <%= _r(_b.custom) %></td></tr><% } %>
     <% if (_b.express) { %><tr><td>Express priority</td><td style="text-align:right;">+ <%= _r(_b.express) %></td></tr><% } %>
-    <% if (_b.discount) { %><tr><td>Discount<% if (order.coupon_code) { %> (<%= order.coupon_code %>)<% } %></td><td style="text-align:right;">− <%= _r(_b.discount) %></td></tr><% } %>
+    <% if (_b.discount) { %><tr><td>Discount<% if (order.coupon_code) { %> (<%= order.coupon_code %>)<% } else if (order.discount_source === 'friend') { %> (friend discount <%= order.discount_percent_applied %>%)<% } else if (order.discount_source === 'offer') { %> (offer <%= order.discount_percent_applied %>%)<% } %></td><td style="text-align:right;">− <%= _r(_b.discount) %></td></tr><% } %>
     <tr><td>Delivery to <%= order.country || '' %><% if (order.shipping_zone) { %> (<%= order.shipping_zone %>)<% } %></td><td style="text-align:right;"><%= _b.shipping ? '+ ' + _r(_b.shipping) : 'Free' %></td></tr>
     <% if (_b.wallet) { %><tr><td>Wallet balance used</td><td style="text-align:right;">− <%= _r(_b.wallet) %></td></tr><% } %>
     <tr style="font-weight:600; border-top:1px solid #ccc;"><td>Total</td><td style="text-align:right;"><%= _b.total !== null && _b.total !== undefined ? _r(_b.total) : 'To be confirmed' %></td></tr>
