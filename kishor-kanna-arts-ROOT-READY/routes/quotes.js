@@ -17,11 +17,13 @@ module.exports = function registerQuoteRoutes(app) {
   // ---------- Admin ----------
   app.get('/admin/quotes', requireAdmin, ah(async (req, res) => {
     const mdb = await db.getDB();
-    const orders = await mdb.collection('orders').find({ quote_status: { $in: OPEN } }).sort({ created_at: -1 }).limit(100).toArray();
+    // The Dashboard card "Price requests to answer" opens ?stage=requested, so the card's number matches the rows shown here.
+    const onlyRequests = req.query.stage === 'requested';
+    const orders = await mdb.collection('orders').find({ quote_status: onlyRequests ? 'quote_requested' : { $in: OPEN } }).sort({ created_at: -1 }).limit(100).toArray();
     res.render('admin/ops-log', {
       active: 'quotes', title: 'Custom Quotes', flash: req.query.msg || '',
       intro: 'Orders that need a price from you. Send a quote with the exact scope; the customer accepts online, which locks the price and creates the payment link.',
-      formHtml: '',
+      formHtml: `<p>Show: ${onlyRequests ? '<a href="/admin/quotes">all open quotes</a> · <strong>only price requests to answer</strong>' : '<strong>all open quotes</strong> · <a href="/admin/quotes?stage=requested">only price requests to answer</a>'}</p>`,
       cols: ['Order', 'Customer', 'Request', 'Status', 'Quote'],
       rows: orders.map(o => [o.order_code, `${o.name || ''} ${o.phone || ''}`, `${o.art_type || ''} / ${o.size || ''} / faces ${o.faces_count || 1} / ${o.frame || 'No Frame'} — ${(o.notes || '').slice(0, 100)}`, o.quote_status,
         o.quote_status === 'quote_requested' || o.quote_status === 'quote_sent'
