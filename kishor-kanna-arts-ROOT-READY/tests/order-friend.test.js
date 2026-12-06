@@ -251,9 +251,10 @@ test('page: the live price follows the server rule (coupon replaces; otherwise t
   assert.match(view, /const baseDiscount = Math\.max\(offerDiscount, friendDiscount\);/);
   assert.match(view, /discountPercent: couponDiscount \|\| baseDiscount/);
   assert.ok(!/discountPercent: couponDiscount \|\| offerDiscount/.test(view), 'the old rule that ignored the friend discount is gone');
-  // the server rule this mirrors
-  assert.match(routeSrc, /let discount_percent_applied = Math\.max\(offerDiscount, referralDiscount\);/);
-  assert.match(routeSrc, /discount_percent_applied = couponResult\.coupon\.discount_percent;/);
+  // the server rule this mirrors: it now lives in one helper (referral.pickDiscount), which the order route calls
+  assert.match(routeSrc, /referral\.pickDiscount\(\{ offerDiscount, referralDiscount, coupon: validCoupon \}\)/);
+  assert.match(routeSrc, /const discount_percent_applied = pickedDiscount\.percent;/);
+  assert.ok(!/Math\.max\(offerDiscount, referralDiscount\)/.test(routeSrc), 'the rule is not written twice');
 });
 
 test('page: the price box names the friend discount; the review step uses the same table', () => {

@@ -1,0 +1,154 @@
+// A small pretend MongoDB for the refer / discount / wallet tests (not a test itself: the test runner only runs *.test.js).
+// It behaves like the real thing where these tests need it to:
+//  - one update changes ONE document in ONE step, so two clicks at the same moment cannot both win ("atomic")
+//  - $set, $inc, $unset, $push and the filters $ne, $gt, $gte, $in, $exists, $or, $and and the coupon's $expr check
+//  - modifiedCount is 1 only when something really changed (setting a field to the value it already has changes nothing)
+//  - every call lets other callers run first (an `await`), so tests can really make two requests overlap
+//  - faults can be planted (the Nth call to a collection fails) and hooks can run right after a read
+class OID { constructor(v) { this.v = String(v); } toString() { return this.v; } }
+
+function createFakeMongo() {
+  const data = {};                // collection name -> array of documents
+  const hooks = { afterFindById: null };
+  const faults = [];              // { col, op, left } -> the next `left` calls to col.op throw
+  const calls = [];               // every write, in order: { col, op, filter, update }
+
+  const col = (name) => data[name] || (data[name] = []);
+  const idOf = (d) => String(d._id);
+  const clone = (d) => (d ? JSON.parse(JSON.stringify(d)) : d);
+
+  // MongoDB's idea of "true" inside an expression: not false, null, undefined or 0
+  const truthy = (v) => !(v === false || v === null || v === undefined || v === 0);
+
+  // The few expression operators the website uses inside $expr (the coupon "uses left" check)
+  function evalExpr(doc, e) {
+    if (typeof e === 'string' && e.startsWith('$')) return doc[e.slice(1)];
+    if (Array.isArray(e) || e === null || typeof e !== 'object') return e;
+    const op = Object.keys(e)[0];
+    const a = [].concat(e[op]).map((x) => evalExpr(doc, x));
+    switch (op) {
+      case '$or': return a.some(truthy);
+      case '$and': return a.every(truthy);
+      case '$not': return !truthy(a[0]);
+      case '$lt': return a[0] < a[1];
+      case '$lte': return a[0] <= a[1];
+      case '$gt': return a[0] > a[1];
+      case '$gte': return a[0] >= a[1];
+      case '$eq': return a[0] === a[1];
+      case '$ifNull': return (a[0] === null || a[0] === undefined) ? a[1] : a[0];
+      default: throw new Error('fake mongo: unsupported expression ' + op);
+    }
+  }
+
+  function matches(doc, filter) {
+    return Object.keys(filter || {}).every((k) => {
+      const want = filter[k];
+      if (k === '$or') return want.some((f) => matches(doc, f));
+      if (k === '$and') return want.every((f) => matches(doc, f));
+      if (k === '$expr') return truthy(evalExpr(doc, want));
+      const have = doc[k];
+      if (want && typeof want === 'object' && !(want instanceof OID) && !Array.isArray(want)) {
+        return Object.keys(want).every((op) => {
+          const v = want[op];
+          if (op === '$ne') return k === '_id' ? String(have) !== String(v) : have !== v;
+          if (op === '$gt') return have != null && have > v;
+          if (op === '$gte') return have != null && have >= v;
+          if (op === '$in') return v.some((x) => (k === '_id' ? String(x) === String(have) : x === have));
+          if (op === '$exists') return (have !== undefined) === !!v;
+          throw new Error('fake mongo: unsupported filter ' + op);
+        });
+      }
+      return k === '_id' ? String(have) === String(want) : have === want;
+    });
+  }
+
+  function apply(doc, u) {
+    const before = JSON.stringify(doc);
+    Object.keys(u).forEach((op) => { if (!['$set', '$inc', '$unset', '$push'].includes(op)) throw new Error('fake mongo: unsupported update ' + op); });
+    Object.entries(u.$set || {}).forEach(([k, v]) => { doc[k] = v; });
+    Object.keys(u.$unset || {}).forEach((k) => { delete doc[k]; });
+    Object.entries(u.$inc || {}).forEach(([k, v]) => { doc[k] = (Number(doc[k]) || 0) + v; });
+    Object.entries(u.$push || {}).forEach(([k, v]) => { doc[k] = (doc[k] || []).concat([v]); });
+    return JSON.stringify(doc) !== before;
+  }
+
+  function maybeFail(name, op) {
+    const f = faults.find((x) => x.col === name && x.op === op && x.left > 0);
+    if (f) { f.left -= 1; throw new Error('pretend database failure (' + name + '.' + op + ')'); }
+  }
+
+  const collection = (name) => ({
+    async updateOne(filter, update) {
+      await null;                                   // let other requests run first
+      maybeFail(name, 'updateOne');
+      calls.push({ col: name, op: 'updateOne', filter, update });
+      const doc = col(name).find((d) => matches(d, filter));
+      if (!doc) return { matchedCount: 0, modifiedCount: 0 };
+      return { matchedCount: 1, modifiedCount: apply(doc, update) ? 1 : 0 };
+    },
+    async insertOne(doc) {
+      await null;
+      maybeFail(name, 'insertOne');
+      calls.push({ col: name, op: 'insertOne', doc });
+      const d = Object.assign({ _id: doc._id !== undefined ? doc._id : name + '-' + (col(name).length + 1) }, doc);
+      col(name).push(d);
+      return { insertedId: d._id };
+    },
+    async updateMany(filter, update) {
+      await null;
+      calls.push({ col: name, op: 'updateMany', filter, update });
+      const docs = col(name).filter((d) => matches(d, filter));
+      let modified = 0;
+      docs.forEach((d) => { if (apply(d, update)) modified += 1; });
+      return { matchedCount: docs.length, modifiedCount: modified };
+    },
+    async deleteMany(filter) {
+      await null;
+      calls.push({ col: name, op: 'deleteMany', filter });
+      const keep = col(name).filter((d) => !matches(d, filter));
+      const deleted = col(name).length - keep.length;
+      data[name] = keep;
+      return { deletedCount: deleted };
+    },
+    async countDocuments(filter) { await null; return col(name).filter((d) => matches(d, filter)).length; },
+    async findOne(filter) { await null; return clone(col(name).find((d) => matches(d, filter)) || null); },
+    find(filter) { return { toArray: async () => { await null; return col(name).filter((d) => matches(d, filter)).map(clone); } }; }
+  });
+
+  const db = {
+    ObjectId: OID,
+    normalize: (d) => (Array.isArray(d) ? d.map((x) => Object.assign({}, x, { id: idOf(x) })) : (d ? Object.assign({}, d, { id: idOf(d) }) : d)),
+    async getDB() { return { collection }; },
+    async getAllSettings() { return Object.assign({}, data.__settings && data.__settings[0]); },
+    async getSetting(k) { return (data.__settings && data.__settings[0] || {})[k]; },
+    async setSetting(k, v) { (data.__settings || (data.__settings = [{}]))[0][k] = v; },
+    async findOne(name, filter) { await null; return clone(col(name).find((d) => matches(d, filter)) || null); },
+    async findById(name, id) {
+      await null;
+      const d = clone(col(name).find((x) => idOf(x) === String(id)) || null);
+      if (hooks.afterFindById) hooks.afterFindById(name, id);
+      return d;
+    },
+    async count(name, filter) { await null; return col(name).filter((d) => matches(d, filter)).length; },
+    // like the real db.insertOne: stamps created_at and hands back the saved document with its id
+    async insertOne(name, doc) { doc.created_at = new Date().toISOString(); const r = await collection(name).insertOne(doc); return Object.assign({}, doc, { _id: r.insertedId, id: String(r.insertedId) }); },
+    async updateById(name, id, set) { const r = await collection(name).updateOne({ _id: id }, { $set: set }); return r; },
+    async find(name, filter) { await null; return col(name).filter((d) => matches(d, filter)).map(clone); }
+  };
+
+  return {
+    db,
+    OID,
+    hooks,
+    calls,
+    settings(obj) { data.__settings = [Object.assign({}, obj)]; },
+    seed(name, docs) { data[name] = docs.map((d) => JSON.parse(JSON.stringify(d))); },
+    all(name) { return col(name); },
+    get(name, id) { return col(name).find((d) => idOf(d) === String(id)); },
+    failNext(name, op, times = 1) { faults.push({ col: name, op, left: times }); },
+    clearFaults() { faults.length = 0; },
+    reset() { Object.keys(data).forEach((k) => { delete data[k]; }); calls.length = 0; faults.length = 0; hooks.afterFindById = null; }
+  };
+}
+
+module.exports = { createFakeMongo, OID };
