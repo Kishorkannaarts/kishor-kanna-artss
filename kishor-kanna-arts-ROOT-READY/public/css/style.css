@@ -1303,16 +1303,6 @@ h1.section-title { margin: 8px 0 28px; }
 .breadcrumbs { margin-bottom: 18px; }
 
 /* --- Mobile tidy-up --- */
-@media (max-width: 800px) {
-  /* filters become a compact panel so products start higher on the screen */
-  .shop-sidebar { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; padding: 16px; }
-  .shop-sidebar .filter-group:first-child { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .shop-sidebar .filter-group:first-child h4 { width: 100%; margin-bottom: 4px; }
-  .shop-sidebar .filter-group:first-child .filter-link {
-    margin: 0; padding: 6px 14px; border: 1px solid var(--border-color); border-radius: 100px; font-size: 0.85rem;
-  }
-  .shop-sidebar .filter-group { margin-bottom: 12px; padding-bottom: 12px; }
-  .shop-sidebar > :last-child { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
   .trust-stat { padding: 12px; gap: 8px; }
@@ -1644,22 +1634,99 @@ main:has(> .cta-final:last-child) ~ .site-footer { margin-top: 0; }
   .form-group input, .form-group select, .form-group textarea { font-size: 16px; }
 }
 
+/* ---------- Shop filters ----------
+   Laptop (wider than 800px): the sidebar, exactly as before.
+   Phone (800px and narrower), the Amazon / Flipkart way: the categories are one row of chips, a slim bar  [Filter] [Sort]  N results
+   sits above the products and stays in view while you scroll, and Filter / Sort open as bottom sheets. The Size and Price
+   checkboxes are the very same inputs in both layouts (views/portfolio.ejs), so the filtering logic is shared. */
+.sf-btn, .sf-head, .sf-apply, .sf-backdrop, .sf-sort-sheet { display: none; }
+.filter-toggle { display: none !important; }      /* the old "Filters" button: gone, and a page saved by an older visit never shows it */
+.shop-crumbs { padding-top: 18px; }
+#clearFilters { width: 100%; }
+.shop-toolbar #resultCount { margin: 0; }
+.filter-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 100px; background: var(--color-accent, #b5451b); color: #fff; font-size: .72rem; font-weight: 700; }
+.filter-count:empty { display: none; }
 
-/* --- Shop filters on phones: category chips scroll sideways; Size/Price open from a "Filters" button --- */
-.filter-toggle { display: none; }
-.filter-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 100px; background: var(--color-accent, #b5451b); color: #fff; font-size: .72rem; font-weight: 700; align-items: center; justify-content: center; margin-left: 8px; }
 @media (max-width: 800px) {
-  .shop-layout { grid-template-columns: minmax(0, 1fr); } /* lets the chip row scroll instead of widening the page */
+  .shop-layout { --shop-gut: 18px; grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 0; }   /* 18px = the side padding of .container up to 700px */
   .shop-layout > * { min-width: 0; }
-  .shop-sidebar { display: block; padding: 12px 14px; }
-  .shop-sidebar > .filter-group:first-child { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; margin: 0 -14px 10px; padding: 0 14px 4px; border-bottom: none; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .shop-sidebar > .filter-group:first-child::-webkit-scrollbar { display: none; }
-  .shop-sidebar > .filter-group:first-child h4 { display: none; }
-  .shop-sidebar > .filter-group:first-child .filter-link { flex: none; white-space: nowrap; }
-  /* Size / Price groups inside the opened panel keep their normal look */
-  .filter-more .filter-group { display: block; overflow: visible; margin: 0 0 12px; padding: 0 0 12px; border-bottom: 1px solid var(--border-color); }
-  .filter-more .filter-group h4 { display: block; width: auto; margin-bottom: 6px; }
-  .filter-toggle { display: flex; align-items: center; justify-content: center; width: 100%; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 100px; background: var(--bg-primary); color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer; }
-  .filter-more { display: none; margin-top: 14px; }
-  .filter-more.open { display: block; }
+
+  /* the top of the page takes less height, so the products start higher */
+  .shop-crumbs { padding-top: 10px; }
+  .shop-crumbs .breadcrumbs { margin-bottom: 4px; font-size: .82rem; }
+  h1.section-title.shop-title { margin: 2px 0 12px; font-size: 1.5rem; line-height: 1.2; }
+  .shop-title + .sub { margin-bottom: 12px; }
+
+  /* categories: one row of chips that scrolls sideways, edge to edge, with no box around it */
+  .shop-sidebar { display: block; position: static; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+  .shop-sidebar > .shop-cats { display: flex; flex-wrap: nowrap; gap: 8px; margin: 0 calc(-1 * var(--shop-gut)); padding: 2px var(--shop-gut) 2px; overflow-x: auto; border: 0; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .shop-sidebar > .shop-cats::-webkit-scrollbar { display: none; }
+  .shop-sidebar > .shop-cats h4 { display: none; }
+  .shop-sidebar > .shop-cats .filter-link { flex: none; margin: 0; padding: 8px 16px; border: 1.5px solid var(--border-color); border-radius: 999px; background: var(--bg-primary); color: var(--text-secondary); font-size: .9rem; line-height: 1.2; white-space: nowrap; }
+  .shop-sidebar > .shop-cats .filter-link.active { border-color: var(--color-accent); background: var(--bg-secondary); color: var(--color-accent); font-weight: 600; }
+
+  /* the slim bar:  [Filter] [Sort]  N results */
+  .shop-toolbar { position: sticky; top: 0; z-index: 90; display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 8px; margin: 0 calc(-1 * var(--shop-gut)) 12px; padding: 8px var(--shop-gut); border-bottom: 1px solid var(--border-color); background: var(--bg-primary); }
+  .shop-toolbar select { display: none; }
+  .shop-toolbar .sf-btn { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border: 1.5px solid var(--border-color); border-radius: 999px; background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: .9rem; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; }
+  .shop-toolbar .sf-btn.is-active { border-color: var(--color-accent); color: var(--color-accent); }
+  .shop-toolbar #resultCount { max-width: none; margin: 0 0 0 auto; color: var(--text-secondary); font-size: .84rem; text-align: right; white-space: nowrap; }
+  .sf-btn:focus-visible, .sf-close:focus-visible, .sf-option:focus-visible, .shop-cats .filter-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+  /* The bar stays in view while you scroll. This page's html and body use overflow-x: hidden, which quietly switches "sticky" off;
+     "clip" gives the same protection against sideways scrolling without that side effect. Only this page, and only phones.
+     The header stays exactly where it was (it scrolls away, as it always did); "relative" keeps it the anchor of the search drop-down. */
+  html:has(#shopToolbar), body:has(#shopToolbar) { overflow-x: clip; }
+  html:has(#shopToolbar) .site-header { position: relative; }
+
+  /* pop-up sheets: Filter and Sort */
+  .sf-backdrop { display: block; position: fixed; inset: 0; z-index: 10000; background: rgba(20, 14, 8, .55); opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility 0s linear .25s; touch-action: none; }
+  .sf-backdrop.is-open { opacity: 1; visibility: visible; transition-delay: 0s; }
+  .sf-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10001; display: flex; flex-direction: column; max-width: 560px; max-height: 82vh; max-height: 82dvh; margin: 0 auto; padding-bottom: env(safe-area-inset-bottom, 0px); border-radius: 22px 22px 0 0; background: var(--bg-primary); color: var(--text-primary); box-shadow: 0 -14px 44px rgba(20, 14, 8, .30); transform: translateY(104%); visibility: hidden; transition: transform .28s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .28s; }
+  .sf-sheet.is-open { transform: none; visibility: visible; transition-delay: 0s; }
+  .sf-head { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 20px 14px 10px 20px; border-bottom: 1px solid var(--border-color); }
+  .sf-head::before { content: ''; position: absolute; top: 8px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 4px; background: var(--border-color); }
+  .sf-title { margin: 0; font-size: 1.15rem; }
+  .sf-close { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--bg-secondary); color: var(--text-primary); font-size: 1.6rem; line-height: 1; cursor: pointer; }
+
+  /* Filter sheet: sizes and prices are tap-to-select chips instead of a long checkbox list */
+  .sf-body { flex: 1 1 auto; padding: 4px 20px 8px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .sf-body .filter-group { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 14px 0 8px; border: 0; }
+  .sf-body .filter-group h4 { flex: 1 0 100%; margin: 0 0 2px; }
+  .sf-body .filter-checkbox { position: relative; display: inline-flex; align-items: center; min-height: 40px; padding: 8px 16px; border: 1.5px solid var(--border-color); border-radius: 999px; background: var(--bg-primary); color: var(--text-primary); font-size: .92rem; }
+  .sf-body .filter-checkbox input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .sf-body .filter-checkbox.on { border-color: var(--color-accent); background: var(--bg-secondary); color: var(--color-accent); font-weight: 600; }
+  .sf-body .filter-checkbox:focus-within { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  @supports selector(:has(*)) {   /* where the browser can tell, only keyboard focus draws the ring (a tap does not) */
+    .sf-body .filter-checkbox:focus-within { outline: 0; }
+    .sf-body .filter-checkbox:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  }
+  .sf-foot { display: flex; gap: 10px; padding: 12px 20px 14px; border-top: 1px solid var(--border-color); }
+  .sf-foot .btn { flex: 1 1 0; width: auto; min-height: 46px; padding: 12px 14px; }
+  .sf-foot .sf-apply { display: inline-flex; flex: 1.5 1 0; }
+  .sf-apply:disabled { opacity: .5; cursor: default; transform: none; box-shadow: none; }
+
+  /* Sort sheet */
+  .sf-sort-sheet { display: flex; }
+  .sf-options { padding: 4px 20px 14px; overflow-y: auto; }
+  .sf-option { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 50px; padding: 12px 2px; border: 0; border-bottom: 1px solid var(--border-color); background: none; color: var(--text-primary); font: inherit; font-size: 1rem; text-align: left; cursor: pointer; }
+  .sf-option:last-child { border-bottom: 0; }
+  .sf-option::after { content: ''; flex: none; width: 20px; height: 20px; border: 2px solid var(--border-color); border-radius: 50%; }
+  .sf-option.on { color: var(--color-accent); font-weight: 600; }
+  .sf-option.on::after { border-color: var(--color-accent); background: radial-gradient(circle, var(--color-accent) 0 42%, transparent 46%); }
+
+  /* dark mode: the rust accent is dim on dark, so the "chosen" state uses the site's light gold */
+  [data-theme="dark"] .shop-sidebar > .shop-cats .filter-link.active,
+  [data-theme="dark"] .shop-toolbar .sf-btn.is-active,
+  [data-theme="dark"] .sf-body .filter-checkbox.on,
+  [data-theme="dark"] .sf-option.on { border-color: var(--color-gold-light); color: var(--color-gold-light); }
+  [data-theme="dark"] .sf-option.on::after { border-color: var(--color-gold-light); background: radial-gradient(circle, var(--color-gold-light) 0 42%, transparent 46%); }
+  [data-theme="dark"] .sf-btn:focus-visible, [data-theme="dark"] .sf-close:focus-visible, [data-theme="dark"] .sf-option:focus-visible,
+  [data-theme="dark"] .shop-cats .filter-link:focus-visible, [data-theme="dark"] .sf-body .filter-checkbox:focus-within { outline-color: var(--color-gold-light); }
+  @supports selector(:has(*)) { [data-theme="dark"] .sf-body .filter-checkbox:has(input:focus-visible) { outline-color: var(--color-gold-light); } }
+  [data-theme="dark"] .sf-backdrop { background: rgba(0, 0, 0, .66); }
+  [data-theme="dark"] .sf-sheet { box-shadow: 0 -14px 44px rgba(0, 0, 0, .6); }
+}
+@media (min-width: 701px) and (max-width: 800px) {
+  .shop-layout { --shop-gut: 24px; }   /* .container has 24px side padding here */
 }
