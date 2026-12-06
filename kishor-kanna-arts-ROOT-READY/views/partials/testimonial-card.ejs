@@ -17,7 +17,7 @@
   <div class="review-title"><%= headline %></div>
   <div class="review-body"><%= t.message %></div>
   <% if (needsReadMore) { %>
-    <button type="button" class="read-more" onclick="const c=this.closest('.testimonial'); c.classList.toggle('expanded'); this.textContent = c.classList.contains('expanded') ? 'READ LESS' : 'READ MORE';">READ MORE</button>
+    <button type="button" class="read-more" aria-expanded="false">READ MORE</button>
   <% } %>
   <div class="stars"><%= '★'.repeat(t.rating) %><%= '☆'.repeat(5 - t.rating) %></div>
   <div class="who-row"><span class="who"><%= t.name %></span></div>

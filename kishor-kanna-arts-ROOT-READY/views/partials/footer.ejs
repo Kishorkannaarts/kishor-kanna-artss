@@ -198,6 +198,28 @@
     f.appendChild(i);
   });
 </script>
+<script>
+  // Small behaviours that used to be written inside the tags (onclick="...", onsubmit="..."). The website's security
+  // header blocks those, so they live here once and work on every page that has this footer.
+  (function () {
+    // "READ MORE" / "READ LESS" on a review card
+    document.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('.read-more') : null;
+      if (!btn) return;
+      var card = btn.closest('.testimonial');
+      if (!card) return;
+      var open = card.classList.toggle('expanded');
+      btn.textContent = open ? 'READ LESS' : 'READ MORE';
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    // <form data-confirm="Are you sure?"> asks first; answering No stops it from being sent
+    document.addEventListener('submit', function (e) {
+      var form = e.target;
+      var question = form && form.getAttribute ? form.getAttribute('data-confirm') : null;
+      if (question && !window.confirm(question)) e.preventDefault();
+    });
+  })();
+</script>
 <script src="/public/js/main.js?v=11" defer></script>
 </body>
 </html>
