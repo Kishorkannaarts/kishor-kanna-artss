@@ -9,7 +9,11 @@
   homeConfig.getSections(settings).forEach(function (sec) {
     if (!sec.visible) return;
     if (sec.type === 'custom') { %><%- include('partials/home/custom', { sec: sec }) %><% }
-    else { %><%- include('partials/home/' + sec.key, { sec: sec }) %><% }
+    else {
+      // A section that cannot be drawn (for example its template file has not been uploaded yet) is left out and written to the
+      // server log, instead of taking the whole home page down with it.
+      try { %><%- include('partials/home/' + sec.key, { sec: sec }) %><% } catch (e) { console.error('Home page section "' + sec.key + '" was skipped: ' + (e && e.message)); }
+    }
   });
 %>
 
