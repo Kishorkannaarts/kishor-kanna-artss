@@ -1,0 +1,441 @@
+<%
+  // "Track Your Artwork Journey" card for the order-tracking page.
+  // Needs `journey` (built by services/journey.js in the route). Every colour below comes from the site's own
+  // theme variables, so it follows the admin's theme and the dark mode automatically.
+  var J = journey;
+  var fill = function (u, s) { return !u ? '' : (typeof cld === 'function' ? cld(u, 'c_fill,g_auto,w_' + s + ',h_' + s) : u); };
+  var fit  = function (u, w) { return !u ? '' : (typeof cld === 'function' ? cld(u, 'c_limit,w_' + w) : u); };
+  var WORD = { done: 'completed', current: 'in progress', alert: 'needs your attention', todo: 'coming up' };
+%>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap">
+<style>
+.jr {
+  --jr-gold: var(--gold, #c99a3a); --jr-gold-2: var(--color-gold-light, #E4C878);
+  --jr-accent: var(--accent, #b5451b); --jr-accent-dark: var(--accent-dark, #8c3413);
+  --jr-paper: var(--paper, #faf6f0); --jr-ink: var(--text-primary, #221a16); --jr-mute: var(--text-secondary, #7A7168);
+  --jr-bg: var(--bg-primary, #fff); --jr-bg2: var(--bg-secondary, #faf6f0); --jr-line: var(--border-color, #E8E1D6);
+  --jr-on-gold: var(--ink, #221a10);
+  --jr-gold-soft: #f3e7c8; --jr-gold-mid: #e3c985; --jr-gold-deep: #9a7424; --jr-accent-soft: #f2ddd2;
+  --jr-glow: rgba(201, 154, 58, .22); --jr-shine: rgba(255, 255, 255, .55);
+  --pic: 62px;
+  position: relative; margin-top: 20px; padding: 20px 14px 14px; overflow: hidden; color: var(--jr-ink);
+  border: 1px solid var(--jr-line); border-radius: var(--radius-lg, 24px); box-shadow: var(--shadow-soft, 0 4px 24px rgba(34, 26, 22, .06));
+  background: radial-gradient(120% 70% at 100% 0%, var(--jr-glow), transparent 60%), linear-gradient(180deg, var(--jr-bg), var(--jr-bg2));
+}
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  .jr {
+    --jr-gold-soft: color-mix(in srgb, var(--jr-gold) 20%, var(--jr-bg));
+    --jr-gold-mid: color-mix(in srgb, var(--jr-gold) 58%, var(--jr-bg));
+    --jr-gold-deep: color-mix(in srgb, var(--jr-gold) 72%, #000);
+    --jr-accent-soft: color-mix(in srgb, var(--jr-accent) 16%, var(--jr-bg));
+    --jr-glow: color-mix(in srgb, var(--jr-gold) 20%, transparent);
+  }
+}
+[data-theme="dark"] .jr { --jr-shine: rgba(255, 255, 255, .07); }
+
+/* ---- header ---- */
+.jr-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 0 2px; }
+section.jr h2.jr-title { margin: 0; text-align: left; font-family: var(--font-display); font-size: 1.28rem; line-height: 1.2; color: var(--jr-ink); }
+section.jr h2.jr-title::after { content: ''; display: block; width: 44px; height: 3px; margin-top: 8px; border-radius: 3px; background: linear-gradient(90deg, var(--jr-gold), var(--jr-gold-2)); }
+.jr-sub { margin: 7px 0 0; font-size: .86rem; color: var(--jr-mute); }
+.jr-pct { flex: none; margin-top: 2px; padding: 4px 10px; border-radius: 100px; font-size: .72rem; font-weight: 700; white-space: nowrap; color: var(--jr-on-gold); background: linear-gradient(135deg, var(--jr-gold), var(--jr-gold-2)); }
+
+/* ---- the eight steps ---- */
+.jr-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 8px; }
+.jr-step { position: relative; min-width: 0; }
+.jr-step:not(:nth-child(4n))::before {
+  content: ''; position: absolute; z-index: 0; left: 50%; width: 100%; height: 3px; border-radius: 3px;
+  top: calc(5px + var(--pic) / 2 - 1.5px);
+  background: repeating-linear-gradient(90deg, var(--jr-line) 0 6px, transparent 6px 10px);
+}
+.jr-step.is-done:not(:nth-child(4n))::before { background: linear-gradient(90deg, var(--jr-gold), var(--jr-gold-2)); }
+.jr-btn {
+  position: relative; z-index: 1; appearance: none; -webkit-appearance: none; background: none; border: 0; margin: 0; width: 100%;
+  padding: 4px 2px 10px; display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center;
+  font: inherit; color: inherit; cursor: pointer; border-radius: 14px;
+}
+.jr-btn:focus-visible { outline: 2px solid var(--jr-accent); outline-offset: 2px; }
+.jr-btn.is-sel::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 22px; height: 3px; margin-left: -11px; border-radius: 3px; background: var(--jr-gold); }
+
+.jr-pic {
+  position: relative; flex: none; width: var(--pic); height: var(--pic); padding: 3px; box-sizing: border-box; border-radius: 50%;
+  border: 2.5px solid var(--jr-gold); background: var(--jr-bg); transition: transform .25s ease, box-shadow .25s ease;
+}
+.jr-in {
+  position: relative; display: block; width: 100%; height: 100%; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 30% 20%, var(--jr-shine), transparent 58%), var(--jr-gold-soft);
+}
+.jr-in img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--jr-gold-soft); }
+.jr-step.is-todo .jr-pic { border-style: dashed; border-color: var(--jr-line); }
+.jr-step.is-todo .jr-in { filter: grayscale(.85) opacity(.5); }
+.jr-step.is-current .jr-pic { transform: scale(1.07); box-shadow: 0 0 0 4px var(--jr-glow), 0 8px 18px var(--jr-glow); }
+.jr-step.is-current .jr-pic::before {
+  content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--jr-gold); opacity: 0; pointer-events: none;
+  animation: jr-pulse 2.4s ease-out infinite;
+}
+.jr-step.is-alert .jr-pic { border-color: var(--jr-accent); box-shadow: 0 0 0 4px var(--jr-accent-soft); }
+@keyframes jr-pulse { 0% { transform: scale(.92); opacity: .8; } 80%, 100% { transform: scale(1.22); opacity: 0; } }
+@media (hover: hover) { .jr-btn:hover .jr-pic { transform: translateY(-2px); } .jr-step.is-current .jr-btn:hover .jr-pic { transform: scale(1.07) translateY(-2px); } }
+
+.jr-badge {
+  position: absolute; right: -4px; bottom: -4px; z-index: 2; width: 21px; height: 21px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--jr-bg); background: var(--jr-gold); border: 2px solid var(--jr-bg);
+}
+.jr-badge svg { width: 11px; height: 11px; display: block; }
+.jr-badge.is-now { background: var(--jr-accent); }
+.jr-badge.is-now::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--jr-bg); }
+.jr-badge.is-alert { background: var(--jr-accent); font: 700 .7rem/1 var(--font-body); }
+
+.jr-label { display: flex; align-items: center; justify-content: center; min-height: 2.44em; max-width: 100%; font-size: .72rem; font-weight: 700; line-height: 1.22; color: var(--jr-ink); overflow-wrap: anywhere; }
+.jr-step.is-todo .jr-label { color: var(--jr-mute); font-weight: 600; }
+.jr-date { display: block; min-height: 1.2em; font-size: .66rem; line-height: 1.2; color: var(--jr-mute); }
+.jr-step.is-current .jr-date, .jr-step.is-alert .jr-date { color: var(--jr-accent); font-weight: 700; }
+
+/* ---- the picture + words for the chosen step ---- */
+.jr-panel {
+  display: grid; grid-template-columns: 84px minmax(0, 1fr); grid-template-areas: "img txt" "ext ext"; gap: 10px 14px; align-items: center;
+  margin-top: 8px; padding: 14px; border: 1px solid var(--jr-line); border-radius: var(--radius-md, 16px); background: var(--jr-bg);
+}
+.jr-panel[hidden] { display: none; }
+.jr-pimg { grid-area: img; position: relative; width: 84px; height: 84px; border-radius: 16px; overflow: hidden; background: radial-gradient(circle at 30% 20%, var(--jr-shine), transparent 60%), var(--jr-gold-soft); }
+.jr-ptxt { grid-area: txt; min-width: 0; }
+.jr-pextra { grid-area: ext; min-width: 0; }
+.jr-pimg > a, .jr-pimg > a > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.jr-pimg img { object-fit: contain; background: var(--jr-gold-soft); }
+.jr-panel.is-todo .jr-pimg svg { filter: grayscale(.85) opacity(.55); }
+.jr-eyebrow { margin: 0 0 3px; font-size: .66rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--jr-accent); }
+.jr-ptitle { margin: 0 0 4px; font-family: var(--font-display); font-size: 1.05rem; line-height: 1.25; color: var(--jr-ink); }
+.jr-ptext { margin: 0; font-size: .86rem; line-height: 1.5; color: var(--jr-mute); }
+.jr-note { margin: 9px 0 0; padding: 8px 11px; border-left: 3px solid var(--jr-gold); border-radius: 0 10px 10px 0; background: var(--jr-gold-soft); font-size: .84rem; font-style: italic; line-height: 1.45; color: var(--jr-ink); }
+.jr-note cite { display: block; margin-top: 3px; font-size: .72rem; font-style: normal; color: var(--jr-mute); }
+.jr-meta { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 8px 0 0; font-size: .8rem; color: var(--jr-mute); }
+.jr-meta b { color: var(--jr-ink); font-weight: 700; }
+.jr-act.btn { margin-top: 11px; padding: 10px 20px; font-size: .86rem; }
+
+/* ---- cancelled / refund ---- */
+.jr-notice { display: flex; gap: 14px; align-items: center; padding: 16px; border: 1px solid var(--jr-line); border-radius: var(--radius-md, 16px); background: var(--jr-bg); }
+.jr-nicon { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--jr-accent); background: var(--jr-accent-soft); }
+.jr-nicon svg { width: 24px; height: 24px; }
+.jr-ntitle { margin: 0 0 3px; font-family: var(--font-display); font-size: 1.05rem; color: var(--jr-accent-dark); }
+.jr-notice p { margin: 0; font-size: .88rem; line-height: 1.5; }
+
+/* ---- the order strip ---- */
+.jr-strip { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 14px; align-items: center; margin-top: 12px; padding: 12px; border: 1px solid var(--jr-line); border-radius: var(--radius-md, 16px); background: var(--jr-bg); }
+.jr-thumb { position: relative; width: 58px; height: 58px; border-radius: 14px; overflow: hidden; border: 1px solid var(--jr-line); background: radial-gradient(circle at 30% 20%, var(--jr-shine), transparent 60%), var(--jr-gold-soft); }
+.jr-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--jr-gold-soft); }
+.jr-stxt { min-width: 0; }
+.jr-code { display: block; font-family: var(--font-display); font-size: 1rem; line-height: 1.25; color: var(--jr-ink); overflow-wrap: anywhere; }
+.jr-type { display: block; margin-top: 2px; font-size: .86rem; color: var(--jr-mute); }
+.jr-view.btn { grid-column: 1 / -1; width: 100%; padding: 12px 22px; font-size: .9rem; }
+
+/* ---- thank you ---- */
+.jr-thanks { margin: 12px 0 0; padding-top: 8px; border-top: 1px solid var(--jr-line); text-align: center; font-family: 'Great Vibes', 'Playfair Display', cursive; font-size: 1.75rem; line-height: 1.3; color: var(--jr-ink); }
+.jr-heart { font-family: var(--font-body); font-size: 1.05rem; vertical-align: .12em; color: var(--jr-accent); }
+.jr-nw { white-space: nowrap; }   /* if the line has to wrap, "us! ♥" moves down together (never a lonely heart) */
+@media (max-width: 359px) { .jr-thanks { font-size: 1.5rem; } }
+
+/* ---- bigger screens: all eight steps in one row ---- */
+@media (min-width: 620px) {
+  .jr { --pic: 60px; padding: 26px 24px 18px; }
+  .jr-pct { padding: 5px 12px; font-size: .78rem; }
+  section.jr h2.jr-title { font-size: 1.5rem; }
+  .jr-steps { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .jr-step:nth-child(4n)::before { content: ''; position: absolute; z-index: 0; left: 50%; width: 100%; height: 3px; border-radius: 3px; top: calc(5px + var(--pic) / 2 - 1.5px); background: repeating-linear-gradient(90deg, var(--jr-line) 0 6px, transparent 6px 10px); }
+  .jr-step.is-done:nth-child(4n)::before { background: linear-gradient(90deg, var(--jr-gold), var(--jr-gold-2)); }
+  .jr-step:last-child::before { display: none; }
+  .jr-label { font-size: .78rem; } .jr-date { font-size: .7rem; }
+  .jr-panel { grid-template-columns: 140px minmax(0, 1fr); grid-template-areas: "img txt" "img ext"; gap: 4px 22px; align-items: start; padding: 18px 20px; }
+  .jr-pimg { width: 140px; height: 140px; }
+  .jr-ptitle { font-size: 1.2rem; } .jr-ptext { font-size: .92rem; }
+  .jr-strip { grid-template-columns: auto minmax(0, 1fr) auto; padding: 14px 16px; }
+  .jr-view.btn { grid-column: auto; width: auto; }
+  .jr-thanks { font-size: 2rem; }
+}
+@media (min-width: 860px) { .jr { --pic: 74px; padding: 30px 32px 20px; } .jr-label { font-size: .86rem; } .jr-date { font-size: .74rem; } }
+@media (prefers-reduced-motion: reduce) { .jr-step.is-current .jr-pic::before { animation: none; } .jr-pic { transition: none; } }
+
+.jr-ill { width: 100%; height: 100%; display: block; }
+.ji-sh   { fill: rgba(60, 40, 20, .15); }
+.ji-pp   { fill: var(--jr-paper); }
+.ji-pe   { fill: var(--jr-paper); stroke: var(--jr-gold-deep); stroke-width: 1.3; stroke-opacity: .5; }
+.ji-g1   { fill: var(--jr-gold); }
+.ji-g2   { fill: var(--jr-gold-mid); }
+.ji-g3   { fill: var(--jr-gold-soft); }
+.ji-gd   { fill: var(--jr-gold-deep); }
+.ji-gg   { fill: url(#jrGoldG); }
+.ji-a1   { fill: var(--jr-accent); }
+.ji-a2s  { fill: var(--jr-accent-soft); }
+.ji-ad   { fill: var(--jr-accent-dark); }
+.ji-ag   { fill: url(#jrAccG); }
+.ji-stp  { fill: none; stroke: var(--jr-paper); stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+.ji-stp-lg { stroke-width: 5.4; }
+.ji-ring { fill: none; stroke: var(--jr-paper); stroke-width: 1.6; stroke-opacity: .75; }
+.ji-leg  { fill: none; stroke: var(--jr-gold-deep); stroke-width: 3.2; stroke-linecap: round; }
+.ji-skd  { fill: none; stroke: var(--jr-gold-deep); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 2.6 3; }
+.ji-sp   { fill: var(--jr-gold); }
+.ji-rup  { fill: none; stroke: var(--jr-gold-deep); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.ji-rup-hi { stroke: var(--jr-paper); stroke-opacity: .55; stroke-width: 4; }
+.ji-badge-a { fill: url(#jrAccG); stroke: var(--jr-paper); stroke-width: 3; }
+.ji-boxL { fill: url(#jrBoxL); }
+.ji-boxR { fill: var(--jr-gold); }
+.ji-boxT { fill: var(--jr-gold-mid); }
+.ji-tape { fill: var(--jr-paper); fill-opacity: .8; }
+.ji-tapeS{ fill: var(--jr-paper); fill-opacity: .55; }
+.ji-lbl  { fill: none; stroke: var(--jr-gold-deep); stroke-width: 1.6; stroke-linecap: round; stroke-opacity: .6; }
+.ji-spd  { fill: none; stroke: var(--jr-gold-mid); stroke-width: 2.6; stroke-linecap: round; }
+.ji-wheel{ fill: var(--jr-gold-deep); stroke: var(--jr-paper); stroke-width: 2; }
+.ji-hub  { fill: var(--jr-gold-2); }
+.ji-win  { fill: none; stroke: var(--jr-gold-deep); stroke-width: 1.2; stroke-opacity: .6; }
+.ji-boxP { fill: var(--jr-gold-mid); stroke: var(--jr-gold-deep); stroke-width: 1; stroke-opacity: .5; }
+</style>
+
+<section class="jr reveal" id="journey" aria-labelledby="jrTitle">
+<svg class="jr-defs" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">
+  <defs>
+    <linearGradient id="jrGoldG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" style="stop-color:var(--jr-gold-2)"/>
+      <stop offset=".5" style="stop-color:var(--jr-gold)"/>
+      <stop offset="1" style="stop-color:var(--jr-gold-deep)"/>
+    </linearGradient>
+    <linearGradient id="jrAccG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" style="stop-color:var(--jr-accent)"/>
+      <stop offset="1" style="stop-color:var(--jr-accent-dark)"/>
+    </linearGradient>
+    <linearGradient id="jrBoxL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" style="stop-color:var(--jr-gold-mid)"/>
+      <stop offset="1" style="stop-color:var(--jr-gold)"/>
+    </linearGradient>
+    <clipPath id="jrCv"><rect x="27" y="21" width="42" height="37" rx="1.5"/></clipPath>
+  </defs>
+
+  <!-- 1. Order received: a clipboard with the order slip and a stamp -->
+  <symbol id="jr-i0" viewBox="0 0 96 96">
+    <ellipse class="ji-sh" cx="50" cy="86" rx="22" ry="3.2"/>
+    <rect class="ji-gg" x="22" y="13" width="52" height="70" rx="7"/>
+    <rect class="ji-pp" x="28" y="21" width="40" height="56" rx="3.5"/>
+    <rect class="ji-gd" x="37" y="8" width="22" height="13" rx="4.5"/>
+    <circle class="ji-pp" cx="48" cy="14.5" r="2.8"/>
+    <rect class="ji-g2" x="33" y="30" width="30" height="3.4" rx="1.7"/>
+    <rect class="ji-g3" x="33" y="37.5" width="24" height="3.4" rx="1.7"/>
+    <rect class="ji-g3" x="33" y="45" width="27" height="3.4" rx="1.7"/>
+    <circle class="ji-ag" cx="48" cy="63" r="9.5"/>
+    <path class="ji-stp" d="M43.2 63.2l3.6 3.6 6.2-7.2"/>
+  </symbol>
+
+  <!-- 2. Confirmed: a gold seal with ribbons -->
+  <symbol id="jr-i1" viewBox="0 0 96 96">
+    <ellipse class="ji-sh" cx="48" cy="90" rx="20" ry="2.8"/>
+    <path class="ji-ag" d="M35 62 L27 90 L38 83 L45 91 L50 64Z"/>
+    <path class="ji-ad" d="M61 62 L69 90 L58 83 L51 91 L46 64Z" opacity=".92"/>
+    <polygon class="ji-gg" points="48.0,9.0 54.1,13.2 61.5,12.1 65.1,18.5 72.2,20.7 72.8,28.1 78.2,33.1 75.5,40.0 78.2,46.9 72.8,51.9 72.2,59.3 65.1,61.5 61.5,67.9 54.1,66.8 48.0,71.0 41.9,66.8 34.5,67.9 30.9,61.5 23.8,59.3 23.2,51.9 17.8,46.9 20.5,40.0 17.8,33.1 23.2,28.1 23.8,20.7 30.9,18.5 34.5,12.1 41.9,13.2"/>
+    <circle class="ji-ring" cx="48" cy="40" r="21.5"/>
+    <path class="ji-stp ji-stp-lg" d="M37 40.5l8.2 8.2 14.8-16.4"/>
+  </symbol>
+
+  <!-- 3. In progress: an easel with a half-painted canvas and a brush -->
+  <symbol id="jr-i2" viewBox="0 0 96 96">
+    <ellipse class="ji-sh" cx="48" cy="90" rx="28" ry="3.2"/>
+    <path class="ji-leg" d="M48 9 L29 89"/>
+    <path class="ji-leg" d="M48 9 L67 89"/>
+    <path class="ji-leg" d="M48 9 L48 72"/>
+    <rect class="ji-gg" x="19" y="60" width="58" height="6" rx="3"/>
+    <rect class="ji-pe" x="24" y="17" width="48" height="45" rx="3"/>
+    <g clip-path="url(#jrCv)">
+      <rect class="ji-g3" x="27" y="21" width="42" height="37"/>
+      <circle class="ji-a1" cx="39" cy="32" r="6.2"/>
+      <path class="ji-g2" d="M27 58 V47 Q38 36 49 46 L55 58Z"/>
+      <path class="ji-g1" d="M27 58 V52 Q36 46 43 52 L46 58Z"/>
+      <path class="ji-skd" d="M50 52 Q59 41 69 50"/>
+      <path class="ji-skd" d="M52 33 Q60 28 68 33"/>
+    </g>
+    <g transform="rotate(32 72 68)">
+      <rect class="ji-gd" x="69.8" y="54" width="4.6" height="30" rx="2.3"/>
+      <rect class="ji-pp" x="69.6" y="48" width="5" height="8" rx="1"/>
+      <path class="ji-a1" d="M69.6 48 Q72.1 36 74.6 48Z"/>
+    </g>
+  </symbol>
+
+  <!-- 4. Artwork ready: a framed portrait with sparkles -->
+  <symbol id="jr-i3" viewBox="0 0 96 96">
+    <ellipse class="ji-sh" cx="48" cy="89" rx="25" ry="3.2"/>
+    <rect class="ji-gg" x="19" y="12" width="58" height="72" rx="4"/>
+    <rect class="ji-gd" x="23" y="16" width="50" height="64" rx="2" opacity=".35"/>
+    <rect class="ji-pp" x="25" y="18" width="46" height="60" rx="1.5"/>
+    <rect class="ji-g3" x="30" y="23" width="36" height="50"/>
+    <circle class="ji-a2s" cx="48" cy="42" r="9.5"/>
+    <path class="ji-ag" d="M31 73 Q31 55.5 48 55.5 Q65 55.5 65 73Z"/>
+    <path class="ji-g1" d="M38.5 40 Q42 29.5 54 33 Q58.5 38 57 42 Q51 36 38.5 40Z"/>
+    <path class="ji-sp" d="M80 14 C80.8 18.2 82 19.4 86 20.2 C82 21 80.8 22.2 80 26.4 C79.2 22.2 78 21 74 20.2 C78 19.4 79.2 18.2 80 14Z"/>
+    <path class="ji-sp" d="M14 34 C14.5 36.6 15.2 37.3 17.8 37.8 C15.2 38.3 14.5 39 14 41.6 C13.5 39 12.8 38.3 10.2 37.8 C12.8 37.3 13.5 36.6 14 34Z"/>
+  </symbol>
+
+  <!-- 5. Approved and paid: a gold rupee coin with an approval tick -->
+  <symbol id="jr-i4" viewBox="0 0 96 96">
+    <ellipse class="ji-sh" cx="46" cy="88" rx="26" ry="3.2"/>
+    <circle class="ji-gg" cx="45" cy="46" r="31"/>
+    <circle class="ji-ring" cx="45" cy="46" r="25"/>
+    <path class="ji-rup ji-rup-hi" d="M35.5 35.5h21M35.5 43.5h21M38.5 35.5c15 0 16 15.5 1 15.5h-2.2l17.5 16"/>
+    <path class="ji-rup" d="M35.5 34h21M35.5 42h21M38.5 34c15 0 16 15.5 1 15.5h-2.2l17.5 16"/>
+    <circle class="ji-badge-a" cx="70" cy="68" r="14"/>
+    <path class="ji-pp" transform="translate(60.2 57.6) scale(.82)" d="M0 10.2h4.4V21H0z M6.2 10.6l3.8-7.8c.5-1 1.8-1.2 2.6-.4.6.6.7 1.4.5 2.2L12.2 8.2h6.6c1.4 0 2.4 1.2 2.1 2.6l-1.5 7.6c-.3 1.2-1.3 2-2.5 2H8.2c-1.1 0-2-.9-2-2z"/>
+  </symbol>
+
+  <!-- 6. Packed: a sealed parcel -->
+  <symbol id="jr-i5" viewBox="0 0 96 96">
+    <ellipse class="ji-sh" cx="48" cy="88" rx="30" ry="3.4"/>
+    <polygon class="ji-boxL" points="16,34 48,46 48,84 16,72"/>
+    <polygon class="ji-boxR" points="80,34 48,46 48,84 80,72"/>
+    <polygon class="ji-boxT" points="48,21 80,34 48,47 16,34"/>
+    <polygon class="ji-tape" points="37.5,25.5 67.5,37.5 58.5,41.6 28.5,29.6"/>
+    <polygon class="ji-tapeS" points="58.5,41.6 67.5,37.5 67.5,48 58.5,52.4" />
+    <polygon class="ji-pp" points="22,48 38,54.4 38,66 22,59.6" opacity=".95"/>
+    <path class="ji-lbl" d="M25 53.6l10 4M25 58l7 2.8"/>
+    <path class="ji-a1" d="M64.5 66.4c-2.8-2.4-5.6-4.4-5.6-7 0-1.9 1.4-3.2 3.1-3.2 1.1 0 2 .6 2.5 1.4.5-.8 1.4-1.4 2.5-1.4 1.7 0 3.1 1.3 3.1 3.2 0 2.6-2.8 4.6-5.6 7z" transform="translate(1.5 3.2) scale(.92) translate(-1 -1)"/>
+  </symbol>
+
+  <!-- 7. Shipped: the delivery van -->
+  <symbol id="jr-i6" viewBox="0 0 96 96">
+    <ellipse class="ji-sh" cx="48" cy="80" rx="38" ry="3.2"/>
+    <path class="ji-spd" d="M5 38h9M2 47h12M6 56h8"/>
+    <rect class="ji-pe" x="14" y="24" width="44" height="42" rx="5"/>
+    <path class="ji-ag" d="M14 53h44v8a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5z"/>
+    <rect class="ji-g3" x="27" y="31" width="18" height="17" rx="2"/>
+    <rect class="ji-gg" x="29.5" y="33.5" width="13" height="12" rx="1"/>
+    <circle class="ji-a1" cx="34.5" cy="38" r="2.3"/>
+    <path class="ji-a1" d="M31 45.5q4-6.2 9.8 0z"/>
+    <path class="ji-ag" d="M58 34h14.5c2 0 3.4.8 4.6 2.4L84 46c.6.8 1 1.8 1 2.8V61a5 5 0 0 1-5 5H58z"/>
+    <path class="ji-g3" d="M63 38.5h8.6l7 8.7H63z"/>
+    <circle class="ji-wheel" cx="30" cy="67" r="8.5"/>
+    <circle class="ji-hub" cx="30" cy="67" r="3.4"/>
+    <circle class="ji-wheel" cx="70" cy="67" r="8.5"/>
+    <circle class="ji-hub" cx="70" cy="67" r="3.4"/>
+  </symbol>
+
+  <!-- 8. Delivered: home with the parcel on the doorstep -->
+  <symbol id="jr-i7" viewBox="0 0 96 96">
+    <ellipse class="ji-sh" cx="48" cy="88" rx="36" ry="3.2"/>
+    <rect class="ji-pe" x="17" y="40" width="62" height="46" rx="2.5"/>
+    <path class="ji-ag" d="M9 43 L48 12 L87 43Z"/>
+    <path class="ji-ad" d="M48 12 L87 43 H48Z" opacity=".28"/>
+    <path class="ji-a2s" d="M48 22.6c-3.2-2.7-6.2-4.9-6.2-7.8 0-2.1 1.5-3.5 3.4-3.5 1.2 0 2.2.6 2.8 1.6.6-1 1.6-1.6 2.8-1.6 1.9 0 3.4 1.4 3.4 3.5 0 2.9-3 5.1-6.2 7.8z" transform="translate(0 9)"/>
+    <path class="ji-gd" d="M36 86V62a10 10 0 0 1 20 0v24z"/>
+    <circle class="ji-g3" cx="52.2" cy="74" r="1.7"/>
+    <rect class="ji-g3" x="22" y="49" width="10" height="12" rx="1.6"/>
+    <path class="ji-win" d="M27 49v12M22 55h10"/>
+    <rect class="ji-g3" x="64" y="49" width="10" height="12" rx="1.6"/>
+    <path class="ji-win" d="M69 49v12M64 55h10"/>
+    <rect class="ji-boxP" x="60" y="72" width="17" height="14" rx="1.8"/>
+    <rect class="ji-a1" x="67" y="72" width="3" height="14"/>
+    <rect class="ji-a1" x="60" y="77.5" width="17" height="3"/>
+    <path class="ji-sp" d="M85 17 C85.7 20.7 86.6 21.6 90.4 22.2 C86.6 22.8 85.7 23.7 85 27.4 C84.3 23.7 83.4 22.8 79.6 22.2 C83.4 21.6 84.3 20.7 85 17Z"/>
+  </symbol>
+</svg>
+  <div class="jr-head">
+    <div>
+      <h2 class="jr-title" id="jrTitle">Track Your Artwork Journey</h2>
+      <p class="jr-sub">From sketch to your doorstep</p>
+    </div>
+    <% if (J.mode === 'flow') { %><span class="jr-pct"><%= J.percent %>% Complete</span><% } %>
+  </div>
+
+  <% if (J.mode === 'flow') { %>
+  <ol class="jr-steps" aria-label="Order progress">
+    <% J.steps.forEach(function (s, i) { %>
+    <li class="jr-step is-<%= s.state %>"<% if (s.state === 'current' || s.state === 'alert') { %> aria-current="step"<% } %>>
+      <button type="button" class="jr-btn<%= i === J.selected ? ' is-sel' : '' %>" data-i="<%= i %>" aria-pressed="<%= i === J.selected ? 'true' : 'false' %>" aria-controls="jrp<%= i %>" aria-label="<%= s.label %>, <%= WORD[s.state] %><%= s.date ? ', ' + s.date : '' %>">
+        <span class="jr-pic">
+          <span class="jr-in">
+            <svg class="jr-ill" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><use href="#jr-i<%= i %>"/></svg>
+            <% if (s.photo) { %><img src="<%= fill(s.photo.url, 160) %>" data-full="<%= s.photo.url %>" alt="" width="80" height="80" decoding="async"><% } %>
+          </span>
+          <% if (s.state === 'done') { %><span class="jr-badge" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.6l3 3L12.8 4.6"/></svg></span>
+          <% } else if (s.state === 'current') { %><span class="jr-badge is-now" aria-hidden="true"></span>
+          <% } else if (s.state === 'alert') { %><span class="jr-badge is-alert" aria-hidden="true">!</span><% } %>
+        </span>
+        <span class="jr-label"><%= s.label %></span>
+        <span class="jr-date"><%= s.state === 'done' ? (s.date || 'Done') : ((s.state === 'current' || s.state === 'alert') ? s.pill : '') %></span>
+      </button>
+    </li>
+    <% }) %>
+  </ol>
+
+  <div class="jr-panels" aria-live="polite">
+    <% J.steps.forEach(function (s, i) { %>
+    <article class="jr-panel is-<%= s.state %>" id="jrp<%= i %>"<%= i === J.selected ? '' : ' hidden' %>>
+      <div class="jr-pimg">
+        <svg class="jr-ill" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><use href="#jr-i<%= i %>"/></svg>
+        <% if (s.photo) { %><a href="<%= s.photo.url %>" target="_blank" rel="noopener" aria-label="Open this photo full size"><img src="<%= fit(s.photo.url, 480) %>" data-full="<%= s.photo.url %>" alt="<%= s.photo.alt %>" loading="lazy" decoding="async"></a><% } %>
+      </div>
+      <div class="jr-ptxt">
+        <p class="jr-eyebrow">Step <%= i + 1 %> of <%= J.total %><%= s.date ? ' · ' + s.date : '' %></p>
+        <h3 class="jr-ptitle"><%= s.title %></h3>
+        <p class="jr-ptext"><%= s.text %></p>
+      </div>
+      <% if (s.note || (s.meta && s.meta.length) || s.action) { %>
+      <div class="jr-pextra">
+        <% if (s.note) { %><blockquote class="jr-note">&ldquo;<%= s.note %>&rdquo;<% if (s.photoCaption) { %><cite><%= s.photoCaption %></cite><% } %></blockquote><% } %>
+        <% if (s.meta && s.meta.length) { %><p class="jr-meta"><% s.meta.forEach(function (m) { %><span><%= m.k %>: <b><%= m.v %></b></span><% }) %></p><% } %>
+        <% if (s.action) { %><a class="btn btn-gold jr-act" href="<%= s.action.href %>"<% if (s.action.external) { %> target="_blank" rel="noopener"<% } %>><%= s.action.label %> &rarr;</a><% } %>
+      </div>
+      <% } %>
+    </article>
+    <% }) %>
+  </div>
+  <% } else { %>
+  <div class="jr-notice" role="status">
+    <span class="jr-nicon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.1"/></svg></span>
+    <div>
+      <h3 class="jr-ntitle"><%= J.headline %></h3>
+      <p><%= J.text %></p>
+    </div>
+  </div>
+  <% } %>
+
+  <div class="jr-strip">
+    <span class="jr-thumb">
+      <svg class="jr-ill" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><use href="#jr-i3"/></svg>
+      <% if (J.strip.photo) { %><img src="<%= fit(J.strip.photo, 200) %>" data-full="<%= J.strip.photo %>" alt="" width="58" height="58" decoding="async"><% } %>
+    </span>
+    <div class="jr-stxt">
+      <strong class="jr-code">Order #<%= J.strip.code %></strong>
+      <% if (J.strip.label) { %><span class="jr-type"><%= J.strip.label %></span><% } %>
+    </div>
+    <a class="btn btn-gold jr-view" href="#order-details">View Details &rarr;</a>
+  </div>
+
+  <p class="jr-thanks">Thank you for trusting <span class="jr-nw">us! <span class="jr-heart" aria-hidden="true">&hearts;</span></span></p>
+</section>
+
+<script>
+(function () {
+  var root = document.getElementById('journey');
+  if (!root) return;
+  var btns = root.querySelectorAll('.jr-btn');
+  var panels = root.querySelectorAll('.jr-panel');
+  function show(i) {
+    var k;
+    for (k = 0; k < btns.length; k++) {
+      var on = k === i;
+      btns[k].setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (on) btns[k].classList.add('is-sel'); else btns[k].classList.remove('is-sel');
+    }
+    for (k = 0; k < panels.length; k++) { if (k === i) panels[k].removeAttribute('hidden'); else panels[k].setAttribute('hidden', ''); }
+  }
+  for (var k = 0; k < btns.length; k++) {
+    btns[k].addEventListener('click', function () { show(parseInt(this.getAttribute('data-i'), 10) || 0); });
+  }
+  // If a resized photo cannot be loaded, try the original once; if that fails too, drop it so the drawing shows.
+  function broken(img) {
+    var full = img.getAttribute('data-full');
+    if (full && img.getAttribute('src') !== full) { img.setAttribute('src', full); return; }
+    var holder = img.parentNode;
+    if (holder && holder.tagName === 'A' && holder.parentNode) holder.parentNode.removeChild(holder);   // the "open photo" link goes too
+    else if (holder) holder.removeChild(img);
+  }
+  var imgs = root.querySelectorAll('img[data-full]');
+  for (var m = 0; m < imgs.length; m++) {
+    imgs[m].addEventListener('error', function () { broken(this); });
+    if (imgs[m].complete && imgs[m].naturalWidth === 0 && imgs[m].getAttribute('src')) broken(imgs[m]);
+  }
+})();
+</script>
