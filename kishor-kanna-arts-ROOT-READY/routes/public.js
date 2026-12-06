@@ -3,6 +3,8 @@ const chatbot = require('../chatbot');
 const db = require('../db');
 const pricing = require('../services/pricing');
 const mailer = require('../mailer');
+const referral = require('../referral');
+const refer = require('../services/refer');
 const { GALLERY_PAGE_SIZE, ah, csrfCheck, getAllServices, withGridPrices, isSpamBot, memoryUpload, renderTemplate, uploadImage, videoEmbedUrl } = require('../services/helpers');
 const { chatLimiter, contactLimiter } = require('../services/limiters');
 
@@ -51,6 +53,7 @@ module.exports = function registerPublicRoutes(app) {
       { loc: '/about', priority: '0.7', changefreq: 'monthly' },
       { loc: '/blog', priority: '0.7', changefreq: 'weekly' },
       { loc: '/contact', priority: '0.6', changefreq: 'monthly' },
+      { loc: '/refer-and-earn', priority: '0.5', changefreq: 'monthly' },
       { loc: '/privacy-policy', priority: '0.3', changefreq: 'yearly' },
       { loc: '/shipping-policy', priority: '0.3', changefreq: 'yearly' },
       { loc: '/refund-policy', priority: '0.3', changefreq: 'yearly' },
@@ -324,6 +327,35 @@ module.exports = function registerPublicRoutes(app) {
     const videos = db.normalize(await db.find('videos', {}, { created_at: -1 })).slice(0, 6)
       .map(v => ({ ...v, embed_url: videoEmbedUrl(v.video_url) })).filter(v => v.embed_url);
     res.render('about', { testimonials, faqs, reviewFilter, studioPhotos, awards, timeline, videos });
+  }));
+
+  // ---- Refer & Earn ----
+  // The card (title, reward line, code with Copy, picture, Share Now) and how it works. A visitor who is not logged in sees
+  // "Get my code"; a logged-in customer sees their own code and invite link. Amounts come from Admin > Referrals & Wallet and the
+  // picture from the same page, so nothing here is typed in by hand.
+  app.get('/refer', (req, res) => res.redirect(301, '/refer-and-earn'));
+
+  app.get('/refer-and-earn', ah(async (req, res) => {
+    const { rewardAmount, discountPercent } = await referral.getReferralSettings();
+    const copy = refer.buildReferCopy({ rewardAmount, discountPercent });
+    let customer = null;
+    const stats = { invited: 0, rewarded: 0 };
+    if (req.session && req.session.customerId) {
+      customer = db.normalize(await db.findById('customers', req.session.customerId));
+      if (customer) {
+        customer = await referral.ensureReferralCode(customer);
+        const mine = db.normalize(await db.find('referrals', { referrer_id: customer.id }, { created_at: -1 }));
+        stats.invited = mine.length;
+        stats.rewarded = mine.filter(r => r.status === 'rewarded').length;
+      }
+    }
+    const share = customer ? refer.buildShare({ code: customer.referral_code, siteUrl: res.locals.siteUrl, siteName: res.locals.settings.site_name, discountPercent }) : null;
+    res.render('refer', {
+      customer, copy, share, stats,
+      picture: refer.pictureOf(res.locals.settings),
+      pageTitle: 'Refer & Earn',
+      pageDescription: copy.line + ' Share your code and earn rewards at ' + (res.locals.settings.site_name || 'our studio') + '.'
+    });
   }));
 
   app.get('/contact', (req, res) => res.render('contact', { sent: false }));

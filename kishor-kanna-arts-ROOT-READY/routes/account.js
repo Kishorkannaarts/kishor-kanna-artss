@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const mailer = require('../mailer');
 const db = require('../db');
 const referral = require('../referral');
+const refer = require('../services/refer');
 const { ah, requireCustomer } = require('../services/helpers');
 const { nextOccurrence } = require('../services/cron');
 const { loginLimiter } = require('../services/limiters');
@@ -136,7 +137,10 @@ module.exports = function registerAccountRoutes(app) {
     }
     const { rewardAmount, discountPercent } = await referral.getReferralSettings();
     const referrals = db.normalize(await db.find('referrals', { referrer_id: customer.id }, { created_at: -1 }));
-    res.render('account/referrals', { customer, referrals, rewardAmount, discountPercent });
+    // The Refer & Earn card (same one as the public /refer-and-earn page) needs the words, the invite link and the picture.
+    const copy = refer.buildReferCopy({ rewardAmount, discountPercent });
+    const share = refer.buildShare({ code: customer.referral_code, siteUrl: res.locals.siteUrl, siteName: res.locals.settings.site_name, discountPercent });
+    res.render('account/referrals', { customer, referrals, rewardAmount, discountPercent, copy, share, picture: refer.pictureOf(res.locals.settings) });
   }));
 
   // ---------- Profile ----------
