@@ -1,0 +1,575 @@
+<%#
+  Shared "see it on a wall" preview. Used by the artwork page (View on Wall) and the order page (See how it will look).
+  Draws the picture in a frame (or as a plain print) on an illustrated room wall, always to true scale: 1 cm on the paper is 1 cm next to the furniture.
+  Customers can also put it on their own room photo (the photo stays in their browser and is never uploaded).
+  Pass { wsId: 'some-id' } to set the element id of the component. Everything runs in the browser; images are only ever loaded from https: or data: addresses (the site security policy blocks blob: images).
+%>
+<% var _wsId = (typeof wsId !== 'undefined' && wsId) ? wsId : 'kws'; %>
+<style>
+  .kws { margin: 0; }
+  .kws-rooms, .kws-sizes, .kws-frames, .kws-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .kws-rooms { margin-bottom: 10px; }
+  .kws-msg { margin: -4px 0 10px; font-size: .82rem; color: #a2231d; }
+  .kws-label { margin: 10px 0 4px; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary, #777); }
+  .kws-label small { text-transform: none; letter-spacing: 0; font-size: .72rem; }
+  .kws-chip { appearance: none; -webkit-appearance: none; border: 1px solid var(--border-color, #d9d2c8); background: var(--bg-primary, #fff); color: var(--text-primary, #222); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .84rem; line-height: 1.2; cursor: pointer; text-align: center; }
+  .kws-chip:hover { border-color: var(--color-gold, #c99a3a); }
+  .kws-chip.on { background: var(--color-gold, #c99a3a); border-color: var(--color-gold, #c99a3a); color: #fff; font-weight: 600; }
+  .kws-chip:focus-visible, .kws-link:focus-visible, .kws-frame:focus-visible { outline: 2px solid var(--color-gold, #c99a3a); outline-offset: 2px; }
+  .kws-size { border-radius: 12px; min-width: 66px; padding: 7px 10px; }
+  .kws-size b { display: block; font-size: .95rem; font-weight: 700; }
+  .kws-size small { display: block; margin-top: 1px; font-size: .7rem; opacity: .8; white-space: nowrap; }
+  .kws-stage { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #e6dccb; box-shadow: 0 8px 24px rgba(34, 26, 22, .12); isolation: isolate; -webkit-user-select: none; user-select: none; }
+  .kws-room, .kws-photo { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+  .kws-photo { display: none; object-fit: cover; }
+  .kws.is-own .kws-photo { display: block; }
+  .kws.is-own .kws-room { display: none; }
+  .kws-frame { --u: 2; --m: 0px; position: absolute; left: 0; top: 0; box-sizing: border-box; pointer-events: none; transform: translateZ(0);
+    box-shadow: calc(var(--u) * .3px) calc(var(--u) * .9px) calc(var(--u) * 2.6px) rgba(40, 28, 18, .34), 0 0 calc(var(--u) * .4px) rgba(0, 0, 0, .30); }
+  .kws-frame.is-framed { background: linear-gradient(135deg, #7a573e 0%, #3b281c 40%, #5b3f2d 70%, #2f2016 100%); }
+  .kws-frame.is-framed::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), inset 0 0 0 calc(var(--m) * .3) rgba(0, 0, 0, .16); }
+  .kws-mat { box-sizing: border-box; width: 100%; height: 100%; background: #f7f3ea; position: relative; }
+  .kws.is-framed-on .kws-mat { box-shadow: inset 0 calc(var(--u) * .3px) calc(var(--u) * .7px) rgba(0, 0, 0, .38), inset calc(var(--u) * .2px) 0 calc(var(--u) * .5px) rgba(0, 0, 0, .18); }
+  .kws-pic { position: relative; box-sizing: border-box; width: 100%; height: 100%; background: #fbf9f4 center / cover no-repeat; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07); }
+  .kws.is-framed-on .kws-pic { box-shadow: 0 0 0 1px rgba(0, 0, 0, .14), inset 0 0 calc(var(--u) * .5px) rgba(0, 0, 0, .22); }
+  .kws-glare { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: none; pointer-events: none; background: linear-gradient(115deg, rgba(255, 255, 255, .26) 0%, rgba(255, 255, 255, .06) 30%, rgba(255, 255, 255, 0) 42%, rgba(255, 255, 255, 0) 64%, rgba(255, 255, 255, .10) 100%); }
+  .kws.is-framed-on .kws-glare { display: block; }
+  .kws.is-own .kws-frame { pointer-events: auto; cursor: grab; touch-action: none; }
+  .kws.is-own .kws-frame:active { cursor: grabbing; }
+  .kws-ownbar { display: none; margin-top: 10px; font-size: .85rem; color: var(--text-secondary, #777); }
+  .kws.is-own .kws-ownbar { display: block; }
+  .kws-wl { display: block; color: var(--text-primary, #222); }
+  .kws-wl output { font-weight: 700; }
+  .kws-wall { display: block; width: 100%; margin: 6px 0 4px; accent-color: var(--color-gold, #c99a3a); }
+  .kws-ownbtns { display: flex; flex-wrap: wrap; gap: 14px; margin: 4px 0 6px; }
+  .kws-link { appearance: none; -webkit-appearance: none; background: none; border: 0; padding: 2px 0; font: inherit; font-size: .85rem; color: var(--color-gold, #c99a3a); text-decoration: underline; cursor: pointer; }
+  .kws-cap { margin: 10px 0 0; font-size: .92rem; font-weight: 600; color: var(--text-primary, #222); }
+  .kws-note { display: block; margin-top: 4px; font-size: .75rem; line-height: 1.4; color: var(--text-secondary, #777); }
+  @media (prefers-reduced-motion: reduce) { .kws-frame { transition: none; } }
+</style>
+
+<div class="kws" id="<%= _wsId %>">
+  <div class="kws-rooms" role="group" aria-label="Choose a room"></div>
+  <div class="kws-msg" role="status" style="display:none;"></div>
+  <div class="kws-stage" role="img" aria-label="Your artwork hanging on a wall, shown to true scale">
+    <svg class="kws-room" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" preserveAspectRatio="xMidYMid slice"></svg>
+    <img class="kws-photo" alt="">
+    <div class="kws-frame" tabindex="-1"><div class="kws-mat"><div class="kws-pic"><span class="kws-glare"></span></div></div></div>
+  </div>
+  <div class="kws-ownbar">
+    <label class="kws-wl">Wall width in your photo: <output class="kws-wval">260 cm</output>
+      <input type="range" class="kws-wall" min="100" max="500" step="5" value="260" aria-label="Width of the wall in your photo, in centimetres">
+    </label>
+    <div class="kws-ownbtns">
+      <button type="button" class="kws-link kws-change">Change photo</button>
+      <button type="button" class="kws-link kws-sample">Use a sample room</button>
+    </div>
+    <small>Drag the frame to place it. Slide until it looks right next to something you know, like a sofa (about 200 cm wide).</small>
+  </div>
+  <div class="kws-label">Size <small>(cm)</small></div>
+  <div class="kws-sizes" role="group" aria-label="Choose a size"></div>
+  <div class="kws-framewrap" style="display:none;">
+    <div class="kws-label">Frame</div>
+    <div class="kws-frames" role="group" aria-label="Frame"></div>
+  </div>
+  <div class="kws-slot"></div>
+  <p class="kws-cap" aria-live="polite"></p>
+  <small class="kws-note"><span class="kws-ref"></span> Rooms are illustrations, and your hand-made piece will differ in small details.</small>
+  <input type="file" class="kws-file" accept="image/*" style="display:none;" tabindex="-1">
+</div>
+
+<script>
+(function () {
+  if (window.KKWall) return;
+
+  /* ---------------------------------------------------------------- helpers */
+  var STD = { a5: [14.8, 21], a4: [21, 29.7], a3: [29.7, 42], a2: [42, 59.4], a1: [59.4, 84.1] };
+  var COUNT = 0;
+
+  function parseDims(label) {
+    var k = String(label == null ? '' : label).toLowerCase().trim();
+    if (STD[k]) return STD[k].slice();
+    var m = k.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(cm|in|inch|inches|")?/);
+    if (!m) return null;
+    var f = (m[3] && m[3] !== 'cm') ? 2.54 : 1;
+    var a = parseFloat(m[1]) * f, b = parseFloat(m[2]) * f;
+    return (a > 3 && b > 3 && a < 400 && b < 400) ? [a, b] : null;
+  }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function fmt(n) { return String(Math.round(n * 10) / 10).replace(/\.0$/, ''); }
+  function n2(n) { return Math.round(n * 100) / 100; }
+
+  // Portrait or landscape: follow the picture, so a wide photo is not squeezed into a tall sheet.
+  function orient(dims, aspect) {
+    var a = Math.min(dims[0], dims[1]), b = Math.max(dims[0], dims[1]);
+    return (aspect && aspect > 1.08) ? [b, a] : [a, b];
+  }
+  // Wooden moulding and white mat (cm). The frame sits around the paper; the mat covers the paper edge.
+  function frameGeom(pw, ph, framed) {
+    if (!framed) return { m: 0, mt: 0 };
+    var s = Math.min(pw, ph);
+    return { m: 1.2 + 0.035 * s, mt: 0.07 * s };
+  }
+  // Fill the paper when the picture is close to the same shape (a small crop), otherwise keep the whole picture on white paper.
+  function fitMode(winAspect, imgAspect) {
+    if (!imgAspect) return 'cover';
+    var r = imgAspect / winAspect;
+    return (r > 0.78 && r < 1.28) ? 'cover' : 'contain';
+  }
+
+  /* ------------------------------------------------------------------ rooms */
+  // Everything is drawn in centimetres: x = 0 is the middle of the wall, y = minus the height above the floor.
+  function lgv(id, a, b, c) {
+    return '<linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + a + '"/>' +
+      (c ? '<stop offset=".5" stop-color="' + b + '"/><stop offset="1" stop-color="' + c + '"/>' : '<stop offset="1" stop-color="' + b + '"/>') + '</linearGradient>';
+  }
+  function lgh(id, a, b, c) {
+    return '<linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + a + '"/>' +
+      (c ? '<stop offset=".5" stop-color="' + b + '"/><stop offset="1" stop-color="' + c + '"/>' : '<stop offset="1" stop-color="' + b + '"/>') + '</linearGradient>';
+  }
+  function glow(id, cx, cy, r, col, op) {
+    return '<radialGradient id="' + id + '" gradientUnits="userSpaceOnUse" cx="' + cx + '" cy="' + cy + '" r="' + r + '"><stop offset="0" stop-color="' + col + '" stop-opacity="' + op + '"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></radialGradient>';
+  }
+  function wallSVG(u, c) {
+    return '<defs>' +
+      '<linearGradient id="' + u + 'w" gradientUnits="userSpaceOnUse" x1="0" y1="-230" x2="0" y2="10"><stop offset="0" stop-color="' + c.top + '"/><stop offset="1" stop-color="' + c.bot + '"/></linearGradient>' +
+      glow(u + 'wl', c.lx, -150, 240, '#ffffff', '.36') +
+      '<linearGradient id="' + u + 'ws" gradientUnits="userSpaceOnUse" x1="-140" y1="0" x2="140" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".13"/><stop offset=".3" stop-color="#000" stop-opacity="0"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".11"/></linearGradient>' +
+      '</defs>' +
+      '<rect x="-700" y="-520" width="1400" height="560" fill="url(#' + u + 'w)"/>' +
+      '<rect x="-700" y="-520" width="1400" height="560" fill="url(#' + u + 'wl)"/>' +
+      '<rect x="-700" y="-520" width="1400" height="560" fill="url(#' + u + 'ws)"/>';
+  }
+  function blurDef(id, sd) {
+    return '<filter id="' + id + '" x="-40%" y="-60%" width="180%" height="220%"><feGaussianBlur stdDeviation="' + sd + '"/></filter>';
+  }
+  // A leaf pointing along +x from its base, rotated by ang degrees (0 = right, -90 = up).
+  function leaf(x, y, ang, col, len) {
+    len = len || 13;
+    var w = len * 0.5;
+    return '<g transform="translate(' + x + ' ' + y + ') rotate(' + ang + ')"><path d="M0 0 C' + (len * .25) + ' ' + (-w) + ' ' + (len * .8) + ' ' + (-w * 1.05) + ' ' + len + ' 0 C' + (len * .8) + ' ' + (w * 1.05) + ' ' + (len * .25) + ' ' + w + ' 0 0Z" fill="' + col + '"/>' +
+      '<path d="M1 0 H' + (len * .92) + '" stroke="#fff" stroke-opacity=".30" stroke-width=".7" stroke-linecap="round"/></g>';
+  }
+  // A plump cushion; plId is the shading gradient of the room.
+  function pillow(plId, cx, cy, w, h, rot, col) {
+    var hw = w / 2, hh = h / 2, b = Math.min(w, h) * 0.09;
+    var d = 'M' + (-hw) + ' ' + (-hh) + ' Q0 ' + (-hh - b) + ' ' + hw + ' ' + (-hh) + ' Q' + (hw + b) + ' 0 ' + hw + ' ' + hh + ' Q0 ' + (hh + b) + ' ' + (-hw) + ' ' + hh + ' Q' + (-hw - b) + ' 0 ' + (-hw) + ' ' + (-hh) + 'Z';
+    return '<g transform="translate(' + cx + ' ' + cy + ') rotate(' + rot + ')"><path d="' + d + '" fill="' + col + '"/><path d="' + d + '" fill="url(#' + plId + ')"/>' +
+      '<path d="M' + (-hw * .8) + ' ' + (-hh * .62) + ' Q0 ' + (-hh * .2) + ' ' + (hw * .8) + ' ' + (-hh * .62) + '" stroke="#000" stroke-opacity=".13" stroke-width=".9" fill="none"/></g>';
+  }
+  function plGrad(id) {
+    return '<linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient>';
+  }
+
+  function livingSVG(u) {
+    var F1 = '#a39786', F2 = '#8d8272', F3 = '#bdb3a4';
+    var s = wallSVG(u, { top: '#ece4d5', bot: '#ddd2bf', lx: 70 });
+    s += '<defs>' + lgv(u + 'cu', F3, F1) + lgh(u + 'ar', '#9a8e7e', '#a89c8b', '#8a7f70') + lgh(u + 'pt', '#e8dfd1', '#d8cebd', '#c3b8a5') + plGrad(u + 'pl') + blurDef(u + 'bl', 5) + blurDef(u + 'bs', 1.6) +
+      glow(u + 'gl', 103, -158, 62, '#ffe2a0', '.6') + '</defs>';
+    s += '<circle cx="103" cy="-158" r="62" fill="url(#' + u + 'gl)"/>';
+    // soft shadow of the sofa on the wall
+    s += '<rect x="-74" y="-99" width="148" height="40" rx="14" fill="#33261a" opacity=".15" filter="url(#' + u + 'bl)"/>';
+    // floor lamp (right)
+    s += '<g transform="translate(103 0)"><ellipse cx="0" cy="-1.5" rx="10" ry="2.4" fill="#2e2a26"/><rect x="-.8" y="-150" width="1.6" height="149" fill="#2e2a26"/>' +
+      '<path d="M-14 -146 L-10 -172 H10 L14 -146Z" fill="#f6ecd6"/><path d="M-14 -146 L-10 -172 H10 L14 -146Z" fill="#ffe7b0" opacity=".5"/><ellipse cx="0" cy="-172" rx="10" ry="1.6" fill="#fff6dc"/></g>';
+    // plant (left)
+    s += '<g transform="translate(-95 0)"><path d="M-12 -36 H12 L9 0 H-9Z" fill="url(#' + u + 'pt)"/><ellipse cx="0" cy="-36" rx="12" ry="2.4" fill="#cdc2af"/>' +
+      '<path d="M0 -36 C-3 -64 4 -96 9 -132" stroke="#5a4535" stroke-width="2.6" fill="none" stroke-linecap="round"/>' +
+      leaf(0, -60, -28, '#55744a', 16) + leaf(0, -66, -152, '#46633c', 15) + leaf(1, -82, -20, '#5f8052', 17) + leaf(1, -86, -160, '#4a6a40', 15) +
+      leaf(3, -100, -38, '#4a6a40', 17) + leaf(3, -104, -140, '#5f8052', 15) + leaf(5, -116, -12, '#55744a', 17) + leaf(5, -120, -166, '#4a6a40', 14) +
+      leaf(8, -130, -62, '#5f8052', 15) + leaf(8, -133, -118, '#46633c', 13) + leaf(9, -137, -88, '#55744a', 12) + '</g>';
+    // sofa
+    s += '<rect x="-74" y="-14" width="5" height="14" rx="1" fill="#4a392b"/><rect x="69" y="-14" width="5" height="14" rx="1" fill="#4a392b"/>';
+    s += '<rect x="-82" y="-36" width="164" height="24" rx="5" fill="' + F2 + '"/>';
+    s += '<path d="M-71 -36 V-78 Q-71 -90 -59 -90 H59 Q71 -90 71 -78 V-36Z" fill="' + F2 + '"/>';
+    s += '<rect x="-67" y="-87" width="65" height="46" rx="12" fill="url(#' + u + 'cu)"/><rect x="2" y="-87" width="65" height="46" rx="12" fill="url(#' + u + 'cu)"/>';
+    s += '<path d="M-59 -83.5 H-10 M10 -83.5 H59" stroke="#fff" stroke-opacity=".34" stroke-width="1.3" stroke-linecap="round"/>';
+    s += '<rect x="-66" y="-49" width="65" height="20" rx="8" fill="url(#' + u + 'cu)"/><rect x="1" y="-49" width="65" height="20" rx="8" fill="url(#' + u + 'cu)"/>';
+    s += '<path d="M-60 -46.5 H-8 M8 -46.5 H60" stroke="#fff" stroke-opacity=".30" stroke-width="1.1" stroke-linecap="round"/><path d="M-62 -30 H-5 M5 -30 H62" stroke="#000" stroke-opacity=".16" stroke-width="1"/>';
+    s += '<rect x="-84" y="-67" width="23" height="57" rx="11" fill="url(#' + u + 'ar)"/><rect x="61" y="-67" width="23" height="57" rx="11" fill="url(#' + u + 'ar)"/>';
+    s += '<path d="M-78 -62 V-18 M67 -62 V-18" stroke="#fff" stroke-opacity=".18" stroke-width="1.2" stroke-linecap="round"/>';
+    // cushions
+    s += '<ellipse cx="-47" cy="-48" rx="14" ry="2.4" fill="#2b2118" opacity=".22" filter="url(#' + u + 'bs)"/><ellipse cx="47" cy="-48" rx="15" ry="2.4" fill="#2b2118" opacity=".22" filter="url(#' + u + 'bs)"/>';
+    s += pillow(u + 'pl', -47, -62, 29, 28, -8, '#c7805c') + pillow(u + 'pl', 47, -62, 31, 28, 7, '#efe5d3');
+    return s;
+  }
+
+  function bedSVG(u) {
+    var s = wallSVG(u, { top: '#e0e6db', bot: '#d1dacd', lx: -50 });
+    s += '<defs>' + lgv(u + 'hb', '#c3b7a5', '#a99d8b') + lgv(u + 'du', '#f8f4ec', '#e6dfd1') + lgv(u + 'nt', '#86644a', '#6a4b36') + lgv(u + 'ep', '#9aa7ad', '#7f8d95') + blurDef(u + 'bl', 5) +
+      glow(u + 'g1', -108, -88, 46, '#ffe2a0', '.55') + glow(u + 'g2', 108, -88, 46, '#ffe2a0', '.55') + '</defs>';
+    s += '<circle cx="-108" cy="-88" r="46" fill="url(#' + u + 'g1)"/><circle cx="108" cy="-88" r="46" fill="url(#' + u + 'g2)"/>';
+    s += '<rect x="-76" y="-104" width="152" height="40" rx="14" fill="#33261a" opacity=".13" filter="url(#' + u + 'bl)"/>';
+    // nightstands + lamps
+    [-1, 1].forEach(function (sd) {
+      var x = sd * 108;
+      s += '<g transform="translate(' + x + ' 0)"><rect x="-19" y="-54" width="38" height="46" rx="2" fill="url(#' + u + 'nt)"/><rect x="-21" y="-56" width="42" height="4" rx="1.5" fill="#94704f"/>' +
+        '<rect x="-15" y="-47" width="30" height="15" rx="1.5" fill="#000" opacity=".12"/><rect x="-15" y="-29" width="30" height="15" rx="1.5" fill="#000" opacity=".12"/>' +
+        '<circle cx="0" cy="-40" r="1.4" fill="#d8c09a"/><circle cx="0" cy="-22" r="1.4" fill="#d8c09a"/>' +
+        '<rect x="-15" y="-8" width="3" height="8" fill="#4a3526"/><rect x="12" y="-8" width="3" height="8" fill="#4a3526"/>' +
+        '<ellipse cx="0" cy="-57" rx="7" ry="1.6" fill="#e8dfcf"/><path d="M-6 -57 Q-8 -66 -3 -70 H3 Q8 -66 6 -57Z" fill="#efe6d4"/>' +
+        '<path d="M-12 -70 L-8 -90 H8 L12 -70Z" fill="#f6ecd6"/><path d="M-12 -70 L-8 -90 H8 L12 -70Z" fill="#ffe7b0" opacity=".45"/></g>';
+    });
+    // headboard, pillows, bedding
+    s += '<path d="M-80 -30 V-84 Q-80 -96 -68 -96 H68 Q80 -96 80 -84 V-30Z" fill="url(#' + u + 'hb)"/>';
+    for (var i = -3; i <= 3; i++) { s += '<path d="M' + (i * 22) + ' -92 V-34" stroke="#000" stroke-opacity=".09" stroke-width="1.2"/><path d="M' + (i * 22 + 1.2) + ' -92 V-34" stroke="#fff" stroke-opacity=".16" stroke-width=".8"/>'; }
+    s += '<path d="M-72 -93 H72" stroke="#fff" stroke-opacity=".28" stroke-width="1.2" stroke-linecap="round"/>';
+    s += '<rect x="-66" y="-84" width="62" height="34" rx="9" fill="url(#' + u + 'ep)"/><rect x="4" y="-84" width="62" height="34" rx="9" fill="url(#' + u + 'ep)"/>';
+    s += '<rect x="-72" y="-72" width="68" height="28" rx="12" fill="#fbf8f2"/><rect x="4" y="-72" width="68" height="28" rx="12" fill="#fbf8f2"/>';
+    s += '<path d="M-68 -58 Q-38 -54 -8 -58 M8 -58 Q38 -54 68 -58" stroke="#000" stroke-opacity=".10" fill="none"/>';
+    s += '<rect x="-84" y="-60" width="168" height="44" rx="10" fill="url(#' + u + 'du)"/>';
+    s += '<path d="M-84 -46 Q0 -52 84 -46" stroke="#000" stroke-opacity=".08" stroke-width="1.4" fill="none"/>';
+    s += '<rect x="-84" y="-38" width="168" height="22" rx="7" fill="#7f9b98"/><path d="M-80 -36 H80" stroke="#fff" stroke-opacity=".22" stroke-width="1.2"/><path d="M-60 -38 V-16 M-20 -38 V-16 M20 -38 V-16 M60 -38 V-16" stroke="#000" stroke-opacity=".07"/>';
+    s += '<rect x="-84" y="-16" width="168" height="8" fill="#6a5644"/><rect x="-80" y="-8" width="5" height="8" fill="#4a3526"/><rect x="75" y="-8" width="5" height="8" fill="#4a3526"/>';
+    return s;
+  }
+
+  function studySVG(u) {
+    var s = wallSVG(u, { top: '#eee8da', bot: '#e0d8c6', lx: 40 });
+    s += '<defs>' + lgv(u + 'dk', '#946a4a', '#7a5539') + lgv(u + 'ch', '#4a4a50', '#323236') + lgv(u + 'sh', '#c79b6c', '#a98055') + blurDef(u + 'bl', 4) +
+      glow(u + 'g1', -58, -104, 40, '#ffe2a0', '.4') + '</defs>';
+    s += '<circle cx="-58" cy="-104" r="40" fill="url(#' + u + 'g1)"/>';
+    // floating shelf with books and a plant (left)
+    s += '<rect x="-94" y="-146" width="54" height="8" rx="3" fill="#33261a" opacity=".22" filter="url(#' + u + 'bl)"/>';
+    s += '<rect x="-94" y="-150" width="54" height="3" rx="1" fill="url(#' + u + 'sh)"/><rect x="-94" y="-147" width="54" height="2" fill="#000" opacity=".10"/>';
+    [['#b5533c', -92, 7, 26], ['#3f5f7a', -85, 6, 30], ['#d1a93f', -79, 8, 24], ['#556b4c', -71, 6, 28]].forEach(function (b) { s += '<rect x="' + b[1] + '" y="' + (-150 - b[3]) + '" width="' + b[2] + '" height="' + b[3] + '" rx="1" fill="' + b[0] + '"/>'; });
+    s += '<g transform="translate(-52 -150)"><path d="M-6 0 L-8 -12 H8 L6 0Z" fill="#f1ece3"/><path d="M0 -12 C-6 -22 -9 -26 -12 -30 M0 -12 C0 -24 0 -28 1 -34 M0 -12 C7 -22 9 -26 13 -29" stroke="#58774a" stroke-width="1.4" fill="none" stroke-linecap="round"/>' +
+      leaf(-12, -30, -160, '#58774a', 9) + leaf(1, -34, -92, '#6a8a5a', 9) + leaf(13, -29, -22, '#4f6f45', 9) + '</g>';
+    // desk
+    s += '<rect x="-78" y="-84" width="156" height="14" rx="6" fill="#33261a" opacity=".2" filter="url(#' + u + 'bl)"/>';
+    s += '<rect x="-76" y="-72" width="5" height="72" rx="1" fill="#6a4a33"/><rect x="71" y="-72" width="5" height="72" rx="1" fill="#6a4a33"/>';
+    s += '<rect x="22" y="-70" width="48" height="52" rx="2" fill="#7a5539"/><rect x="26" y="-66" width="40" height="20" rx="1.5" fill="#000" opacity=".12"/><rect x="26" y="-42" width="40" height="20" rx="1.5" fill="#000" opacity=".12"/><rect x="42" y="-57" width="8" height="1.6" rx=".8" fill="#e0c9a0"/><rect x="42" y="-33" width="8" height="1.6" rx=".8" fill="#e0c9a0"/>';
+    s += '<rect x="-80" y="-76" width="160" height="4" rx="1.2" fill="url(#' + u + 'dk)"/><rect x="-78" y="-72" width="156" height="5" fill="#6a4a33"/>';
+    // lamp, books, plant on the desk
+    s += '<g transform="translate(-58 -76)"><ellipse cx="0" cy="-1" rx="7" ry="1.6" fill="#2b2b2e"/><rect x="-.8" y="-36" width="1.6" height="35" fill="#2b2b2e"/><path d="M-11 -34 Q0 -48 11 -34Z" fill="#2b2b2e"/><path d="M-9 -35 Q0 -45 9 -35Z" fill="#ffe7b0" opacity=".5"/></g>';
+    s += '<rect x="30" y="-81" width="26" height="5" rx="1" fill="#3f5f7a"/><rect x="32" y="-86" width="22" height="5" rx="1" fill="#b5533c"/><rect x="31" y="-91" width="24" height="5" rx="1" fill="#d1a93f"/>';
+    s += '<g transform="translate(64 -76)"><path d="M-5 0 L-6 -9 H6 L5 0Z" fill="#f6f1e8"/><path d="M0 -9 C-5 -16 -7 -19 -9 -22 M0 -9 C0 -17 0 -20 1 -25 M0 -9 C5 -16 7 -19 9 -21" stroke="#58774a" stroke-width="1.2" fill="none" stroke-linecap="round"/>' +
+      leaf(-9, -22, -160, '#58774a', 8) + leaf(1, -25, -92, '#6a8a5a', 8) + leaf(9, -21, -22, '#4f6f45', 8) + '</g>';
+    // chair (in front of the desk)
+    s += '<rect x="-4" y="-56" width="8" height="56" fill="#26262a"/><path d="M-24 -50 H24 L22 -54 H-22Z" fill="#26262a"/>';
+    s += '<path d="M-24 -60 Q-24 -94 -14 -96 H14 Q24 -94 24 -60 Q0 -54 -24 -60Z" fill="url(#' + u + 'ch)"/><path d="M-18 -91 Q0 -95 18 -91" stroke="#fff" stroke-opacity=".16" stroke-width="1.4" fill="none" stroke-linecap="round"/>';
+    return s;
+  }
+
+  function hallSVG(u) {
+    var s = wallSVG(u, { top: '#ddd5c8', bot: '#d0c7b9', lx: -30 });
+    s += '<defs>' + lgv(u + 'ct', '#cfae83', '#b8956a') + lgv(u + 'bk', '#c8a46e', '#a98450') + blurDef(u + 'bl', 3) +
+      glow(u + 'g1', -74, -150, 54, '#ffd994', '.55') + '</defs>';
+    // wainscot panels
+    s += '<rect x="-700" y="-98" width="1400" height="98" fill="#e7e0d3"/><rect x="-700" y="-100" width="1400" height="3" fill="#f3eee5"/><rect x="-700" y="-97" width="1400" height="1" fill="#000" opacity=".08"/>';
+    for (var i = -4; i <= 4; i++) { s += '<rect x="' + (i * 62 - 24) + '" y="-88" width="48" height="66" fill="none" stroke="#000" stroke-opacity=".10" stroke-width="1.2"/><rect x="' + (i * 62 - 23) + '" y="-87" width="46" height="64" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".8"/>'; }
+    // wall light (left)
+    s += '<circle cx="-74" cy="-150" r="54" fill="url(#' + u + 'g1)"/><g transform="translate(-74 -150)"><rect x="-3" y="-14" width="6" height="24" rx="2" fill="#a9843f"/><path d="M-10 -2 L-7 -22 H7 L10 -2Z" fill="#f6ecd6"/><path d="M-10 -2 L-7 -22 H7 L10 -2Z" fill="#ffe0a0" opacity=".5"/></g>';
+    // console table
+    s += '<rect x="-58" y="-90" width="116" height="10" rx="4" fill="#33261a" opacity=".16" filter="url(#' + u + 'bl)"/>';
+    s += '<rect x="-58" y="-82" width="116" height="3.4" rx="1.2" fill="url(#' + u + 'ct)"/><rect x="-58" y="-78.6" width="116" height="1.2" fill="#000" opacity=".16"/>';
+    s += '<rect x="-56" y="-79" width="2.4" height="79" fill="#2b2927"/><rect x="53.6" y="-79" width="2.4" height="79" fill="#2b2927"/><rect x="-56" y="-24" width="112" height="2" fill="#2b2927"/>';
+    s += '<path d="M2 0 L4 -22 H36 L38 0Z" fill="url(#' + u + 'bk)"/><path d="M3.5 -7 H36.5 M3 -14 H37" stroke="#000" stroke-opacity=".14" fill="none"/>';
+    // vase with pampas, books and a bowl on the table
+    s += '<g transform="translate(-40 -82)"><path d="M-6 0 Q-9 -8 -5 -14 L-3 -19 H3 L5 -14 Q9 -8 6 0Z" fill="#efe9de"/><path d="M-6 0 Q-9 -8 -5 -14 L-3 -19 H3 L5 -14 Q9 -8 6 0Z" fill="#000" opacity=".06"/>' +
+      '<path d="M-1 -19 C-6 -34 -12 -44 -14 -56 M0 -19 C0 -36 -1 -46 0 -58 M1 -19 C6 -34 12 -44 15 -54 M0 -19 C-3 -34 -6 -42 -7 -52 M0 -19 C3 -34 5 -42 7 -52" stroke="#a88f68" stroke-width=".9" fill="none" stroke-linecap="round"/>' +
+      '<ellipse cx="-14" cy="-58" rx="3.2" ry="8" fill="#dccaa3" transform="rotate(-18 -14 -58)"/><ellipse cx="0" cy="-61" rx="3.2" ry="9" fill="#e6d7b4"/><ellipse cx="15" cy="-56" rx="3.2" ry="8" fill="#dccaa3" transform="rotate(18 15 -56)"/><ellipse cx="-7" cy="-54" rx="2.8" ry="7" fill="#d2bf97" transform="rotate(-10 -7 -54)"/><ellipse cx="7" cy="-54" rx="2.8" ry="7" fill="#d2bf97" transform="rotate(10 7 -54)"/></g>';
+    s += '<rect x="22" y="-87" width="26" height="4" rx="1" fill="#3f5f7a"/><rect x="24" y="-91" width="22" height="4" rx="1" fill="#b5533c"/><path d="M28 -91 Q35 -102 42 -91Z" fill="#e8dfcf"/>';
+    return s;
+  }
+
+  var ROOMS = {
+    living: { name: 'Living room', ref: 'a 160 cm sofa',          base: 90, gap: 14, yb: 25, svg: livingSVG },
+    bed:    { name: 'Bedroom',     ref: 'a 160 cm bed',           base: 96, gap: 14, yb: 31, svg: bedSVG },
+    study:  { name: 'Study',       ref: 'a 150 cm desk',          base: 76, gap: 40, yb: 37, svg: studySVG },
+    hall:   { name: 'Hallway',     ref: 'a 115 cm console table', base: 82, gap: 26, yb: 29, svg: hallSVG }
+  };
+  var ROOM_ORDER = ['living', 'bed', 'study', 'hall'];
+
+  /* ------------------------------------------------------------ camera math */
+  // Phones get a tighter view so every size stays easy to see; wider screens show a little more room.
+  function viewFor(stageW) { return stageW >= 470 ? { w: 210, a: 0.76 } : { w: 150, a: 1 }; }
+  // Zoom out only when a very large piece would not fit; A5 to A2 never trigger this.
+  function cameraFor(room, stageW, ow, oh, bottom) {
+    var v = viewFor(stageW), camH0 = v.w * v.a;
+    var z = Math.max(1, (bottom + oh + 6 - room.yb) / camH0, (ow + 12) / v.w);
+    z = Math.min(z, 1.9);
+    return { camW: v.w * z, z: z, aspect: v.a };
+  }
+
+  /* -------------------------------------------------------------- component */
+  function create(root, opts) {
+    opts = opts || {};
+    function q(sel) { return root.querySelector(sel); }
+    var stage = q('.kws-stage'), svg = q('.kws-room'), photo = q('.kws-photo'), frame = q('.kws-frame'), mat = q('.kws-mat'), pic = q('.kws-pic'),
+        cap = q('.kws-cap'), ref = q('.kws-ref'), roomsEl = q('.kws-rooms'), sizesEl = q('.kws-sizes'), framesEl = q('.kws-frames'),
+        frameWrap = q('.kws-framewrap'), file = q('.kws-file'), wall = q('.kws-wall'), wval = q('.kws-wval'), msg = q('.kws-msg');
+    var uid = 'kw' + (++COUNT) + '-';
+    var KEYS = ['camW', 'ab', 'pw', 'ph', 'm', 'mt'];
+    var reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var st = { room: 'living', own: false, sizes: [], key: '', framed: !!opts.framed, url: '', ar: 0, extra: opts.extra || '', fx: 0.5, fy: 0.4, wallW: 260, ownUrl: '', ownAr: 1.33, drawn: '' };
+    var S = null, sw = 0, sh = 0, raf = 0, drag = null, dirty = false, lastVB = '', ctl = {};
+
+    function dimsOf(key) {
+      for (var i = 0; i < st.sizes.length; i++) if (st.sizes[i].key === key) return { d: st.sizes[i].dims, label: st.sizes[i].label || key, known: true };
+      var p = parseDims(key);
+      if (p) return { d: p, label: key, known: true };
+      return { d: STD.a3, label: key || 'A3', known: false };
+    }
+    function target() {
+      var di = dimsOf(st.key), o = orient(di.d, st.ar), g = frameGeom(o[0], o[1], st.framed);
+      if (st.own) return { camW: st.wallW, ab: 0, pw: o[0], ph: o[1], m: g.m, mt: g.mt };
+      var r = ROOMS[st.room], ab = r.base + r.gap, cam = cameraFor(r, sw, o[0] + 2 * g.m, o[1] + 2 * g.m, ab);
+      return { camW: cam.camW, ab: ab, pw: o[0], ph: o[1], m: g.m, mt: g.mt };
+    }
+
+    function render() {
+      if (!S || !sw || !sh) return;
+      var ppc = sw / S.camW, ow = S.pw + 2 * S.m, oh = S.ph + 2 * S.m, left, top;
+      if (st.own) { left = st.fx * sw - ow * ppc / 2; top = st.fy * sh - oh * ppc / 2; }
+      else {
+        var r = ROOMS[st.room], camH = sh / ppc;
+        var vb = n2(-S.camW / 2) + ' ' + n2(-(r.yb + camH)) + ' ' + n2(S.camW) + ' ' + n2(camH);
+        if (vb !== lastVB) { svg.setAttribute('viewBox', vb); lastVB = vb; }
+        left = (S.camW / 2 - ow / 2) * ppc;
+        top = ((r.yb + camH) - (S.ab + oh)) * ppc;
+      }
+      var fs = frame.style;
+      fs.left = n2(left) + 'px'; fs.top = n2(top) + 'px'; fs.width = n2(ow * ppc) + 'px'; fs.height = n2(oh * ppc) + 'px';
+      fs.padding = n2(S.m * ppc) + 'px';
+      fs.setProperty('--u', String(n2(ppc))); fs.setProperty('--m', n2(S.m * ppc) + 'px');
+      mat.style.padding = n2(S.mt * ppc) + 'px';
+      frame.classList.toggle('is-framed', S.m > 0.02);
+    }
+
+    function tweenTo(T) {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (!S || reduced) { S = T; render(); return; }
+      var from = {}, k, t0 = null;
+      for (k = 0; k < KEYS.length; k++) from[KEYS[k]] = S[KEYS[k]];
+      (function step(now) {
+        if (t0 === null) t0 = now;
+        var p = Math.min(1, (now - t0) / 260), e = 1 - Math.pow(1 - p, 3);
+        for (var i = 0; i < KEYS.length; i++) S[KEYS[i]] = from[KEYS[i]] + (T[KEYS[i]] - from[KEYS[i]]) * e;
+        render();
+        if (p < 1) raf = requestAnimationFrame(step); else raf = 0;
+      })(typeof performance !== 'undefined' && performance.now ? performance.now() : 0);
+    }
+
+    function caption() {
+      var di = dimsOf(st.key), o = orient(di.d, st.ar), g = frameGeom(o[0], o[1], st.framed);
+      var t = di.label + ' · ' + fmt(o[0]) + ' × ' + fmt(o[1]) + ' cm';
+      // a label that already says the same thing ("30x40 cm") is not repeated
+      var flat = String(di.label).toLowerCase().replace(/[\s×]/g, function (c) { return c === '×' ? 'x' : ''; }).replace(/cm$/, '');
+      if (flat === fmt(o[0]) + 'x' + fmt(o[1]) || flat === fmt(o[1]) + 'x' + fmt(o[0])) t = di.label;
+      if (st.framed) t += ' · framed about ' + Math.round(o[0] + 2 * g.m) + ' × ' + Math.round(o[1] + 2 * g.m) + ' cm';
+      if (!di.known) t += ' (custom size shown as A3)';
+      if (st.extra) t += ' · ' + st.extra;
+      cap.textContent = t;
+      ref.textContent = st.own ? 'Shown to the width you set.' : 'Shown to true scale next to ' + ROOMS[st.room].ref + '.';
+      stage.setAttribute('aria-label', 'Artwork ' + t + ' hanging on a wall, shown to true scale');
+    }
+
+    function layout(animate) {
+      caption();
+      var w = stage.clientWidth;
+      if (!w) { dirty = true; return; }   // hidden for now: lay out again as soon as it is shown
+      dirty = false;
+      sw = w;
+      sh = st.own ? Math.round(sw * clamp(1 / st.ownAr, 0.62, 1.3)) : Math.round(sw * viewFor(sw).a);
+      stage.style.height = sh + 'px';
+      var T = target();
+      var ww = T.pw - 2 * T.mt, wh = T.ph - 2 * T.mt;
+      pic.style.backgroundSize = fitMode(ww / wh, st.ar);
+      root.classList.toggle('is-framed-on', !!st.framed);
+      if (animate && S) tweenTo(T); else { if (raf) { cancelAnimationFrame(raf); raf = 0; } S = T; render(); }
+    }
+
+    function drawRoom() {
+      if (st.drawn === st.room) return;
+      st.drawn = st.room;
+      svg.innerHTML = ROOMS[st.room].svg(uid + st.room + '-');
+    }
+
+    /* chips */
+    function mkChip(cls, html, onClick) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'kws-chip ' + cls; b.innerHTML = html;
+      b.addEventListener('click', onClick);
+      return b;
+    }
+    function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function buildRooms() {
+      roomsEl.textContent = '';
+      ROOM_ORDER.forEach(function (k) {
+        var b = mkChip('', esc(ROOMS[k].name), function () { setRoom(k); });
+        b.setAttribute('data-room', k); roomsEl.appendChild(b);
+      });
+      var own = mkChip('', '📷 Your room', function () { if (st.ownUrl) enterOwn(); else file.click(); });
+      own.setAttribute('data-room', 'own'); roomsEl.appendChild(own);
+      markRooms();
+    }
+    function markRooms() {
+      Array.prototype.forEach.call(roomsEl.children, function (b) {
+        var on = st.own ? b.getAttribute('data-room') === 'own' : b.getAttribute('data-room') === st.room;
+        b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    function buildSizes() {
+      sizesEl.textContent = '';
+      st.sizes.forEach(function (sz) {
+        var o = orient(sz.dims, 0);
+        var b = mkChip('kws-size', '<b>' + esc(sz.label || sz.key) + '</b><small>' + fmt(o[0]) + '×' + fmt(o[1]) + '</small>', function () {
+          if (st.key === sz.key) return;
+          ctl.setSize(sz.key);
+          if (opts.onSize) opts.onSize(sz.key);
+        });
+        b.setAttribute('data-key', sz.key); sizesEl.appendChild(b);
+      });
+      markSizes();
+    }
+    function markSizes() {
+      Array.prototype.forEach.call(sizesEl.children, function (b) {
+        var on = b.getAttribute('data-key') === st.key; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    function buildFrames() {
+      framesEl.textContent = '';
+      var list = opts.frameChoices || null;
+      frameWrap.style.display = list && list.length ? '' : 'none';
+      (list || []).forEach(function (c) {
+        var b = mkChip('', esc(c.label), function () {
+          if (st.framed === !!c.framed) return;
+          ctl.setFrame(!!c.framed);
+          if (opts.onFrame) opts.onFrame(!!c.framed);
+        });
+        b.setAttribute('data-framed', c.framed ? '1' : '0'); framesEl.appendChild(b);
+      });
+      markFrames();
+    }
+    function markFrames() {
+      Array.prototype.forEach.call(framesEl.children, function (b) {
+        var on = (b.getAttribute('data-framed') === '1') === !!st.framed; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+
+    /* rooms and "your room" */
+    function setRoom(k) {
+      if (!ROOMS[k]) return;
+      say('');
+      var wasOwn = st.own;
+      st.room = k;
+      if (wasOwn) leaveOwn();
+      drawRoom(); markRooms(); layout(!wasOwn);
+    }
+    function enterOwn() {
+      st.own = true; root.classList.add('is-own');
+      photo.src = st.ownUrl;
+      frame.setAttribute('tabindex', '0'); frame.setAttribute('aria-label', 'Picture frame. Use the arrow keys to move it.');
+      markRooms(); layout(false);
+    }
+    function leaveOwn() {
+      st.own = false; root.classList.remove('is-own'); frame.setAttribute('tabindex', '-1'); frame.removeAttribute('aria-label');
+      st.drawn = ''; drawRoom();
+    }
+    // Read the picture as a data: address (blob: addresses are blocked by the site security policy) and shrink big phone photos.
+    function readPhoto(f, max) {
+      return new Promise(function (resolve, reject) {
+        var fr = new FileReader();
+        fr.onerror = function () { reject(new Error('read')); };
+        fr.onload = function () {
+          var im = new Image();
+          im.onerror = function () { reject(new Error('decode')); };
+          im.onload = function () {
+            var nw = im.naturalWidth, nh = im.naturalHeight, s = Math.min(1, max / Math.max(nw, nh));
+            if (s >= 1 && f.size < 1500000) return resolve({ url: fr.result, w: nw, h: nh });
+            var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(nw * s)); c.height = Math.max(1, Math.round(nh * s));
+            c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+            resolve({ url: c.toDataURL('image/jpeg', 0.86), w: c.width, h: c.height });
+          };
+          im.src = fr.result;
+        };
+        fr.readAsDataURL(f);
+      });
+    }
+    function say(t) { msg.textContent = t || ''; msg.style.display = t ? 'block' : 'none'; }
+    file.addEventListener('change', function () {
+      var f = file.files && file.files[0];
+      file.value = '';
+      say('');
+      if (!f) return;
+      if (!/^image\/(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.type)) { say('Please choose a JPG or PNG picture of your room.'); return; }
+      readPhoto(f, 1600).then(function (r) {
+        st.ownUrl = r.url; st.ownAr = r.w / r.h || 1.33; st.fx = 0.5; st.fy = 0.4;
+        enterOwn();
+      }, function () { say('That photo could not be opened. Please try another picture.'); });
+    });
+    q('.kws-change').addEventListener('click', function () { file.click(); });
+    q('.kws-sample').addEventListener('click', function () { setRoom(st.room); });
+    wall.addEventListener('input', function () {
+      st.wallW = Number(wall.value) || 260; wval.textContent = st.wallW + ' cm'; layout(false);
+    });
+    frame.addEventListener('pointerdown', function (e) {
+      if (!st.own) return;
+      drag = { x: e.clientX, y: e.clientY, fx: st.fx, fy: st.fy };
+      try { frame.setPointerCapture(e.pointerId); } catch (x) {}
+      e.preventDefault();
+    });
+    frame.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      st.fx = clamp(drag.fx + (e.clientX - drag.x) / sw, 0.02, 0.98);
+      st.fy = clamp(drag.fy + (e.clientY - drag.y) / sh, 0.02, 0.98);
+      render();
+    });
+    function endDrag() { drag = null; }
+    frame.addEventListener('pointerup', endDrag); frame.addEventListener('pointercancel', endDrag);
+    frame.addEventListener('keydown', function (e) {
+      if (!st.own) return;
+      var d = e.shiftKey ? 0.05 : 0.01, hit = true;
+      if (e.key === 'ArrowLeft') st.fx = clamp(st.fx - d, 0.02, 0.98);
+      else if (e.key === 'ArrowRight') st.fx = clamp(st.fx + d, 0.02, 0.98);
+      else if (e.key === 'ArrowUp') st.fy = clamp(st.fy - d, 0.02, 0.98);
+      else if (e.key === 'ArrowDown') st.fy = clamp(st.fy + d, 0.02, 0.98);
+      else hit = false;
+      if (hit) { e.preventDefault(); render(); }
+    });
+
+    /* public controller */
+    ctl.root = root;
+    ctl.state = st;
+    ctl.setSizes = function (list, key) {
+      st.sizes = (list || []).filter(function (s) { return s && s.dims; });
+      if (key != null) st.key = key;
+      else if (!st.key && st.sizes.length) st.key = st.sizes[0].key;
+      buildSizes(); layout(false);
+    };
+    ctl.setSize = function (key) { if (key == null || key === st.key) return; st.key = key; markSizes(); layout(true); };
+    ctl.setFrame = function (on) { if (!!on === !!st.framed) return; st.framed = !!on; markFrames(); layout(true); };
+    ctl.setExtra = function (t) { st.extra = t || ''; caption(); };
+    var imgSeq = 0;
+    ctl.setImage = function (url) {
+      if (!url) return;
+      var my = ++imgSeq;                        // only the newest request may change the picture
+      if (url === st.url && st.ar) return;
+      var im = new Image();
+      im.onload = function () {
+        if (my !== imgSeq) return;
+        var first = !st.url;
+        st.url = url; st.ar = (im.naturalWidth && im.naturalHeight) ? im.naturalWidth / im.naturalHeight : 0;
+        pic.style.backgroundImage = 'url("' + String(url).replace(/"/g, '%22') + '")';
+        layout(!first);
+      };
+      im.onerror = function () { /* keep the picture that is already showing */ };
+      im.src = url;
+    };
+    ctl.refresh = function () { layout(false); };
+    ctl.setRoom = setRoom;
+
+    buildRooms(); buildFrames();
+    drawRoom();
+    ctl.setSizes(opts.sizes || [], opts.size != null ? opts.size : null);
+    if (opts.image) ctl.setImage(opts.image);
+    if (typeof ResizeObserver !== 'undefined') { new ResizeObserver(function () { var w = stage.clientWidth; if (w && (dirty || w !== sw)) layout(false); }).observe(root); }
+    else window.addEventListener('resize', function () { var w = stage.clientWidth; if (w && (dirty || w !== sw)) layout(false); });
+    layout(false);
+    return ctl;
+  }
+
+  window.KKWall = { create: create, math: { parseDims: parseDims, orient: orient, frameGeom: frameGeom, fitMode: fitMode, viewFor: viewFor, cameraFor: cameraFor, rooms: ROOMS, std: STD } };
+})();
+</script>

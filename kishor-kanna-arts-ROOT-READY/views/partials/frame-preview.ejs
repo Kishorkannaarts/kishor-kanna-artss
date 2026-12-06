@@ -1,141 +1,115 @@
-<%# Live "see it on your wall" preview: customer's own photo, drawn to the real proportions of the chosen paper size, with a sofa for scale. Runs fully in the browser (the photo is not uploaded for this). %>
+<%# "See how it will look" on the order page: the customer's own photo hanging on a room wall, to true scale for the chosen size. Uses the shared wall-scene component. Runs fully in the browser (the photo is not uploaded for this). Images only use data: addresses because the site security policy blocks blob: images. %>
 <style>
-  .kfp { margin: 18px 0; padding: 14px; border: 1px solid #e6e0d8; border-radius: 12px; background: #fff; display: none; }
+  .kfp { margin: 18px 0; padding: 14px; border: 1px solid var(--border-color, #e6e0d8); border-radius: 12px; background: var(--bg-primary, #fff); display: none; }
   .kfp-title { font-weight: 700; margin-bottom: 2px; }
-  .kfp-sub { font-size: .82rem; color: #777; margin-bottom: 10px; }
-  .kfp-label { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: #777; margin: 10px 0 5px; }
-  .kfp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .kfp-chip { border: 1px solid #d9d2c8; background: #fff; border-radius: 10px; padding: 6px 10px; font-size: .85rem; cursor: pointer; line-height: 1.2; text-align: center; }
-  .kfp-chip small { display: block; color: #777; font-size: .72rem; }
-  .kfp-chip.on { background: #f6c400; border-color: #f6c400; color: #111; font-weight: 600; }
-  .kfp-chip.on small { color: #333; }
-  .kfp-scene { position: relative; width: 100%; aspect-ratio: 2200 / 1900; margin-top: 12px; border-radius: 10px; overflow: hidden; background: linear-gradient(#efe9e1, #e6ded3); }
-  .kfp-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 6%; background: #b9a58e; }
-  .kfp-sofa { position: absolute; left: 9%; width: 82%; bottom: 5%; }
-  .kfp-frame { position: absolute; left: 50%; transform: translateX(-50%); bottom: 53%; box-sizing: border-box; background: #fff; box-shadow: 0 6px 14px rgba(0,0,0,.28); }
-  .kfp-art { width: 100%; height: 100%; background: #ddd center / cover no-repeat; }
-  .kfp-cap { margin: 10px 0 0; font-size: .9rem; }
-  .kfp-note { display: block; margin-top: 6px; color: #777; font-size: .75rem; }
+  .kfp-sub { font-size: .82rem; color: var(--text-secondary, #777); margin-bottom: 10px; }
+  /* on phones the picture runs the full width of the screen, so small sizes (A5, A4) are easy to see */
+  @media (max-width: 520px) {
+    .kfp { padding: 0; border: 0; background: transparent; }
+    .kfp .kws-stage { width: 100vw; max-width: 100vw; margin-left: calc(50% - 50vw); margin-right: 0; border-radius: 0; }
+  }
 </style>
 
 <div class="kfp" id="kfp">
   <div class="kfp-title">See how it will look</div>
-  <div class="kfp-sub">Your photo shown to the real proportions of each size, next to a sofa for scale.</div>
-
-  <div class="kfp-label">Size</div>
-  <div class="kfp-chips" id="kfpSizes"></div>
-
-  <div id="kfpFacesWrap">
-    <div class="kfp-label">People in the portrait</div>
-    <div class="kfp-chips" id="kfpFaces"></div>
-  </div>
-
-  <div class="kfp-label">Style</div>
-  <div class="kfp-chips" id="kfpStyle">
-    <button type="button" class="kfp-chip" data-style="photo">Photo</button>
-    <button type="button" class="kfp-chip" data-style="sketch">Pencil sketch</button>
-  </div>
-
-  <div class="kfp-scene" id="kfpScene">
-    <div class="kfp-floor"></div>
-    <svg class="kfp-sofa" viewBox="0 0 1800 850" aria-hidden="true">
-      <rect x="120" y="0" width="1560" height="520" rx="90" fill="#c9bfb2"/>
-      <rect x="0" y="260" width="230" height="470" rx="80" fill="#b9ae9f"/>
-      <rect x="1570" y="260" width="230" height="470" rx="80" fill="#b9ae9f"/>
-      <rect x="170" y="400" width="1460" height="300" rx="60" fill="#d6cdc1"/>
-      <rect x="150" y="780" width="60" height="70" fill="#6b5a48"/>
-      <rect x="1590" y="780" width="60" height="70" fill="#6b5a48"/>
-    </svg>
-    <div class="kfp-frame" id="kfpFrame"><div class="kfp-art" id="kfpArt"></div></div>
-  </div>
-  <p class="kfp-cap" id="kfpCap"></p>
-  <small class="kfp-note">This is a preview to judge size and look. Your finished piece is hand-made, so details will differ. Your photo stays on your device for this preview.</small>
+  <div class="kfp-sub">Your photo on a wall, shown to true scale. Pick a room, or try it on your own wall.</div>
+  <%- include('wall-scene', { wsId: 'kfpScene' }) %>
 </div>
 
 <script>
 (function () {
-  var DIM = { a1: [594, 841], a2: [420, 594], a3: [297, 420], a4: [210, 297], a5: [148, 210] };
-  var WALL_MM = 2200;
   var box = document.getElementById('kfp');
-  var scene = document.getElementById('kfpScene');
-  var frame = document.getElementById('kfpFrame');
-  var art = document.getElementById('kfpArt');
-  var sizesEl = document.getElementById('kfpSizes');
-  var facesEl = document.getElementById('kfpFaces');
-  var facesWrap = document.getElementById('kfpFacesWrap');
-  var styleEl = document.getElementById('kfpStyle');
-  var cap = document.getElementById('kfpCap');
+  var root = document.getElementById('kfpScene');
   var sizeSel = document.getElementById('sizeSelect');
   var facesSel = document.getElementById('facesSelect');
   var frameSel = document.getElementById('frameSelect');
   var artSel = document.getElementById('artTypeSelect');
   var img = document.getElementById('previewImg');
-  if (!box || !img || !sizeSel) return;
+  if (!box || !root || !img || !sizeSel || !window.KKWall) return;
 
-  var mode = null;            // 'photo' | 'sketch' (null = auto from art type)
+  var M = window.KKWall.math;
+  var ctl = null;
+  var mode = null;                       // 'photo' | 'sketch' (null = chosen from the art type)
   var photoUrl = '', sketchUrl = '', sketchFor = '';
 
-  function sizeKey() { return String(sizeSel.value || '').toLowerCase(); }
-
-  function buildChips() {
-    sizesEl.textContent = '';
-    Array.prototype.forEach.call(sizeSel.options, function (o) {
-      var k = o.value.toLowerCase();
-      if (!DIM[k] || o.disabled) return;
-      var b = document.createElement('button');
-      b.type = 'button'; b.className = 'kfp-chip' + (o.value === sizeSel.value ? ' on' : '');
-      var price = (o.textContent.split('—')[1] || '').trim();
-      b.textContent = o.value;
-      if (price) { var s = document.createElement('small'); s.textContent = price; b.appendChild(s); }
-      b.addEventListener('click', function () { sizeSel.value = o.value; sizeSel.dispatchEvent(new Event('change', { bubbles: true })); });
-      sizesEl.appendChild(b);
+  // The Style row goes into the slot the wall component leaves between the frame chips and the caption.
+  var slot = root.querySelector('.kws-slot');
+  var styleEl = null;
+  (function buildRows() {
+    var l2 = document.createElement('div'); l2.className = 'kws-label'; l2.textContent = 'Style';
+    styleEl = document.createElement('div'); styleEl.className = 'kws-chips'; styleEl.setAttribute('role', 'group'); styleEl.setAttribute('aria-label', 'Style');
+    [['photo', 'Photo'], ['sketch', 'Pencil sketch']].forEach(function (s) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'kws-chip'; b.setAttribute('data-style', s[0]); b.textContent = s[1];
+      styleEl.appendChild(b);
     });
-    if (facesSel) {
-      facesEl.textContent = '';
-      Array.prototype.forEach.call(facesSel.options, function (o) {
-        var b = document.createElement('button');
-        b.type = 'button'; b.className = 'kfp-chip' + (o.value === facesSel.value ? ' on' : '');
-        b.textContent = o.textContent;
-        b.addEventListener('click', function () { facesSel.value = o.value; facesSel.dispatchEvent(new Event('change', { bubbles: true })); });
-        facesEl.appendChild(b);
-      });
-    } else { facesWrap.style.display = 'none'; }
-  }
+    slot.appendChild(l2); slot.appendChild(styleEl);
+  })();
 
   function autoMode() {
     var t = String((artSel && artSel.value) || '').toLowerCase();
     return /pencil|charcoal|graphite|sketch/.test(t) ? 'sketch' : 'photo';
   }
-
-  function layout() {
-    var w = scene.clientWidth; if (!w) return;
-    var k = DIM[sizeKey()] ? sizeKey() : 'a3';
-    var mm = DIM[k], scale = w / WALL_MM;
-    var framed = frameSel && frameSel.value === 'With Frame';
-    var fw = mm[0] * scale, fh = mm[1] * scale;
-    var border = framed ? Math.max(2, 22 * scale) : 0, mat = framed ? Math.max(2, 35 * scale) : 0;
-    frame.style.width = fw + 'px'; frame.style.height = fh + 'px';
-    frame.style.border = border ? (border + 'px solid #3b2a1f') : '0';
-    frame.style.padding = mat + 'px';
-    frame.style.background = '#fff';
-    var src = (mode || autoMode()) === 'sketch' && sketchUrl ? sketchUrl : photoUrl;
-    art.style.backgroundImage = src ? 'url("' + src + '")' : 'none';
-    var cm = (mm[0] / 10).toFixed(1).replace('.0', '') + ' × ' + (mm[1] / 10).toFixed(1).replace('.0', '') + ' cm';
-    var faces = facesSel ? facesSel.options[facesSel.selectedIndex].text : '';
+  function sizeList() {
+    var out = [];
+    Array.prototype.forEach.call(sizeSel.options, function (o) {
+      if (o.disabled) return;
+      var d = M.parseDims(o.value);
+      if (d) out.push({ key: o.value, label: o.value, dims: d });
+    });
+    return out;
+  }
+  function frameChoices() {
+    if (!frameSel) return null;
+    var out = [];
+    Array.prototype.forEach.call(frameSel.options, function (o) { out.push({ framed: o.value === 'With Frame', label: o.textContent.trim() }); });
+    return out;
+  }
+  function isFramed() { return !!(frameSel && frameSel.value === 'With Frame'); }
+  function currentSrc() { return ((mode || autoMode()) === 'sketch' && sketchUrl) ? sketchUrl : photoUrl; }
+  function extra() {
+    var parts = [];
+    if (facesSel && facesSel.selectedIndex >= 0) parts.push(facesSel.options[facesSel.selectedIndex].text);
     var total = (document.getElementById('priceDisplay') || {}).textContent || '';
-    cap.textContent = k.toUpperCase() + ' · ' + cm + (framed ? ' · with frame' : '') + (faces ? ' · ' + faces : '') + (total && /₹/.test(total) ? ' · Total ' + total : '');
-    if (!DIM[sizeKey()]) cap.textContent += ' (custom size shown as A3)';
+    if (total && /₹/.test(total)) parts.push('Total ' + total.trim());
+    return parts.join(' · ');
+  }
+  function markChips() {
+    if (styleEl) Array.prototype.forEach.call(styleEl.children, function (b) { var on = b.getAttribute('data-style') === (mode || autoMode()); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+  }
+  var sizeSig = '';
+  function refresh() {
+    if (!ctl) return;
+    // the sizes that can be ordered depend on the art type, so keep the size chips in step with the form
+    var list = sizeList(), sig = list.map(function (x) { return x.key; }).join('|');
+    if (sig !== sizeSig) { sizeSig = sig; ctl.setSizes(list, sizeSel.value); }
+    ctl.setSize(sizeSel.value);
+    ctl.setFrame(isFramed());
+    ctl.setExtra(extra());
+    markChips();
+    ctl.setImage(currentSrc());
+  }
+  function mount() {
+    if (ctl) return;
+    sizeSig = sizeList().map(function (x) { return x.key; }).join('|');
+    ctl = window.KKWall.create(root, {
+      sizes: sizeList(), size: sizeSel.value, framed: isFramed(), frameChoices: frameChoices(), extra: extra(),
+      onSize: function (k) { sizeSel.value = k; sizeSel.dispatchEvent(new Event('change', { bubbles: true })); },
+      onFrame: function (on) { if (!frameSel) return; frameSel.value = on ? 'With Frame' : 'No Frame'; frameSel.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
   }
 
-  function refresh() {
-    buildChips();
-    Array.prototype.forEach.call(styleEl.children, function (b) { b.classList.toggle('on', b.getAttribute('data-style') === (mode || autoMode())); });
-    layout();
+  // ---- shrink the photo for the preview (a small data: copy is quick to draw and light on memory) ----
+  function shrink(image, max) {
+    var s = Math.min(1, max / Math.max(image.naturalWidth, image.naturalHeight));
+    var w = Math.max(1, Math.round(image.naturalWidth * s)), h = Math.max(1, Math.round(image.naturalHeight * s));
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(image, 0, 0, w, h);
+    return c.toDataURL('image/jpeg', 0.88);
   }
 
   // ---- pencil-sketch effect (colour-dodge of a blurred, inverted greyscale) ----
   function boxBlur(src, w, h, r) {
-    var tmp = new Float32Array(src.length), out = new Float32Array(src.length), x, y, i, acc, n;
+    var tmp = new Float32Array(src.length), out = new Float32Array(src.length), x, y, acc, n;
     for (y = 0; y < h; y++) {
       acc = 0; n = 0;
       for (x = 0; x <= r && x < w; x++) { acc += src[y * w + x]; n++; }
@@ -158,7 +132,6 @@
     }
     return out;
   }
-
   function makeSketch(image) {
     var max = 800, s = Math.min(1, max / Math.max(image.naturalWidth, image.naturalHeight));
     var w = Math.max(1, Math.round(image.naturalWidth * s)), h = Math.max(1, Math.round(image.naturalHeight * s));
@@ -174,32 +147,38 @@
       px[i * 4] = Math.min(255, v + 6); px[i * 4 + 1] = Math.min(255, v + 3); px[i * 4 + 2] = v * 0.97; px[i * 4 + 3] = 255; // warm paper tone
     }
     ctx.putImageData(d, 0, 0);
-    return c.toDataURL('image/jpeg', 0.85);
+    return c.toDataURL('image/jpeg', 0.88);
   }
 
+  var seen = '';
   function onPhoto() {
     if (!img.src || !img.naturalWidth) return;
-    photoUrl = img.src;
-    if (sketchFor !== photoUrl) {
-      try { sketchUrl = makeSketch(img); sketchFor = photoUrl; } catch (e) { sketchUrl = ''; }
+    if (seen !== img.src) {
+      seen = img.src;
+      try { photoUrl = shrink(img, 1100); } catch (e) { photoUrl = img.src; }
+      try { sketchUrl = makeSketch(img); } catch (e) { sketchUrl = ''; }
     }
     box.style.display = 'block';
+    mount();
     refresh();
+    ctl.refresh();
   }
 
   img.addEventListener('load', onPhoto);
   if (img.complete && img.src) onPhoto();
   // the customer removed the photo -> hide the preview
   var changeBtn = document.getElementById('changePhotoBtn');
-  if (changeBtn) changeBtn.addEventListener('click', function () { box.style.display = 'none'; photoUrl = ''; sketchUrl = ''; sketchFor = ''; });
+  if (changeBtn) changeBtn.addEventListener('click', function () { box.style.display = 'none'; photoUrl = ''; sketchUrl = ''; seen = ''; });
 
   styleEl.addEventListener('click', function (e) {
-    var b = e.target.closest('.kfp-chip'); if (!b) return;
+    var b = e.target.closest('.kws-chip'); if (!b) return;
     mode = b.getAttribute('data-style'); refresh();
   });
   [sizeSel, facesSel, frameSel, artSel].forEach(function (el) {
     if (el) el.addEventListener('change', function () { if (el === artSel) mode = null; setTimeout(refresh, 0); });
   });
-  if (window.ResizeObserver) new ResizeObserver(layout).observe(scene); else window.addEventListener('resize', layout);
+  // the price line is filled in by the order script (and changes with coupons and country)
+  var pd = document.getElementById('priceDisplay');
+  if (pd && window.MutationObserver) new MutationObserver(function () { if (ctl) ctl.setExtra(extra()); }).observe(pd, { childList: true, characterData: true, subtree: true });
 })();
 </script>
