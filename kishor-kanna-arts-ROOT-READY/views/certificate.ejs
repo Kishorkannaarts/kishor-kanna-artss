@@ -16,7 +16,7 @@
   @media print{ body{background:#fff;padding:0} .bar{display:none} .cert{border-width:10px;max-width:none;width:100%;height:100vh;aspect-ratio:auto} @page{size:landscape;margin:8mm} }
 </style></head>
 <body>
-  <div class="bar"><button onclick="window.print()">🖨 Print / Save as PDF</button><a href="/learn/<%= course.slug %>">Back to course</a></div>
+  <div class="bar"><button type="button" id="printBtn">🖨 Print / Save as PDF</button><a href="/learn/<%= course.slug %>">Back to course</a></div>
   <div class="cert">
     <div class="brand"><%= settings.site_name %> · Studio Academy</div>
     <h1>Certificate of Completion</h1>
@@ -26,4 +26,11 @@
     <div class="course"><%= course.title %></div>
     <div class="foot"><span>Date: <%= date %></span><span>Certificate ID: <%= certId %></span></div>
   </div>
+  <script>
+    // The site's security settings block "onclick" written inside the button, so the button is wired here instead.
+    (function () {
+      var b = document.getElementById('printBtn');
+      if (b) b.addEventListener('click', function () { window.print(); });
+    })();
+  </script>
 </body></html>
