@@ -1,19 +1,287 @@
-<% if (typeof instagramPhotos !== 'undefined' && instagramPhotos.length) { %>
-<section class="section" id="instagram">
+<%
+  // Homepage Instagram section: a swiping carousel. The photo in the middle is big, the ones on both sides are smaller and faded.
+  //  - Photos come from Admin > Instagram Gallery (saved as image_url, caption, link_url).
+  //  - Tap/click the MIDDLE photo = opens its link (paste the Instagram reel link there). No link typed = your Instagram profile.
+  //  - Tap a SIDE photo = brings it to the middle. Swipe, arrows (laptop), dots and the arrow keys also move it; it scrolls by itself
+  //    until the visitor touches it (pause button provided; stays still for visitors who asked their device for less motion).
+  //  - Pictures are shown whole (never cropped); a soft blurred copy of the same picture fills the card around them.
+  //  - Without JavaScript it is still a swipeable row of the same cards.
+  var _igRaw = (typeof instagramPhotos !== 'undefined' && Array.isArray(instagramPhotos)) ? instagramPhotos : [];
+  var _igProfile = /^https?:\/\//i.test(String(settings.instagram_url || '').trim()) ? String(settings.instagram_url).trim() : '';
+  var _igItems = [];
+  _igRaw.forEach(function (p) {
+    var img = p && (p.image_url || p.image);
+    if (!img) return;
+    var link = String(p.link_url || '').trim();
+    if (/^(www\.)?instagram\.com\//i.test(link)) link = 'https://' + link;      // pasted without https:// - still fine
+    if (!/^https?:\/\//i.test(link)) link = _igProfile;
+    _igItems.push({ img: img, link: link, caption: String(p.caption || '').trim(), reel: /instagram\.com\/(reel|reels|tv)\//i.test(link) });
+  });
+  var _igN = _igItems.length;
+  var _igHandle = '';
+  var _igM = /instagram\.com\/([A-Za-z0-9._]+)/i.exec(_igProfile);
+  if (_igM && !/^(p|reel|reels|tv|explore|stories)$/i.test(_igM[1])) _igHandle = '@' + _igM[1];
+%>
+<% if (_igN) { %>
+<section class="section igc-section" id="instagram">
   <div class="container">
     <h2><%= sec.heading %></h2>
     <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
-    <div class="gallery-grid">
-      <% instagramPhotos.forEach(function (p) {
-           const _href = p.link_url || settings.instagram_url || '#'; %>
-        <a class="gallery-item reveal" href="<%= _href %>" <%- _href !== '#' ? 'target="_blank" rel="noopener"' : '' %> style="display:block;" aria-label="<%= p.caption || 'Instagram photo' %>">
-          <img src="<%= cld(p.image, 'c_limit,w_500,h_500') %>" alt="<%= p.caption || 'Instagram photo' %>" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:contain;">
-        </a>
-      <% }) %>
+    <% if (_igHandle) { %><p class="igc-handle"><a href="<%= _igProfile %>" target="_blank" rel="noopener noreferrer"><%= _igHandle %></a></p><% } %>
+
+    <div class="igc" id="igc" role="region" aria-roledescription="carousel" aria-label="Instagram reels and photos">
+     <div class="igc-view">
+      <button type="button" class="igc-arrow igc-prev" aria-label="Previous photo">&#10094;</button>
+      <div class="igc-stage" tabindex="0" role="group" aria-label="Instagram photos. Use the left and right arrow keys to move.">
+        <div class="igc-track" aria-live="off">
+          <% _igItems.forEach(function (it, i) {
+               var _label = (it.caption || (it.reel ? 'Instagram reel' : 'Instagram photo')) + (it.link ? ', opens Instagram' : '');
+          %>
+            <div class="igc-slide" role="group" aria-roledescription="slide" aria-label="<%= i + 1 %> of <%= _igN %>">
+              <% if (it.link) { %><a class="igc-card" href="<%= it.link %>" target="_blank" rel="noopener noreferrer" draggable="false" aria-label="<%= _label %>"><% } else { %><div class="igc-card"><% } %>
+                <img class="igc-fill" src="<%= cld(it.img, 'c_limit,w_240') %>" alt="" aria-hidden="true" loading="lazy" decoding="async" draggable="false">
+                <img class="igc-img" src="<%= cld(it.img, 'c_limit,w_720') %>" alt="<%= it.caption || (it.reel ? 'Instagram reel' : 'Instagram photo') %>" loading="lazy" decoding="async" draggable="false">
+                <% if (it.reel) { %><span class="igc-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span><% } %>
+              <% if (it.link) { %></a><% } else { %></div><% } %>
+            </div>
+          <% }) %>
+        </div>
+      </div>
+      <button type="button" class="igc-arrow igc-next" aria-label="Next photo">&#10095;</button>
+     </div>
+     <div class="igc-ctl">
+      <div class="igc-dots" role="group" aria-label="Choose a photo"></div>
+      <button type="button" class="igc-pause" aria-label="Pause auto-scroll" data-state="playing" hidden>
+        <svg class="igc-i-pause" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+        <svg class="igc-i-play" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+      </button>
+     </div>
     </div>
-    <% if (settings.instagram_url) { %>
-      <p style="text-align:center; margin-top:28px;"><a class="btn btn-outline" href="<%= settings.instagram_url %>" target="_blank" rel="noopener">Follow on Instagram</a></p>
-    <% } %>
   </div>
 </section>
+
+<style>
+  .igc-handle { margin: -2px 0 6px; text-align: center; }
+  .igc-handle a { display: inline-block; padding: 6px 12px; color: var(--accent); font-weight: 700; font-size: 1.1rem; text-decoration: none; }
+  .igc-handle a:hover, .igc-handle a:focus-visible { text-decoration: underline; }
+
+  .igc { position: relative; margin-top: 14px; --cw: min(64vw, 300px); }
+  @media (min-width: 720px)  { .igc { --cw: 320px; } }
+  @media (min-width: 1040px) { .igc { --cw: 340px; } }
+  .igc-view { position: relative; }
+  .igc-stage { position: relative; height: calc(var(--cw) * 1.25 + 44px); overflow: hidden; touch-action: pan-y; outline: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  @supports (overflow: clip) { .igc-stage { overflow: visible; overflow-x: clip; } }
+  .igc-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 12px; }
+  .igc-track { position: absolute; inset: 0; }
+  .igc-slide { position: absolute; left: 50%; top: 50%; width: var(--cw); height: calc(var(--cw) * 1.25); margin: calc(var(--cw) * -0.625) 0 0 calc(var(--cw) / -2); will-change: transform, opacity; }
+  .igc-card { position: relative; display: block; width: 100%; height: 100%; border-radius: 24px; overflow: hidden; background: var(--bg-secondary, #f7f2ea); box-shadow: 0 14px 32px rgba(34, 26, 16, .20); text-decoration: none; color: inherit; -webkit-tap-highlight-color: transparent; }
+  [data-theme="dark"] .igc-card { box-shadow: 0 14px 32px rgba(0, 0, 0, .55); }
+  .igc-fill { position: absolute; left: -12%; top: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(16px) saturate(1.15); pointer-events: none; }
+  .igc-img { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; }
+  .igc-badge { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 50%; background: rgba(0, 0, 0, .5); color: #fff; display: grid; place-items: center; }
+
+  .igc-arrow { display: none; position: absolute; top: calc(50% - 22px); z-index: 2000; width: 46px; height: 46px; padding: 0; border-radius: 50%; border: 1px solid var(--border-color); background: var(--bg-primary, #fff); color: var(--text-primary); font-size: 16px; line-height: 1; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, .12); transition: transform .2s ease, box-shadow .2s ease; }
+  .igc-arrow:hover, .igc-arrow:focus-visible { transform: scale(1.06); box-shadow: 0 8px 22px rgba(0, 0, 0, .18); outline: none; }
+  .igc-arrow:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+  .igc-prev { left: 0; } .igc-next { right: 0; }
+  @media (min-width: 900px) { .igc.is-js .igc-arrow { display: grid; place-items: center; } }
+
+  .igc-ctl { display: none; align-items: center; justify-content: center; gap: 16px; margin-top: 12px; min-height: 30px; }
+  .igc.is-js .igc-ctl { display: flex; }
+  .igc-dots { display: flex; align-items: center; gap: 8px; }
+  .igc-dot { position: relative; width: 10px; height: 10px; padding: 0; border: 0; border-radius: 99px; background: var(--text-primary); opacity: .22; cursor: pointer; transition: width .3s ease, opacity .3s ease, background-color .3s ease; }
+  .igc-dot::after { content: ""; position: absolute; inset: -10px -4px; }
+  .igc-dot[aria-current="true"] { width: 26px; opacity: 1; background: var(--accent); }
+  .igc-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .igc-pause { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid var(--border-color); background: transparent; color: var(--text-secondary); cursor: pointer; }
+  .igc-pause[hidden] { display: none; }
+  .igc-pause:hover, .igc-pause:focus-visible { color: var(--text-primary); border-color: var(--text-secondary); outline: none; }
+  .igc-pause .igc-i-play { display: none; }
+  .igc-pause[data-state="paused"] .igc-i-pause { display: none; }
+  .igc-pause[data-state="paused"] .igc-i-play { display: block; }
+
+  /* Without JavaScript: the same cards as a swipeable row, one centred card at a time. */
+  .igc:not(.is-js) .igc-stage { height: auto; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; touch-action: auto; padding: 8px 0 22px; }
+  .igc:not(.is-js) .igc-track { position: static; display: flex; gap: 14px; padding: 0 calc(50% - var(--cw) / 2); }
+  .igc:not(.is-js) .igc-slide { position: relative; left: auto; top: auto; margin: 0; flex: 0 0 var(--cw); scroll-snap-align: center; }
+
+  @media (prefers-reduced-motion: reduce) { .igc-dot, .igc-arrow { transition: none; } }
+</style>
+
+<script>
+(function () {
+  var root = document.getElementById('igc');
+  if (!root) return;
+  var stage = root.querySelector('.igc-stage'), track = root.querySelector('.igc-track');
+  var base = [].slice.call(track.children), N = base.length;
+  if (N < 2) return;                                   // one photo: it simply stays in the middle
+  root.classList.add('is-js');
+
+  // Always at least 7 cards so there are neighbours on both sides; extra copies are only used when there are few photos.
+  var all = base.slice();
+  while (all.length < 7) {
+    base.forEach(function (s) { var c = s.cloneNode(true); track.appendChild(c); all.push(c); });
+  }
+  var M = all.length;
+
+  var reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var S1 = 0.84, S2 = 0.7, O1 = 0.6;
+  var geo = { step1: 0, step2: 0, o2: 0 };
+  var cur = 0, target = 0, raf = 0, lastC = -1;
+
+  function mod(a, m) { return ((a % m) + m) % m; }
+  function wrap(d) { d = mod(d, M); return d > M / 2 ? d - M : d; }
+
+  // How far the side cards sit from the middle one: they stick out a little past it on a phone, more on a laptop.
+  function measure() {
+    var W = stage.clientWidth, cw = all[0].offsetWidth || 240;
+    var room = W / 2 - cw / 2 - 6;
+    var peek = Math.max(24, Math.min(room, cw * 0.55));
+    var edge = cw / 2 + peek;
+    geo.step1 = edge - (cw * S1) / 2;
+    var g = Math.min(cw * 0.5, W / 2 - edge - 4);                                  // how much further out the second cards would sit
+    if (g - cw * 0.07 >= 70) { geo.step2 = geo.step1 + g; geo.o2 = 0.3; }            // shown only where they clearly stick out past the first ones
+    else { geo.step2 = geo.step1 + 8; geo.o2 = 0; }                                   // phones and tablets: just one neighbour each side
+  }
+  function look(d) {
+    var a = Math.abs(d), sg = d < 0 ? -1 : 1, x, s, o, t;
+    if (a <= 1) { x = a * geo.step1; s = 1 - a * (1 - S1); o = 1 - a * (1 - O1); }
+    else if (a <= 2) { t = a - 1; x = geo.step1 + t * (geo.step2 - geo.step1); s = S1 - t * (S1 - S2); o = O1 - t * (O1 - geo.o2); }
+    else { t = Math.min(a - 2, 1); x = geo.step2 + t * 12; s = S2 - t * 0.1; o = geo.o2 * (1 - t); }
+    return { x: sg * x, s: s, o: o };
+  }
+
+  var dots = [];
+  var dotBox = root.querySelector('.igc-dots');
+  for (var k = 0; k < N; k++) {
+    (function (k) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'igc-dot'; b.setAttribute('aria-label', 'Show photo ' + (k + 1) + ' of ' + N);
+      b.addEventListener('click', function () { userMoved(); var c = Math.round(target), diff = mod(k - mod(c, N), N); if (diff > N / 2) diff -= N; go(c + diff); });
+      dotBox.appendChild(b); dots.push(b);
+    })(k);
+  }
+
+  function render() {
+    for (var e = 0; e < M; e++) {
+      var d = wrap(e - cur), p = look(d), el = all[e], hide = p.o < 0.02;
+      el.style.transform = 'translate3d(' + p.x.toFixed(1) + 'px,0,0) scale(' + p.s.toFixed(3) + ')';
+      el.style.opacity = p.o.toFixed(3);
+      el.style.zIndex = String(1000 - Math.round(Math.abs(d) * 100));
+      el.style.visibility = hide ? 'hidden' : 'visible';
+      el.style.pointerEvents = hide ? 'none' : 'auto';
+    }
+    var c = mod(Math.round(cur), M);
+    if (c !== lastC) {                                  // only the middle card is read out / reachable with Tab
+      lastC = c;
+      all.forEach(function (el, e) { var on = e === c, a = el.querySelector('a'); el.setAttribute('aria-hidden', on ? 'false' : 'true'); if (a) a.tabIndex = on ? 0 : -1; });
+      var r = c % N;
+      dots.forEach(function (b, k) { b.setAttribute('aria-current', k === r ? 'true' : 'false'); });
+    }
+  }
+  function stop() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+  function glide(t, dur) {
+    stop();
+    if (reduced || !dur) { cur = t; render(); return; }
+    var from = cur, t0 = performance.now();
+    (function step(now) {
+      var q = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - q, 3);
+      cur = from + (t - from) * e; render();
+      raf = q < 1 ? requestAnimationFrame(step) : 0;
+    })(t0);
+  }
+  function go(t) { target = t; glide(t, 640); }
+  function next() { go(Math.round(target) + 1); }
+  function prev() { go(Math.round(target) - 1); }
+
+  // ---- by itself, until the visitor takes over ----
+  var timer = 0, touchT = 0, flags = { hover: false, focus: false, drag: false, touch: false, user: false, off: typeof IntersectionObserver !== 'undefined' };
+  function canPlay() { return !reduced && !document.hidden && !flags.hover && !flags.focus && !flags.drag && !flags.touch && !flags.user && !flags.off; }
+  function tick() {
+    clearTimeout(timer);
+    if (!canPlay()) return;
+    timer = setTimeout(function () { if (canPlay()) next(); tick(); }, 3600);
+  }
+  function userMoved() { flags.touch = true; clearTimeout(touchT); touchT = setTimeout(function () { flags.touch = false; tick(); }, 6000); tick(); }
+
+  // ---- swipe ----
+  var drag = null, justDragged = false;
+  stage.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, c0: cur, moved: false, pts: [{ x: e.clientX, t: e.timeStamp }] };
+    flags.drag = true; tick();
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    if (!drag.moved) {
+      if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy)) return;
+      drag.moved = true; stop();
+      try { stage.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+    }
+    drag.pts.push({ x: e.clientX, t: e.timeStamp }); if (drag.pts.length > 6) drag.pts.shift();
+    cur = drag.c0 - dx / geo.step1; render();
+  });
+  function endDrag(e) {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    var d = drag; drag = null; flags.drag = false;
+    if (!d.moved) { tick(); return; }
+    justDragged = true; setTimeout(function () { justDragged = false; }, 0);
+    var a = d.pts[0], b = d.pts[d.pts.length - 1], v = b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;   // px per ms, + = finger going right
+    if (e && e.timeStamp && e.timeStamp - b.t > 90) v = 0;                                             // it rested before letting go: no flick
+    var moved = cur - d.c0, n = Math.abs(moved), flick = Math.abs(v) > 0.3 && n > 0.08;                // moved = how many photos the finger carried it
+    var dir = moved < 0 ? -1 : 1, fd = v > 0 ? -1 : 1;
+    if (flick && fd !== dir && n < 0.6) dir = fd;                                                       // changed their mind at the end: the last flick wins
+    var c0 = Math.round(d.c0);
+    // One swipe = one photo (a long drag can carry on to two or three); a tiny slow drag springs back.
+    var t = c0 + ((n < 0.22 && !flick) ? 0 : dir * Math.min(3, Math.max(1, Math.round(n * 0.75))));
+    userMoved(); go(t);
+  }
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  // A side card comes to the middle; the middle card's link opens normally. A swipe never opens a link.
+  stage.addEventListener('click', function (e) {
+    if (justDragged) { e.preventDefault(); e.stopPropagation(); return; }
+    var li = e.target.closest ? e.target.closest('.igc-slide') : null;
+    if (!li) return;
+    var d = wrap(all.indexOf(li) - mod(Math.round(target), M));
+    if (d !== 0) { e.preventDefault(); userMoved(); go(Math.round(target) + d); }
+  }, true);
+
+  root.querySelector('.igc-prev').addEventListener('click', function () { userMoved(); prev(); });
+  root.querySelector('.igc-next').addEventListener('click', function () { userMoved(); next(); });
+  root.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight') { e.preventDefault(); userMoved(); next(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); userMoved(); prev(); }
+  });
+  root.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { flags.hover = true; tick(); } });
+  root.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') { flags.hover = false; tick(); } });
+  root.addEventListener('focusin', function (e) {        // only keyboard focus holds it still; a tap or click leaves it free to carry on
+    var kb = true; try { kb = e.target.matches(':focus-visible'); } catch (x) { /* old browser: treat as keyboard */ }
+    flags.focus = kb; tick();
+  });
+  root.addEventListener('focusout', function (e) { if (!root.contains(e.relatedTarget)) { flags.focus = false; tick(); } });
+  document.addEventListener('visibilitychange', tick);
+  if (typeof IntersectionObserver !== 'undefined') {
+    new IntersectionObserver(function (en) { flags.off = !en[0].isIntersecting; tick(); }, { threshold: 0.25 }).observe(root);
+  }
+
+  var pauseBtn = root.querySelector('.igc-pause');
+  if (pauseBtn && !reduced) {
+    pauseBtn.hidden = false;
+    pauseBtn.addEventListener('click', function () {
+      flags.user = !flags.user;
+      pauseBtn.setAttribute('data-state', flags.user ? 'paused' : 'playing');
+      pauseBtn.setAttribute('aria-label', flags.user ? 'Play auto-scroll' : 'Pause auto-scroll');
+      track.setAttribute('aria-live', flags.user ? 'polite' : 'off');
+      tick();
+    });
+  }
+
+  function relayout() { measure(); render(); }
+  if (window.ResizeObserver) new ResizeObserver(relayout).observe(stage); else window.addEventListener('resize', relayout);
+  relayout();
+})();
+</script>
 <% } %>
