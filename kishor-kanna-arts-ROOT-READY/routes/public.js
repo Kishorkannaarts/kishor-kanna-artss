@@ -99,7 +99,7 @@ module.exports = function registerPublicRoutes(app) {
       db.find('posts', { published: true }, { created_at: -1 }, 3),
       db.find('artworks', { before_image: { $exists: true, $ne: null } }, { created_at: -1 }, 6),
       db.find('gallery_photos', { approved: true }, { created_at: -1 }, 8),
-      db.find('instagram_gallery', {}, { created_at: -1 }, 8),
+      db.find('instagram_gallery', {}, { created_at: -1 }, 12),
       db.getArtTypes(),
       db.find('category_cards', {}),
       db.find('faqs', {}, { created_at: 1 }, 6),
