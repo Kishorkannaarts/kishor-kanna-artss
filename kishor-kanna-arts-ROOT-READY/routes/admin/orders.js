@@ -37,7 +37,8 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const everyOrder = db.normalize(await db.find('orders', {}, { created_at: -1 }, 0, { status: 1 }));
     const statusTotals = { all: everyOrder.length };
     ORDER_STATUSES.forEach(st => { statusTotals[st] = everyOrder.filter(o => o.status === st).length; });
-    res.render('admin/orders', { orders, q, status, sort, statuses: ORDER_STATUSES, statusTotals, page, pages, totalMatching });
+    res.render('admin/orders', { orders, q, status, sort, statuses: ORDER_STATUSES, statusTotals, page, pages, totalMatching,
+      notice: String(req.query.notice || '').slice(0, 300), noticeWarn: req.query.warn === '1' });
   }));
 
   // Download orders as a spreadsheet-friendly CSV (honours the same search/status filter)
@@ -101,6 +102,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
   }));
 
   app.post('/admin/orders/:id/status', requireAdmin, ah(async (req, res) => {
+    const before = db.normalize(await db.findById('orders', req.params.id));   // what the order was, before this change
     if (req.body.status === 'Shipped') {
       const o = db.normalize(await db.findById('orders', req.params.id));
       const why = dispatchBlocked(o);
@@ -122,10 +124,34 @@ module.exports = function registerAdminOrdersRoutes(app) {
     }
     await db.updateById('orders', req.params.id, { status: req.body.status });
     audit.log(req, 'order.status', 'order', req.params.id, { status: req.body.status });
+    // What to tell the admin on the orders page when money or a coupon moved because of this change.
+    let notice = '';
+    let noticeWarn = false;
     // [P0] Cancelling frees the one-of-a-kind artwork for sale again (releases the unique lock).
     if (req.body.status === 'Cancelled') {
       const mdb = await db.getDB();
       await mdb.collection('orders').updateOne({ _id: new db.ObjectId(req.params.id) }, { $unset: { original_lock: '' } });
+      // The wallet credit and the coupon use this order had taken go back (once, however many times Cancelled is pressed).
+      try {
+        const back = await referral.releaseOrderCredits(db.normalize(await db.findById('orders', req.params.id)));
+        if (back.wallet) notice = `${(before && before.order_code) || 'The order'} cancelled. ₹${back.wallet} wallet credit was returned to the customer.`;
+      } catch (e) {
+        console.error('[order] could not give back wallet/coupon for order', req.params.id + ':', e.message);
+        notice = 'The order was cancelled, but its wallet credit could not be returned automatically. Please check this customer.'; noticeWarn = true;
+      }
+    } else if (before && before.status === 'Cancelled') {
+      // "It was a mistake": the order is live again, so it takes its wallet credit and coupon use back.
+      try {
+        const again = await referral.reclaimOrderCredits(db.normalize(await db.findById('orders', req.params.id)));
+        if (again.walletShort) {
+          notice = `${before.order_code} is active again, but the customer has already spent the ₹${again.walletShort} wallet credit that came back when it was cancelled. Please check this order.`; noticeWarn = true;
+        } else if (again.wallet) {
+          notice = `${before.order_code} is active again. ₹${again.wallet} wallet credit was taken back from the customer's wallet.`;
+        }
+      } catch (e) {
+        console.error('[order] could not take back wallet/coupon for order', req.params.id + ':', e.message);
+        notice = 'The order is active again, but its wallet credit could not be taken back automatically. Please check this customer.'; noticeWarn = true;
+      }
     }
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (order) {
@@ -148,7 +174,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
         referral.rewardIfEligible(order.customer_id).catch(err => console.error('[referral] reward failed:', err.message));
       }
     }
-    res.redirect('/admin/orders');
+    res.redirect('/admin/orders' + (notice ? '?notice=' + encodeURIComponent(notice) + (noticeWarn ? '&warn=1' : '') : ''));
   }));
 
   app.get('/admin/orders/:id/advance', requireAdmin, ah(async (req, res) => {

@@ -5,6 +5,7 @@ const referral = require('../../referral');
 const refer = require('../../services/refer');
 const { ORDER_STATUSES, ah, csrfCheck, memoryUpload, requireAdmin, safeEqual, uploadImage } = require('../../services/helpers');
 const { loginLimiter } = require('../../services/limiters');
+const { cleanNumber } = require('../../services/pure');
 
 module.exports = function registerAdminCoreRoutes(app) {
 
@@ -339,7 +340,7 @@ module.exports = function registerAdminCoreRoutes(app) {
   }));
 
   app.post('/admin/offers/save', requireAdmin, memoryUpload.single('image'), csrfCheck, ah(async (req, res) => {
-    const discount = parseFloat(req.body.discount_percent) || 0;
+    const discount = cleanNumber(req.body.discount_percent, { fallback: 0, min: 0, max: 100 });
     const uploadedUrl = await uploadImage(req.file, 'offers');
     // A newly published offer becomes the one live offer, so the popup/banner
     // never end up showing more than one offer at once.
@@ -419,8 +420,11 @@ module.exports = function registerAdminCoreRoutes(app) {
   }));
 
   app.post('/admin/referrals/settings', requireAdmin, ah(async (req, res) => {
-    await db.setSetting('referral_reward_amount', String(parseFloat(req.body.reward_amount) || 200));
-    await db.setSetting('referral_discount_percent', String(parseFloat(req.body.discount_percent) || 10));
+    // 0 is a real choice here (it switches the reward, or the friend's discount, off). Only a blank or unreadable box
+    // keeps what was saved before. A discount can never be above 100%, and nothing can be negative.
+    const current = await referral.getReferralSettings();
+    await db.setSetting('referral_reward_amount', String(cleanNumber(req.body.reward_amount, { fallback: current.rewardAmount, min: 0, max: 100000 })));
+    await db.setSetting('referral_discount_percent', String(cleanNumber(req.body.discount_percent, { fallback: current.discountPercent, min: 0, max: 100 })));
     res.redirect('/admin/referrals');
   }));
 
@@ -430,8 +434,10 @@ module.exports = function registerAdminCoreRoutes(app) {
 
   app.post('/admin/coupons/save', requireAdmin, ah(async (req, res) => {
     const code = String(req.body.code || '').trim().toUpperCase();
-    const discount_percent = parseFloat(req.body.discount_percent) || 0;
-    const max_uses = req.body.max_uses ? parseInt(req.body.max_uses) : null;
+    const discount_percent = cleanNumber(req.body.discount_percent, { fallback: 0, min: 0, max: 100 });
+    // Maximum uses: a whole number of 1 or more. Blank (or anything else) means unlimited.
+    const maxUsesRaw = cleanNumber(req.body.max_uses, { fallback: 0, min: 0, max: 10000000, decimals: 0 });
+    const max_uses = maxUsesRaw >= 1 ? maxUsesRaw : null;
     const expires_at = req.body.expires_at || null;
     if (code && discount_percent > 0) {
       // Codes are unique — re-creating an existing code replaces its terms rather

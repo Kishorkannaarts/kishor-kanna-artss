@@ -5,6 +5,7 @@ const ledger = require('../../services/ledger');
 const outbox = require('../../services/outbox');
 const originals = require('../../services/originals');
 const orderflow = require('../../services/orderflow');
+const referral = require('../../referral');
 const { computeRefund } = require('../../services/pure');
 const { ah, csrfCheck, escapeHtml, requireAdmin } = require('../../services/helpers');
 
@@ -66,11 +67,20 @@ module.exports = function registerFulfilmentRoutes(app) {
         fee_minor: calc.feeMinor, status: 'requested', reason: String(req.body.reason || '').slice(0, 300), created_at: new Date().toISOString() });
     }
     const released = await releaseOriginalIfSafe(order);
-    audit.log(req, 'order.cancel', 'order', order.id, { paid, refunded, fee: calc.feeMinor, refundable: calc.refundableMinor, original_released: released });
+    // Give back what the order had taken: wallet credit to the customer, one use to the coupon (once only).
+    let giveBack = '';
+    try {
+      const back = await referral.releaseOrderCredits(order);
+      if (back.wallet) giveBack = ` Wallet credit of ₹${back.wallet} returned to the customer.`;
+    } catch (e) {
+      console.error('[order] could not give back wallet/coupon for', order.order_code + ':', e.message);
+      giveBack = ' The wallet credit could not be returned automatically: please check this customer.';
+    }
+    audit.log(req, 'order.cancel', 'order', order.id, { paid, refunded, fee: calc.feeMinor, refundable: calc.refundableMinor, original_released: released, wallet_returned: Number(order.wallet_used) || 0 });
     if (order.email) await outbox.enqueueMail({ to: order.email, kind: 'cancelled', dedupeKey: `cancel:${order.id}`,
       subject: `Your order ${order.order_code} has been cancelled`,
       html: `<p>Hi ${escapeHtml(order.name || '')},</p><p>Your order ${escapeHtml(order.order_code)} has been cancelled.${calc.refundableMinor > 0 ? ` A refund of ${inr(calc.refundableMinor)} will be processed to your original payment method.` : ''}</p>` });
-    res.redirect('/admin/fulfilment?msg=' + encodeURIComponent(`${order.order_code} cancelled. Refund due: ${inr(calc.refundableMinor)}${calc.feeMinor ? ` (fee kept ${inr(calc.feeMinor)})` : ''}.`));
+    res.redirect('/admin/fulfilment?msg=' + encodeURIComponent(`${order.order_code} cancelled. Refund due: ${inr(calc.refundableMinor)}${calc.feeMinor ? ` (fee kept ${inr(calc.feeMinor)})` : ''}.${giveBack}`));
   }));
 
   app.post('/admin/refund-requests/:id/approve', requireAdmin, csrfCheck, ah(async (req, res) => {
