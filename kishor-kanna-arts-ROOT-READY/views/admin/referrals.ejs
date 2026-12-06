@@ -14,6 +14,63 @@
       on their next order. The referred friend also gets the first-order discount automatically.
     </p>
 
+    <h2 style="font-size:1.1rem;">Refer &amp; Earn Picture</h2>
+    <% if (pictureFlash === 'saved') { %><div class="le-flash ok">✔ Saved. Open your Refer &amp; Earn page (and refresh it) to see the picture.</div><% } %>
+    <% if (pictureFlash === 'failed') { %><div class="le-flash warn">⚠ The picture could not be uploaded, so the old one is kept. Picture uploads need Cloudinary (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in your environment settings). Please try again.</div><% } %>
+    <% if (pictureFlash === 'badfile') { %><div class="le-flash warn">⚠ That file could not be used. Please choose a picture (JPG or PNG, up to 15 MB).</div><% } %>
+    <% if (!cloudinaryReady) { %><div class="le-flash warn">⚠ Cloudinary is not set up yet, so picture uploads won't be saved. Add the three CLOUDINARY_* values to your environment settings first.</div><% } %>
+    <form class="le-wrap" action="/admin/referrals/picture" method="POST" enctype="multipart/form-data" id="rfPicForm" style="margin-bottom:30px;">
+      <section class="le-card" style="margin-bottom:14px;">
+        <p class="le-help">This picture sits on the Refer &amp; Earn card, in the place where the two friends are in the design. A bright, happy photo works best: wide (landscape), with the faces towards the middle, at least 1000 pixels across, JPG or PNG. The frame is wide on phones and a little taller on laptops, so the very edges of a picture can be trimmed. Until you upload one, the card shows its own drawing.</p>
+        <div class="ma-photo-row">
+          <div class="ma-preview-wrap" style="flex-basis:300px;">
+            <div class="ma-preview" id="rfPreview" style="aspect-ratio:3 / 2; --pos: <%= picture.pos %>;">
+              <% if (picture.url) { %>
+                <img id="rfImg" src="<%= picture.url %>" alt="Current Refer &amp; Earn picture">
+              <% } else { %>
+                <img id="rfImg" alt="" style="display:none;">
+                <span id="rfEmpty" style="padding:0 14px; text-align:center;">No picture yet: the card shows its own drawing</span>
+              <% } %>
+            </div>
+          </div>
+          <div class="ma-photo-fields">
+            <div class="form-group"><label>Upload new picture</label>
+              <input type="file" name="refer_image" id="rfFile" accept="image/*"></div>
+            <div class="form-group"><label>Keep this part of the picture visible (so faces are never cut off)</label>
+              <div class="ma-radios">
+                <% [['top','Top (faces)'],['center','Middle'],['bottom','Bottom']].forEach(function (o) { %>
+                  <label class="ma-radio"><input type="radio" name="refer_image_focus" value="<%= o[0] %>" <%= picture.focus === o[0] ? 'checked' : '' %>> <%= o[1] %></label>
+                <% }) %>
+              </div></div>
+            <% if (picture.url) { %>
+              <label class="ma-radio"><input type="checkbox" name="remove_picture" value="on"> Remove the picture (go back to the card's own drawing)</label>
+            <% } %>
+          </div>
+        </div>
+      </section>
+      <button class="btn btn-primary" type="submit">Save Picture</button>
+      <a href="/refer-and-earn" target="_blank" class="btn btn-ghost">View Refer &amp; Earn page</a>
+    </form>
+    <script>
+    (function () {
+      var prev = document.getElementById('rfPreview'), img = document.getElementById('rfImg'), empty = document.getElementById('rfEmpty'), file = document.getElementById('rfFile');
+      var POS = { top: '18%', center: '50%', bottom: '82%' };
+      if (!prev || !img || !file) return;
+      file.addEventListener('change', function () {
+        var f = file.files && file.files[0];
+        if (!f) return;
+        if (f.size > 15 * 1024 * 1024) { alert('That picture is larger than 15 MB. Please choose a smaller one.'); file.value = ''; return; }
+        // A data: address (not an object URL) so the live site's security rules allow the preview.
+        var reader = new FileReader();
+        reader.onload = function () { img.src = reader.result; img.style.display = 'block'; if (empty) empty.style.display = 'none'; };
+        reader.readAsDataURL(f);
+      });
+      document.querySelectorAll('input[name="refer_image_focus"]').forEach(function (r) {
+        r.addEventListener('change', function () { prev.style.setProperty('--pos', POS[r.value]); });
+      });
+    })();
+    </script>
+
     <h2 style="font-size:1.1rem;">Reward Settings</h2>
     <form class="admin-form" action="/admin/referrals/settings" method="POST" style="margin-bottom:30px;">
       <div class="form-group"><label>Wallet Reward for Referrer (₹)</label><input type="number" name="reward_amount" min="0" step="1" value="<%= rewardAmount %>" required></div>
