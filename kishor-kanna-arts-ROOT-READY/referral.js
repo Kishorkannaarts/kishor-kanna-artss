@@ -21,14 +21,20 @@ const db = require('./db');
 const mailer = require('./mailer');
 
 // ---------- Settings (with sensible defaults if admin hasn't set them) ----------
-async function getReferralSettings() {
-  const s = await db.getAllSettings();
+// The reward and the friend discount, read from a settings object that is already loaded (no database call), so a page that
+// has the settings in hand (like the home page) can use exactly the same rules as everything else.
+function referralSettingsFrom(settings) {
+  const s = settings || {};
   // 0 is a real choice (it switches that part off). Only a missing or unreadable value falls back to the default.
   const read = (v, fallback) => { const n = parseFloat(v); return Number.isFinite(n) ? n : fallback; };
   return {
     rewardAmount: Math.max(0, read(s.referral_reward_amount, 200)),
     discountPercent: Math.min(100, Math.max(0, read(s.referral_discount_percent, 10)))
   };
+}
+
+async function getReferralSettings() {
+  return referralSettingsFrom(await db.getAllSettings());
 }
 
 // ---------- Referral code generation ----------
@@ -264,6 +270,7 @@ function calcWalletRedemption(customer, priceAfterDiscount, wantsToUseWallet) {
 
 module.exports = {
   getReferralSettings,
+  referralSettingsFrom,
   generateUniqueReferralCode,
   ensureReferralCode,
   cleanReferralCode,
