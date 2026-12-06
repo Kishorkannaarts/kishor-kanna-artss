@@ -15,18 +15,30 @@
         </form>
       </div>
     </div>
+  </div>
 
+  <div class="container" style="max-width: 920px; margin: 0 auto;">
     <% if (searched) { %>
       <% if (order) { %>
         <%
+          var hasJourney = (typeof journey !== 'undefined' && journey && journey.mode);
           const pipeline = ['Received','Confirmed','In Progress','Completed','Artwork Sent - Awaiting Confirmation','Customer Confirmed','Delivered'];
           const stepLabels = ['Order Received','Confirmed','In Progress','Artwork Completed','Sent for Your Approval','You Approved It','Delivered'];
           const currentIndex = pipeline.indexOf(order.status);
           const percentComplete = order.status === 'Cancelled' ? 0 : Math.round(((currentIndex + 1) / pipeline.length) * 100);
         %>
 
-        <div class="card track-card reveal" style="margin-top:20px;">
+        <% if (hasJourney) { %>
+          <%- include('partials/track-journey', { journey: journey }) %>
+        <% } %>
+
+        <div class="card track-card reveal" id="order-details" style="margin-top:20px; scroll-margin-top: calc(var(--header-h, 76px) + 12px);">
           <div class="card-body">
+            <% if (hasJourney) { %>
+              <div class="track-header">
+                <h3 style="margin:0;">Order Details</h3>
+              </div>
+            <% } else { %>
             <div class="track-header">
               <h3 style="margin:0;">Order <%= order.order_code %></h3>
               <% if (order.status !== 'Cancelled') { %><span class="track-percent"><%= percentComplete %>% Complete</span><% } %>
@@ -49,10 +61,12 @@
                 </div>
               </div>
             <% } %>
+            <% } /* end legacy tracker (only used if the journey is missing) */ %>
 
             <div class="track-details">
               <p><strong>Art Type:</strong> <%= order.art_type %> &nbsp; | &nbsp; <strong>Size:</strong> <%= order.size %></p>
-              <p><strong>Placed on:</strong> <%= order.created_at %></p>
+              <% var _placed = order.created_at ? new Date(order.created_at) : null; %>
+              <p><strong>Placed on:</strong> <%= (_placed && !isNaN(_placed.getTime())) ? _placed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : order.created_at %></p>
               <% if (order.price_breakdown) { %>
                 <p><strong>Price details:</strong></p>
                 <%- include('partials/price-breakdown', { order: order }) %>
@@ -104,9 +118,23 @@
             <% } %>
 
             <% if (order.final_artwork_image) { %>
-              <div class="track-artwork-box">
+              <style>
+                /* Finished artwork: photo on the left and the words/buttons on the right on a laptop, stacked on a phone.
+                   A wide (landscape) photo is stacked even on a laptop so it can stay big (class set by the small script below). */
+                #artwork-review .aw-pic { display: block; margin: 0 0 14px; }
+                #artwork-review .aw-body > :first-child { margin-top: 0; }
+                @media (min-width: 760px) {
+                  #artwork-review .aw-grid { display: grid; grid-template-columns: minmax(0, min(46%, 360px)) minmax(0, 1fr); gap: 26px; align-items: start; }
+                  #artwork-review .aw-grid.is-wide { display: block; }
+                  #artwork-review .aw-pic { margin: 0; }
+                  #artwork-review .aw-grid.is-wide .aw-pic { margin: 0 0 14px; }
+                }
+              </style>
+              <div class="track-artwork-box" id="artwork-review" style="scroll-margin-top: calc(var(--header-h, 76px) + 12px);">
                 <h3 style="margin-top:0;">Your Finished Artwork</h3>
-                <img src="<%= order.final_artwork_image %>" alt="Your finished artwork" loading="lazy" decoding="async" style="max-width:100%; border-radius:var(--radius-md,10px); display:block; margin-bottom:12px;">
+                <div class="aw-grid">
+                <a class="aw-pic" href="<%= order.final_artwork_image %>" target="_blank" rel="noopener" title="Open the full-size photo"><img src="<%= typeof cld === 'function' ? cld(order.final_artwork_image, 'c_limit,w_1400') : order.final_artwork_image %>" alt="Your finished artwork" loading="lazy" decoding="async" style="width:auto; max-width:100%; height:auto; max-height:80vh; aspect-ratio:auto; object-fit:contain; transform:none !important; border-radius:var(--radius-md,10px); display:block;"></a>
+                <div class="aw-body">
                 <% if (order.final_artwork_note) { %><p style="margin-bottom:14px;"><%= order.final_artwork_note %></p><% } %>
                 <% if (order.customer_confirmed) { %>
                   <div class="track-payment-box paid">✓ You confirmed this artwork on <%= new Date(order.customer_confirmed_at).toLocaleDateString() %>. <%= order.flow_status ? (order.balance_paid || order.flow_status === 'Fully Paid' ? "We'll proceed with packing & delivery!" : "We will now send you the final payment details.") : "We'll proceed with packing & delivery!" %></div>
@@ -151,13 +179,25 @@
                   <% } %>
                   <% } /* end otp gate */ %>
                 <% } %>
+                </div>
+                </div>
               </div>
+              <script>
+                (function () {
+                  try {
+                    var box = document.getElementById('artwork-review'); if (!box) return;
+                    var img = box.querySelector('.aw-pic img'), grid = box.querySelector('.aw-grid'); if (!img || !grid) return;
+                    var judge = function () { if (img.naturalWidth > img.naturalHeight * 1.08) grid.classList.add('is-wide'); };
+                    if (img.complete && img.naturalWidth) judge(); else img.addEventListener('load', judge, { once: true });
+                  } catch (e) { /* the two-column layout is only a nicety */ }
+                })();
+              </script>
             <% } %>
           </div>
         </div>
 
       <% } else { %>
-        <div class="alert alert-error" style="margin-top:20px;">No order found with that Order ID and phone number. Please check and try again.</div>
+        <div class="alert alert-error" style="margin: 20px auto 0; max-width: 720px;">No order found with that Order ID and phone number. Please check and try again.</div>
       <% } %>
     <% } %>
   </div>
