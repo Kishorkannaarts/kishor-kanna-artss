@@ -315,8 +315,26 @@ module.exports = function registerOrdersRoutes(app) {
     const hasEmail = !!(order && order.email);
     const verified = !hasEmail || trackauth.isVerified(req, order.order_code);
     const paySum = await paySummary(order);
+    // The artwork the customer picked from the shop (a ready-made original, or the artwork their order is based on),
+    // in the size they chose when you have a photo for that size. Shown on the journey; no pick or a failure just means no picture.
+    let chosen = null;
+    try {
+      const pickedId = order && (order.artwork_id || order.source_artwork_id);
+      if (pickedId && /^[a-f0-9]{24}$/i.test(String(pickedId))) {
+        const art = db.normalize(await db.findById('artworks', pickedId));
+        if (art) {
+          const bySize = art.size_images && typeof art.size_images === 'object' ? art.size_images : {};
+          const url = bySize[order.size] || art.image;
+          if (url) chosen = { url, title: art.title };
+        }
+      }
+    } catch (e) { console.error('[track-order] picked artwork lookup failed:', e.message); }
+    // The step-by-step "journey" (services/journey.js). If it ever failed, the page falls back to the simple tracker.
+    let journey = null;
+    try { journey = order ? require('../services/journey').buildJourney(order, { chosen }) : null; }
+    catch (e) { console.error('[track-order] journey failed:', e.message); }
     res.render('track-order', Object.assign({
-      paySum,
+      paySum, journey,
       order: order || undefined, searched: true, presetOrderCode: orderCode || '',
       otpNeeded: hasEmail && !verified, maskedEmail: hasEmail ? trackauth.maskEmail(order.email) : ''
     }, extra || {}));
