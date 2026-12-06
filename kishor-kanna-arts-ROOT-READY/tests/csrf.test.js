@@ -18,6 +18,12 @@ test('csrfCheck rejects missing, wrong, different-length and non-string tokens',
   assert.equal(run(undefined, 'abc123').status, 403);
   assert.equal(run('abc124', 'abc123').status, 403);
   assert.equal(run('abc', 'abc123').status, 403);
-  assert.equal(run(['abc123'], 'abc123').status, 403);
+  assert.equal(run({ a: 1 }, 'abc123').status, 403);
   assert.equal(run('abc123', undefined).status, 403);
+});
+test('csrfCheck tolerates a form that carries the token twice (the last copy is used) but still checks it', () => {
+  assert.equal(run(['old999', 'abc123'], 'abc123').nexted, true);
+  assert.equal(run(['abc123'], 'abc123').nexted, true);
+  assert.equal(run(['abc123', 'old999'], 'abc123').status, 403);
+  assert.equal(run([], 'abc123').status, 403);
 });
