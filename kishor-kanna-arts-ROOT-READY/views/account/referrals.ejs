@@ -12,6 +12,17 @@
   <% activeTab = 'referrals' %>
   <%- include('../partials/account-nav') %>
 
+  <div style="margin-top:28px;">
+    <%- include('../partials/refer-card', {
+      rfCopy: copy,
+      rfCode: customer.referral_code,
+      rfShare: share,
+      rfPicture: picture,
+      rfHeading: 'h2',
+      rfNext: '/account/referrals'
+    }) %>
+  </div>
+
   <div class="grid grid-2" style="margin-top:28px; gap:20px;">
     <div class="form-box">
       <h3 style="margin-top:0;">Your Wallet</h3>
@@ -20,23 +31,16 @@
     </div>
 
     <div class="form-box">
-      <h3 style="margin-top:0;">Invite a Friend</h3>
-      <p class="sub">Share your code — your friend gets <%= discountPercent %>% off their first order, and
-        you get ₹<%= rewardAmount %> wallet credit once their order is delivered.</p>
-      <div class="form-group">
-        <label>Your Referral Code</label>
-        <div style="display:flex; gap:8px;">
-          <input type="text" id="refCodeBox" value="<%= customer.referral_code %>" readonly style="flex:1; font-weight:600; letter-spacing:1px;">
-          <button type="button" class="btn btn-outline" onclick="copyRefLink()">Copy Link</button>
-        </div>
-        <small id="refCopyMsg" style="display:block; margin-top:6px; color:#1a7a3f;"></small>
-      </div>
+      <h3 style="margin-top:0;">How rewards work</h3>
+      <ul style="margin:8px 0 0; padding-left:18px; color:var(--text-secondary); line-height:1.6; font-size:0.92rem;">
+        <% copy.notes.forEach(function (n) { %><li style="margin-bottom:6px;"><%= n %></li><% }) %>
+      </ul>
     </div>
   </div>
 
   <h3 style="margin-top:32px;">Your Referrals</h3>
   <% if (!referrals.length) { %>
-    <p class="sub">You haven't referred anyone yet. Share your link above to get started.</p>
+    <p class="sub">You haven't referred anyone yet. Share your code above to get started.</p>
   <% } else { %>
     <div class="account-table-wrap">
       <table>
@@ -52,16 +56,5 @@
     </div>
   <% } %>
 </section>
-
-<script>
-  function copyRefLink() {
-    var link = window.location.origin + '/account/signup?ref=' + document.getElementById('refCodeBox').value;
-    navigator.clipboard.writeText(link).then(function () {
-      var msg = document.getElementById('refCopyMsg');
-      msg.textContent = 'Link copied! Paste it in WhatsApp, Instagram, or anywhere you like.';
-      setTimeout(function () { msg.textContent = ''; }, 4000);
-    });
-  }
-</script>
 
 <%- include('../partials/footer') %>
