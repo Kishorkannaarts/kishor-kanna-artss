@@ -11,6 +11,31 @@ const pricing = require('../services/pricing');
 const trackauth = require('../services/trackauth');
 const { canonicalCountry } = require('../services/countries');
 
+// What the order form should say about the friend (referral) discount.
+// This is for DISPLAY only: the real price is always recomputed in POST /order,
+// and referral.getFirstOrderDiscountPercent is the one rule for who gets it.
+//   friendDiscount       - % off this logged-in friend's first order (0 = not eligible)
+//   referralGuestPercent - % to mention to visitors who are not logged in (0 = no note)
+//   referralLoginNext    - where the "Log in first" link should bring them back to
+// The note is optional, so a problem here must never stop the order page loading.
+async function referralFormInfo(req, customerRecord) {
+  const info = { friendDiscount: 0, referralGuestPercent: 0, referralLoginNext: '/order' };
+  try {
+    if (req.session && req.session.customerId) {
+      const customer = customerRecord || await db.findById('customers', req.session.customerId);
+      info.friendDiscount = await referral.getFirstOrderDiscountPercent(db.normalize(customer));
+    } else {
+      const { discountPercent } = await referral.getReferralSettings();
+      info.referralGuestPercent = discountPercent > 0 ? discountPercent : 0;
+      const here = req.method === 'GET' ? String(req.originalUrl || '') : '';
+      if (/^\/order(\?|$)/.test(here) && here.length <= 400) info.referralLoginNext = here;
+    }
+  } catch (e) {
+    console.error('[order] friend discount note failed:', e.message);
+  }
+  return info;
+}
+
 module.exports = function registerOrdersRoutes(app) {
 
 
@@ -34,8 +59,10 @@ module.exports = function registerOrdersRoutes(app) {
     // If nothing was passed in and the customer is logged in, quietly prefill
     // their contact details from their account so returning customers don't
     // have to retype their name/phone/email every single order.
+    let loggedInRecord = null;
     if (req.session && req.session.customerId) {
       const loggedInCustomer = await db.findById('customers', req.session.customerId);
+      loggedInRecord = loggedInCustomer;
       if (loggedInCustomer) {
         if (!old.name) old.name = loggedInCustomer.name;
         if (!old.phone && loggedInCustomer.phone) old.phone = loggedInCustomer.phone;
@@ -62,6 +89,7 @@ module.exports = function registerOrdersRoutes(app) {
         if (!req.query.size && ref.size) old.size = ref.size;
       }
     }
+    Object.assign(res.locals, await referralFormInfo(req, loggedInRecord));
     res.render('order', { success: null, error: null, blockedDates: blocked.map(r => r.date), old, services, offerDiscount, presetPrice });
   }));
 
@@ -81,6 +109,7 @@ module.exports = function registerOrdersRoutes(app) {
           : 'That photo is too large to upload. Please choose a smaller photo (under 15MB).';
         res.locals.originalArtwork = await getBuyableOriginal(req.body && req.body.artwork_id);
         res.locals.commissionRef = (req.body && req.body.ref_artwork_id) ? await getPricedCommission(req.body.ref_artwork_id) : null;
+        Object.assign(res.locals, await referralFormInfo(req));
         res.render('order', { success: null, error: message, blockedDates: blocked.map(r => r.date), old: req.body, services, offerDiscount, presetPrice: req.body.preset_price || '' });
       })().catch(next);
     });
@@ -94,6 +123,7 @@ module.exports = function registerOrdersRoutes(app) {
     if (req.body.artwork_id) {
       originalArtwork = await getBuyableOriginal(req.body.artwork_id);
       if (!originalArtwork) {
+        Object.assign(res.locals, await referralFormInfo(req));
         return res.status(400).render('order', { success: null, error: 'Sorry, that original artwork is no longer available.', blockedDates: [], old: {}, services: await getAllServices(), offerDiscount: 0, presetPrice: '' });
       }
       // [P0] Originals are locked only when payment completes (services/originals.js); an unpaid order never blocks the artwork.
@@ -118,7 +148,10 @@ module.exports = function registerOrdersRoutes(app) {
     const services = await getAllServices();
     const activeOffer = await db.findOne('offers', { active: true });
     const offerDiscount = activeOffer ? (activeOffer.discount_percent || 0) : 0;
-    const fail = (message) => res.render('order', { success: null, error: message, blockedDates, old: req.body, services, offerDiscount, presetPrice: req.body.preset_price || '' });
+    const fail = async (message) => {
+      Object.assign(res.locals, await referralFormInfo(req));
+      return res.render('order', { success: null, error: message, blockedDates, old: req.body, services, offerDiscount, presetPrice: req.body.preset_price || '' });
+    };
 
     if (delivery_date && blockedDates.includes(delivery_date)) return fail('Sorry, that delivery date is not available. Please choose a different date.');
     email = String(email || '').trim();
@@ -232,6 +265,7 @@ module.exports = function registerOrdersRoutes(app) {
     } catch (e) {
       await undoClaims();
       if (e && e.code === 11000 && originalArtwork && /original_lock/.test(String(e.message))) {
+        Object.assign(res.locals, await referralFormInfo(req));
         return res.status(400).render('order', { success: null, error: 'Sorry, this original artwork has just been reserved by another collector.', blockedDates: [], old: {}, services: await getAllServices(), offerDiscount: 0, presetPrice: '' });
       }
       if (e && e.code === 11000 && /checkout_token/.test(String(e.message))) {
