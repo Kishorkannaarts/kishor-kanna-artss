@@ -31,7 +31,7 @@
 <body>
   <div class="print-bar">
     <a class="btn" href="/account/dashboard" style="background:transparent; color:#b5451b; border:1px solid #b5451b; margin-right:8px;">Back to Orders</a>
-    <button class="btn" onclick="window.print()">Print / Save as PDF</button>
+    <button class="btn" type="button" id="printBtn">Print / Save as PDF</button>
   </div>
 
   <div class="invoice-head">
@@ -104,5 +104,12 @@
   <% } %>
 
   <p class="footnote">This is a computer-generated invoice from <%= settings.site_name %>. For any questions, contact <%= settings.contact_email %>.</p>
+  <script>
+    // The site's security settings block "onclick" written inside the button, so the button is wired here instead.
+    (function () {
+      var b = document.getElementById('printBtn');
+      if (b) b.addEventListener('click', function () { window.print(); });
+    })();
+  </script>
 </body>
 </html>
