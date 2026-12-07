@@ -21,10 +21,10 @@
       <% customers.forEach(c => { %>
         <tr>
           <td><%= c.name %><br><small style="color:var(--muted);"><%= c.email %><br><%= c.phone || 'no phone' %></small></td>
-          <td>₹<%= c.wallet_balance || 0 %></td>
+          <td><%= typeof inr === 'function' ? inr(c.wallet_balance || 0) : '₹' + (c.wallet_balance || 0) %></td>
           <td><%= c.referral_code || '—' %></td>
           <td><%= c.order_count %></td>
-          <td>₹<%= c.total_spent.toFixed(0) %></td>
+          <td><%= typeof inr === 'function' ? inr(Math.round(c.total_spent)) : '₹' + c.total_spent.toFixed(0) %></td>
           <td><%= c.created_at %></td>
           <td class="actions-row">
             <a class="btn btn-ghost btn-sm" href="/admin/orders?q=<%= encodeURIComponent(c.email) %>">View Orders</a>

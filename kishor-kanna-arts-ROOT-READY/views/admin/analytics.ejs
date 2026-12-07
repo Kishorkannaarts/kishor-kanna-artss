@@ -4,6 +4,7 @@
 <body class="admin">
 <div class="admin-shell">
   <% active = 'analytics' %>
+  <% var _m = function (v) { return typeof inr === 'function' ? inr(v) : (v == null || v === '' ? '' : '₹' + v); }; %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Analytics</h1></div>
@@ -15,7 +16,7 @@
     <div class="stat-grid">
       <div class="stat-card"><div class="num"><%= totalOrders %></div><div class="label">Total Orders (excl. cancelled)</div></div>
       <div class="stat-card"><div class="num"><%= totalCustomers %></div><div class="label">Registered Customers</div></div>
-      <div class="stat-card"><div class="num">₹<%= avgOrderValue.toFixed(0) %></div><div class="label">Average Order Value</div></div>
+      <div class="stat-card"><div class="num"><%= _m(Math.round(avgOrderValue)) %></div><div class="label">Average Order Value</div></div>
     </div>
 
     <div class="chart-row">
@@ -23,8 +24,8 @@
         <h2 style="font-size:1.1rem;">Revenue Collected — Last 6 Months</h2>
         <div class="chart-bars">
           <% revenueByMonth.forEach(m => { %>
-            <div class="chart-bar" title="<%= m.label %>: ₹<%= m.total.toFixed(0) %>">
-              <div class="chart-bar-fill" style="height:<%= Math.round((m.total / maxMonthRevenue) * 100) %>%;"><% if (m.total > 0) { %><span class="chart-bar-value">₹<%= m.total.toFixed(0) %></span><% } %></div>
+            <div class="chart-bar" title="<%= m.label %>: <%= _m(Math.round(m.total)) %>">
+              <div class="chart-bar-fill" style="height:<%= Math.round((m.total / maxMonthRevenue) * 100) %>%;"><% if (m.total > 0) { %><span class="chart-bar-value"><%= _m(Math.round(m.total)) %></span><% } %></div>
               <div class="chart-bar-label"><%= m.label %></div>
             </div>
           <% }) %>

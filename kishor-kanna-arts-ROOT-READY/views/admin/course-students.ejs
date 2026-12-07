@@ -21,7 +21,7 @@
           <td><%= r.status === 'paid' ? (r.done + '/' + r.total + (r.total && r.done === r.total ? ' ✓' : '')) : '-' %></td>
           <td><%= r.status === 'paid' ? 'Active' : 'Payment pending' %></td>
           <td><%= r.method === 'razorpay' ? 'Online' : (r.method === 'manual' ? 'Added by you' : 'Free') %></td>
-          <td><%= r.amount ? '₹' + r.amount : '-' %></td>
+          <td><%= r.amount ? (typeof inr === 'function' ? inr(r.amount) : '₹' + r.amount) : '-' %></td>
           <td><%= r.created_at ? new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-' %></td>
           <td><form action="/admin/course-students/<%= r.id %>/revoke" method="POST" data-confirm="Remove this student's access?"><button class="btn btn-danger btn-sm" type="submit">Remove</button></form></td>
         </tr>
