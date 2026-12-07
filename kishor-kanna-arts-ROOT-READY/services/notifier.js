@@ -72,15 +72,17 @@ async function sendEvent(order, event, ctx, opts) {
     // Admin can switch individual messages off so customers only get the important ones.
     let notifyCfg = {};
     try { notifyCfg = await require('./paymentconfig').getConfig(); } catch (e) { /* unreadable settings: fall back to the built-in defaults */ }
-    if (!messages.eventEnabled(notifyCfg, event)) return results;
+    // opts.force = the artist pressed a button for this message (for example "Email invoice"), so the automatic on/off switches do not apply.
+    if (!o.force && !messages.eventEnabled(notifyCfg, event)) return results;
     const built = messages.buildMessage(event, full);
     if (!built) return results;
     const key = o.key || `${order.id}:${event}:${crypto.randomBytes(4).toString('hex')}`;
     const to = { email: order.email || '', whatsapp: order.phone ? (getToE164()(order.phone) || '') : '' };
     const payloads = { email: built.email, whatsapp: built.whatsapp };
 
-    // Each channel is independent: a throw or failure in one cannot stop the other.
-    await Promise.allSettled(['email', 'whatsapp'].map(async (channel) => {
+    // Each channel is independent: a throw or failure in one cannot stop the other. A message that has no version for a
+    // channel (the invoice is email only) simply skips it, with no log row and no "failed".
+    await Promise.allSettled(['email', 'whatsapp'].filter((channel) => payloads[channel]).map(async (channel) => {
       const row = { _id: 'nl_' + crypto.randomBytes(8).toString('hex'), order_id: order.id, order_code: order.order_code, event, channel,
         to: to[channel], to_masked: maskTo(channel, to[channel]), payload: payloads[channel], status: 'pending', attempts: 0,
         dedupe_key: `${key}:${channel}`, created_at: new Date().toISOString() };

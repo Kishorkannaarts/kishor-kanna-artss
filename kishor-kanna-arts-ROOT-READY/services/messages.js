@@ -105,6 +105,24 @@ function buildMessage(event, ctx) {
           hello + `<p>Your order <b>${esc(code)}</b> has been delivered. We hope you love it!</p>`, site) },
         whatsapp: { template: 'kka_delivered', params: [wa(name), wa(code)] }
       };
+    // The invoice the artist sends from Admin > Orders > Invoice. Email only: WhatsApp has no template for it, because the
+    // artist sends it from their own WhatsApp with a ready-written chat link (see services/invoice.js whatsappLink).
+    // It is deliberately NOT in EVENTS, so it never shows up among the automatic messages that can be switched on or off.
+    case 'invoice': {
+      const total = Number(c.totalMinor) || 0;
+      const due = Number(c.dueMinor) || 0;
+      const rows = row('Order ID', code) + row('Invoice date', c.orderDate || '-') + row('Artwork', c.item || '-') +
+        (total > 0
+          ? row('Order total', inr(total)) + row('Received so far', inr(c.receivedMinor)) +
+            (c.cancelled ? row('Status', 'Order cancelled') : (due > 0 ? row('Balance due', inr(due)) : row('Payment', 'Paid in full')))
+          : row('Order total', 'To be confirmed'));
+      const html = layout('Your invoice', hello +
+        `<p>Thank you for your order. Your invoice for order <b>${esc(code)}</b> is ready.</p>` +
+        `<table style="border-collapse:collapse;">${rows}</table>` +
+        (c.invoiceUrl ? button(c.invoiceUrl, 'View your invoice') + `<p style="color:#555;font-size:13px;">Open the link to see every detail, print it, or save it as a PDF.</p>` : '') +
+        (c.contact ? `<p style="color:#555;">Questions? ${esc(c.contact)}</p>` : ''), site);
+      return { email: { subject: `Your invoice for order ${code}`, html }, whatsapp: null };
+    }
     default: return null;
   }
 }
