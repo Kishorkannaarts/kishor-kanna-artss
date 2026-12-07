@@ -1,7 +1,7 @@
 <% pageTitle = 'Referrals & Wallet' %>
 <%- include('../partials/header') %>
 
-<section class="section">
+<section class="section account-section">
   <div class="account-header">
     <div>
       <h2>Hi, <%= customer.name %></h2>
@@ -26,7 +26,7 @@
   <div class="grid grid-2" style="margin-top:28px; gap:20px;">
     <div class="form-box">
       <h3 style="margin-top:0;">Your Wallet</h3>
-      <p style="font-size:2rem; font-weight:600; margin:6px 0;">₹<%= customer.wallet_balance || 0 %></p>
+      <p style="font-size:2rem; font-weight:600; margin:6px 0;"><%= typeof inr === 'function' ? inr(customer.wallet_balance || 0) : '₹' + (customer.wallet_balance || 0) %></p>
       <p class="sub">Tick "Use my wallet balance" at checkout on the <a href="/order">Order page</a> to redeem it.</p>
     </div>
 
