@@ -2,13 +2,23 @@
 <% pageDescription = course.title %>
 <%- include('partials/header') %>
 
+<%
+  const fm = typeof formatMinutes === 'function' ? formatMinutes : function (n) { return n + ' min'; };
+  const isImg = typeof isImageUrl === 'function' ? isImageUrl : function () { return false; };
+  const host = function (u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+  const when = function (iso) { try { return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
+  const totalMin = lessons.reduce(function (a, l) { return a + (parseInt(l.duration_min, 10) || 0); }, 0);
+  const waiting = submissions.filter(function (sb) { return !(sb.feedback && sb.feedback.text); }).length;
+%>
+
 <style>
   .ln-wrap { max-width:1100px; margin:0 auto; padding:0 20px; }
-  .ln-grid { display:grid; grid-template-columns:1fr; gap:22px; margin-top:12px; }
-  @media (min-width:900px){ .ln-grid { grid-template-columns:1fr 340px; align-items:start; } }
+  .ln-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:22px; margin-top:12px; }
+  @media (min-width:900px){ .ln-grid { grid-template-columns:minmax(0,1fr) 340px; align-items:start; } }
   .ln-video { position:relative; padding-top:56.25%; border-radius:14px; overflow:hidden; background:#111; }
   .ln-video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
-  .ln-title { margin:16px 0 6px; font-size:1.3rem; text-align:left; }
+  .ln-title { margin:16px 0 6px !important; font-size:1.3rem; text-align:left !important; line-height:1.3; }
+  .ln-meta { font-size:.85rem; color:var(--text-secondary); margin:0 0 6px; }
   .ln-note { white-space:pre-line; color:var(--text-secondary); line-height:1.65; }
   .ln-list { border:1px solid var(--border-color); border-radius:14px; background:#fff; overflow:hidden; }
   .ln-list h3 { margin:0; padding:14px 16px; border-bottom:1px solid var(--border-color); font-size:1rem; }
@@ -16,38 +26,100 @@
   .ln-item:last-child { border-bottom:0; }
   .ln-item:hover { background:var(--paper); text-decoration:none; }
   .ln-item.on { background:var(--paper); font-weight:600; }
+  .ln-item small { display:block; font-weight:400; color:var(--text-secondary); font-size:.78rem; }
   .ln-num { flex:none; width:28px; height:28px; border-radius:50%; background:var(--ink); color:#fff; display:flex; align-items:center; justify-content:center; font-size:.8rem; }
   .ln-num.done { background:#2e7d32; }
   .ln-msg { padding:12px 14px; border-radius:10px; margin:12px 0; font-size:.92rem; background:#e8f5e9; color:#2e7d32; }
   .ln-msg.warn { background:#fff7e0; color:#7a5b00; }
+  .ln-msg.preview { background:#eef3ff; color:#233a7a; }
   .ln-nav { display:flex; justify-content:space-between; gap:10px; margin-top:16px; flex-wrap:wrap; }
   .ln-bar { height:10px; border-radius:99px; background:#eee3d6; overflow:hidden; margin:10px 0 4px; }
   .ln-bar span { display:block; height:100%; background:linear-gradient(90deg,#c9a24b,#2e7d32); }
   .ln-prog { padding:14px 16px; border-bottom:1px solid var(--border-color); font-size:.9rem; }
+  .ln-live { border:1px solid #f0cfa0; background:#fffaf2; border-radius:14px; padding:16px 18px; margin:14px 0; }
+  .ln-live h2 { text-align:left !important; margin:0 0 6px !important; font-size:1.1rem; }
+  .ln-live p { margin:3px 0; line-height:1.55; font-size:.95rem; }
+  .ln-live .btn { margin-top:10px; display:inline-block; }
+  .ln-dl { margin-top:18px; border:1px solid var(--border-color); border-radius:14px; background:#fff; padding:14px 16px; }
+  .ln-dl h3 { margin:0 0 10px; font-size:1rem; }
+  .ln-dl-item { display:flex; gap:12px; align-items:center; padding:10px 12px; border:1px solid var(--border-color); border-radius:12px; margin-bottom:8px; text-decoration:none; color:inherit; background:var(--paper); }
+  .ln-dl-item:hover { border-color:var(--ink); text-decoration:none; }
+  .ln-dl-item img { width:52px; height:52px; object-fit:cover; border-radius:8px; flex:none; }
+  .ln-dl-ico { width:52px; height:52px; border-radius:8px; background:var(--ink); color:#fff; display:flex; align-items:center; justify-content:center; font-size:1.3rem; flex:none; }
+  .ln-dl-item span { min-width:0; }
+  .ln-dl-item b { display:block; font-size:.95rem; line-height:1.3; overflow-wrap:anywhere; }
+  .ln-dl-item small { color:var(--text-secondary); font-size:.78rem; }
   .ln-sketch { margin-top:34px; border:1px solid var(--border-color); border-radius:14px; padding:18px; background:#fff; }
   .ln-sketch h2 { text-align:left !important; margin:0 0 6px !important; font-size:1.2rem; }
-  .ln-sketch input[type=text] { width:100%; padding:11px 12px; border:1px solid var(--border-color); border-radius:10px; font:inherit; margin:8px 0; }
-  .ln-gal { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:10px; margin-top:16px; }
-  .ln-gal img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:10px; border:1px solid var(--border-color); }
+  .ln-sketch input[type=file] { display:block; width:100%; box-sizing:border-box; margin:10px 0 4px; padding:10px; border:1.5px dashed var(--border-color); border-radius:12px; background:var(--paper); font:inherit; font-size:.9rem; color:var(--text-secondary); }
+  .ln-sketch input[type=file]::file-selector-button { margin-right:12px; padding:9px 16px; border:0; border-radius:999px; background:var(--ink); color:#fff; font:inherit; font-size:.88rem; cursor:pointer; }
+  .ln-sketch input[type=text] { width:100%; padding:11px 12px; border:1px solid var(--border-color); border-radius:10px; font:inherit; margin:8px 0; box-sizing:border-box; }
+  .ln-gal { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:14px; margin-top:18px; }
+  .ln-sk { border:1px solid var(--border-color); border-radius:12px; overflow:hidden; background:var(--paper); display:flex; flex-direction:column; }
+  .ln-sk > a { display:block; background:#efe8dd; }
+  .ln-sk img { width:100%; aspect-ratio:4/3; object-fit:contain; display:block; }
+  .ln-sk-body { padding:10px 12px 12px; font-size:.88rem; line-height:1.5; }
+  .ln-sk-body small { color:var(--text-secondary); display:block; }
+  .ln-sk-body p { margin:4px 0 0; }
+  .ln-fb { margin-top:8px; padding:10px 12px; border-left:3px solid #c9a24b; background:#fff; border-radius:0 8px 8px 0; }
+  .ln-fb b { font-size:.8rem; display:block; margin-bottom:2px; }
+  .ln-fb p { white-space:pre-line; margin:0; }
+  .ln-wait { display:inline-block; margin-top:8px; font-size:.76rem; padding:3px 10px; border-radius:999px; background:#f3efe9; color:var(--text-secondary); }
 </style>
 
 <section class="section">
   <div class="ln-wrap">
-    <a href="/account/courses" style="font-size:.9rem; color:var(--text-secondary); text-decoration:none;">&larr; My Courses</a>
+    <% if (preview) { %>
+      <div class="ln-msg preview">👁 <b>Preview.</b> This is exactly what a student sees. Nothing you click here is saved. <a href="/admin/courses/<%= course.id %>"><b>&larr; Back to editing</b></a></div>
+    <% } else { %>
+      <a href="/account/courses" style="font-size:.9rem; color:var(--text-secondary); text-decoration:none;">&larr; My Courses</a>
+    <% } %>
     <h1 style="text-align:left; margin:8px 0 0;"><%= course.title %></h1>
-    <% if (welcome) { %><div class="ln-msg">🎉 You're enrolled! Your lessons are unlocked below.</div><% } %>
-    <% if (certificateReady) { %><div class="ln-msg">🏆 You finished every lesson! <a href="/learn/<%= course.slug %>/certificate" target="_blank"><b>View &amp; print your certificate</b></a></div><% } %>
+    <% if (welcome) { %><div class="ln-msg">🎉 You're enrolled! Your course is unlocked below.</div><% } %>
+    <% if (certificateReady && !preview) { %><div class="ln-msg">🏆 You finished every lesson! <a href="/learn/<%= course.slug %>/certificate" target="_blank"><b>View &amp; print your certificate</b></a></div><% } %>
+
+    <% if (batch) { %>
+      <div class="ln-live">
+        <h2>📅 Your live class: <%= batch.title %></h2>
+        <p><b><%= batch.mode_label %></b><% if (batch.when) { %> · <%= batch.when %><% } %></p>
+        <% if (batch.schedule_text) { %><p>🕒 <%= batch.schedule_text %></p><% } %>
+        <% if (batch.mode === 'in_person' && batch.venue) { %>
+          <p>📍 <%= batch.venue %></p>
+          <a class="btn" href="https://www.google.com/maps/search/?api=1&query=<%= encodeURIComponent(batch.venue) %>" target="_blank" rel="noopener">Open in Google Maps</a>
+        <% } %>
+        <% if (batch.mode !== 'in_person') { %>
+          <% if (batch.meeting_link) { %><a class="btn" href="<%= batch.meeting_link %>" target="_blank" rel="noopener">Join the live class</a>
+          <% } else { %><p>We will send the joining link to your email before the class.</p><% } %>
+        <% } %>
+      </div>
+    <% } %>
 
     <% if (!current) { %>
-      <p class="ln-note" style="margin-top:20px;">Lessons are being added to this course. We will email you when new ones are ready.</p>
+      <p class="ln-note" style="margin-top:20px;"><%= batch ? 'There are no recorded lessons for this class. Your class details are above.' : 'Lessons are being added to this course. We will email you when new ones are ready.' %></p>
     <% } else { %>
-      <% const idx = lessons.findIndex(l => l.id === current.id); const prev = lessons[idx - 1], nxt = lessons[idx + 1]; const isDone = completed.includes(current.id); %>
+      <% const idx = lessons.findIndex(l => l.id === current.id); const prev = lessons[idx - 1], nxt = lessons[idx + 1]; const isDone = completed.includes(current.id); const resources = current.resources || []; %>
       <div class="ln-grid">
         <div>
-          <div class="ln-video"><iframe referrerpolicy="strict-origin-when-cross-origin" src="<%= current.embed_url %>" allowfullscreen title="<%= current.title %>"></iframe></div>
+          <% if (current.embed_url) { %>
+            <div class="ln-video"><iframe referrerpolicy="strict-origin-when-cross-origin" src="<%= current.embed_url %>" allowfullscreen title="<%= current.title %>"></iframe></div>
+          <% } %>
           <h2 class="ln-title"><%= idx + 1 %>. <%= current.title %></h2>
+          <% if (current.duration_min) { %><p class="ln-meta">⏱ <%= fm(current.duration_min) %></p><% } %>
           <% if (current.description) { %><p class="ln-note"><%= current.description %></p><% } %>
 
+          <% if (resources.length) { %>
+            <div class="ln-dl" id="downloads">
+              <h3>📎 Downloads for this lesson</h3>
+              <% resources.forEach(function (r) { %>
+                <a class="ln-dl-item" href="<%= r.url %>" target="_blank" rel="noopener noreferrer">
+                  <% if (isImg(r.url)) { %><img src="<%= typeof cld === 'function' ? cld(r.url, 'w_160,h_160,c_fill') : r.url %>" alt="" loading="lazy"><% } else { %><span class="ln-dl-ico">⬇</span><% } %>
+                  <span><b><%= r.label %></b><small><%= isImg(r.url) ? 'Picture · tap to open' : host(r.url) %></small></span>
+                </a>
+              <% }) %>
+            </div>
+          <% } %>
+
+          <% if (!preview) { %>
           <form action="/learn/<%= course.slug %>/lessons/<%= current.id %>/complete" method="POST" style="margin-top:14px;">
             <% if (isDone) { %>
               <input type="hidden" name="undo" value="1">
@@ -56,36 +128,52 @@
               <button class="btn" type="submit"><%= nxt ? 'Mark Complete & Next' : 'Mark Complete' %></button>
             <% } %>
           </form>
+          <% } %>
 
           <div class="ln-nav">
-            <% if (prev) { %><a class="btn" href="/learn/<%= course.slug %>?lesson=<%= prev.id %>">&larr; Previous</a><% } else { %><span></span><% } %>
-            <% if (nxt) { %><a class="btn" href="/learn/<%= course.slug %>?lesson=<%= nxt.id %>">Next lesson &rarr;</a><% } %>
+            <% if (prev) { %><a class="btn" href="<%= base %>?lesson=<%= prev.id %>">&larr; Previous</a><% } else { %><span></span><% } %>
+            <% if (nxt) { %><a class="btn" href="<%= base %>?lesson=<%= nxt.id %>">Next lesson &rarr;</a><% } %>
           </div>
         </div>
         <aside class="ln-list">
-          <div class="ln-prog"><b><%= done %> of <%= lessons.length %> lessons complete</b> (<%= percent %>%)<div class="ln-bar"><span style="width:<%= percent %>%"></span></div></div>
+          <div class="ln-prog"><b><%= done %> of <%= lessons.length %> lessons complete</b> (<%= percent %>%)<div class="ln-bar"><span style="width:<%= percent %>%"></span></div><% if (totalMin) { %><small style="color:var(--text-secondary);">Total time: <%= fm(totalMin) %></small><% } %></div>
           <h3>Course lessons (<%= lessons.length %>)</h3>
           <% lessons.forEach((l, i) => { %>
-            <a class="ln-item <%= l.id === current.id ? 'on' : '' %>" href="/learn/<%= course.slug %>?lesson=<%= l.id %>"><span class="ln-num <%= completed.includes(l.id) ? 'done' : '' %>"><%= completed.includes(l.id) ? '✓' : i + 1 %></span><span><%= l.title %></span></a>
+            <a class="ln-item <%= l.id === current.id ? 'on' : '' %>" href="<%= base %>?lesson=<%= l.id %>"><span class="ln-num <%= completed.includes(l.id) ? 'done' : '' %>"><%= completed.includes(l.id) ? '✓' : i + 1 %></span><span><%= l.title %><% if (l.duration_min || (l.resources && l.resources.length)) { %><small><% if (l.duration_min) { %>⏱ <%= fm(l.duration_min) %><% } %><% if (l.duration_min && l.resources && l.resources.length) { %> · <% } %><% if (l.resources && l.resources.length) { %>📎 <%= l.resources.length %><% } %></small><% } %></span></a>
           <% }) %>
         </aside>
       </div>
+    <% } %>
 
+    <% if (!preview) { %>
       <div class="ln-sketch" id="sketches">
         <h2>Share your practice sketch</h2>
-        <p class="ln-note" style="margin:0;">Upload a photo of your drawing. The artist reviews student sketches.</p>
-        <% if (msg === 'sketchok') { %><div class="ln-msg">Sketch uploaded. Thank you!</div><% } %>
+        <p class="ln-note" style="margin:0;">Upload a photo of your drawing. The artist looks at every sketch and writes back with feedback, which appears right here.</p>
+        <% if (msg === 'sketchok') { %><div class="ln-msg">Sketch uploaded. Thank you! The artist will reply here.</div><% } %>
         <% if (msg === 'nofile') { %><div class="ln-msg warn">Please choose a photo first.</div><% } %>
         <% if (msg === 'toomany') { %><div class="ln-msg warn">You have reached the upload limit for this course.</div><% } %>
         <% if (msg === 'uploadfail') { %><div class="ln-msg warn">The upload did not work. Please try a smaller photo or try again later.</div><% } %>
+        <% if (msg === 'badfile') { %><div class="ln-msg warn">That file is not a photo. Please choose a JPG, PNG or WebP picture of your sketch.</div><% } %>
         <form action="/learn/<%= course.slug %>/submissions" method="POST" enctype="multipart/form-data">
-          <input type="hidden" name="lesson_id" value="<%= current.id %>">
+          <input type="hidden" name="lesson_id" value="<%= current ? current.id : '' %>">
           <input type="file" name="sketch" accept="image/*" required>
           <input type="text" name="note" maxlength="200" placeholder="Short note (optional), e.g. my first eye study">
           <button class="btn" type="submit">Upload Sketch</button>
         </form>
         <% if (submissions.length) { %>
-          <div class="ln-gal"><% submissions.forEach(sb => { %><a href="<%= sb.url %>" target="_blank" rel="noopener"><img src="<%= sb.url %>" alt="<%= sb.note || 'My sketch' %>" loading="lazy"></a><% }) %></div>
+          <p class="ln-meta" style="margin-top:16px;"><%= submissions.length %> sketch<%= submissions.length === 1 ? '' : 'es' %> shared<% if (waiting) { %> · <%= waiting %> waiting for feedback<% } else { %> · all have feedback<% } %></p>
+          <div class="ln-gal"><% submissions.forEach(sb => { %>
+            <div class="ln-sk" id="sk-<%= sb.idx %>">
+              <a href="<%= sb.url %>" target="_blank" rel="noopener"><img src="<%= typeof cld === 'function' ? cld(sb.url, 'w_600,c_limit') : sb.url %>" alt="<%= sb.note || 'My sketch' %>" loading="lazy"></a>
+              <div class="ln-sk-body">
+                <small><%= when(sb.created_at) %><% if (sb.lesson_title) { %> · <%= sb.lesson_title %><% } %></small>
+                <% if (sb.note) { %><p><%= sb.note %></p><% } %>
+                <% if (sb.feedback && sb.feedback.text) { %>
+                  <div class="ln-fb"><b>Feedback from your artist<% if (sb.feedback.at) { %> · <%= when(sb.feedback.at) %><% } %></b><p><%= sb.feedback.text %></p></div>
+                <% } else { %><span class="ln-wait">Waiting for feedback</span><% } %>
+              </div>
+            </div>
+          <% }) %></div>
         <% } %>
       </div>
     <% } %>

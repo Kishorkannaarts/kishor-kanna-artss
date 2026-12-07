@@ -9,8 +9,16 @@
   .ac-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:22px; }
   .ac-card { display:flex; flex-direction:column; background:#fff; border:1px solid var(--border-color); border-radius:16px; overflow:hidden; text-decoration:none; color:inherit; box-shadow:0 2px 10px rgba(34,26,22,.05); transition:transform .2s, box-shadow .2s; }
   .ac-card:hover { transform:translateY(-4px); box-shadow:0 12px 28px rgba(34,26,22,.12); text-decoration:none; }
-  .ac-cover { aspect-ratio:16/10; background:linear-gradient(135deg,#2b241f,#6b4a2f); display:flex; align-items:center; justify-content:center; font-size:2.6rem; color:#e4c878; }
-  .ac-cover img { width:100%; height:100%; object-fit:cover; display:block; }
+  .ac-cover { position:relative; aspect-ratio:16/10; overflow:hidden; background:linear-gradient(135deg,#2b241f,#6b4a2f); display:flex; align-items:center; justify-content:center; font-size:2.6rem; color:#e4c878; }
+  .ac-badge { position:absolute; z-index:2; left:10px; top:10px; background:#fff; color:#2e7d32; font-size:.74rem; font-weight:700; padding:4px 10px; border-radius:999px; box-shadow:0 2px 8px rgba(0,0,0,.2); }
+  .ac-chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .ac-chip.live { background:#fff4e6; border-color:#f0cfa0; color:#8a4b00; }
+  .ac-next { margin:0; font-size:.85rem; color:var(--text-secondary); line-height:1.45; }
+  /* The frame never grows with the picture: the whole cover is shown (not cropped) over a soft blurred copy of itself. */
+  .ac-cover img { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .ac-cover .cv-bg { object-fit:cover; filter:blur(16px) brightness(.72); transform:scale(1.2); }
+  .ac-cover .cv-main { object-fit:contain; }
+  @media (max-width:639px){ .ac-cover.none { aspect-ratio:16/6; font-size:2rem; } }   /* a course without a cover picture does not waste a screen on a phone */
   .ac-body { padding:18px; display:flex; flex-direction:column; gap:8px; flex:1; }
   .ac-chip { align-self:flex-start; font-size:.7rem; letter-spacing:.06em; text-transform:uppercase; background:var(--paper); border:1px solid var(--border-color); border-radius:999px; padding:3px 10px; color:var(--text-secondary); }
   .ac-body h3 { margin:0; font-size:1.2rem; line-height:1.3; }
@@ -24,6 +32,11 @@
   .ac-form input:focus, .ac-form select:focus { outline:2px solid var(--gold); border-color:var(--gold); }
 </style>
 
+<%
+  const fm = typeof formatMinutes === 'function' ? formatMinutes : function (n) { return n + ' min'; };
+  const mineMap = (typeof mine !== 'undefined' && mine) ? mine : {};
+  const pic = function (u, t) { return typeof cld === 'function' ? cld(u, t) : u; };   // smaller copy of the picture, so the page loads fast
+%>
 <% if (typeof courses !== 'undefined' && courses.length) { %>
 <section class="section">
   <div class="ac-wrap">
@@ -33,16 +46,26 @@
       <p class="sub">Watch structured video lessons at your own pace, taught by the artist behind every portrait.</p>
     </div>
     <div class="ac-grid">
-      <% courses.forEach(c => { %>
+      <% courses.forEach(c => {
+           const nextBatch = c.is_live ? c.batches.find(b => b.upcoming && !b.closed) : null;
+           const openBatch = c.is_live ? c.open_batches[0] : null;
+           const label = c.sell === 'on_sale' ? c.display_price : (c.sell === 'full' ? 'Batch full' : 'Coming soon');
+           let meta;
+           if (c.is_live) meta = openBatch ? (openBatch.seats_left !== null ? openBatch.seats_left + ' seat' + (openBatch.seats_left === 1 ? '' : 's') + ' left' : 'Seats available') : (nextBatch ? 'Join waitlist' : 'Dates soon');
+           else meta = c.lesson_count ? c.lesson_count + ' lesson' + (c.lesson_count === 1 ? '' : 's') + (c.total_minutes ? ' · ' + fm(c.total_minutes) : '') : 'Lessons coming soon';
+      %>
         <a class="ac-card" href="/courses/<%= c.slug %>">
-          <div class="ac-cover"><% if (c.thumbnail_url) { %><img src="<%= c.thumbnail_url %>" alt="<%= c.title %>" loading="lazy"><% } else { %>🎨<% } %></div>
+          <div class="ac-cover<%= c.thumbnail_url ? '' : ' none' %>"><% if (c.thumbnail_url) { %><img class="cv-bg" src="<%= pic(c.thumbnail_url, 'w_80,c_limit') %>" alt="" aria-hidden="true" loading="lazy"><img class="cv-main" src="<%= pic(c.thumbnail_url, 'w_720,c_limit') %>" alt="<%= c.title %>" loading="lazy"><% } else { %>🎨<% } %>
+            <% if (mineMap[c.id]) { %><span class="ac-badge">✓ Enrolled<%= mineMap[c.id].percent ? ' · ' + mineMap[c.id].percent + '%' : '' %></span><% } %>
+          </div>
           <div class="ac-body">
-            <% if (c.level) { %><span class="ac-chip"><%= c.level %></span><% } %>
+            <div class="ac-chips"><% if (c.is_live) { %><span class="ac-chip live">Live class</span><% } %><% if (c.level) { %><span class="ac-chip"><%= c.level %></span><% } %></div>
             <h3><%= c.title %></h3>
             <% if (c.summary) { %><p class="ac-sum"><%= c.summary %></p><% } %>
+            <% if (nextBatch) { %><p class="ac-next">📅 Next batch: <%= nextBatch.when || 'dates soon' %> · <%= nextBatch.mode_label %></p><% } %>
             <div class="ac-foot">
-              <span class="ac-price"><%= c.display_price || 'Coming soon' %></span>
-              <span class="ac-meta"><%= c.lesson_count %> lesson<%= c.lesson_count === 1 ? '' : 's' %> &rarr;</span>
+              <span class="ac-price"><%= mineMap[c.id] ? 'You own this' : label %></span>
+              <span class="ac-meta"><%= meta %> &rarr;</span>
             </div>
           </div>
         </a>

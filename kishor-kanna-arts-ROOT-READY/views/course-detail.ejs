@@ -1,36 +1,115 @@
 <% pageTitle = course.title + ' | Studio Academy' %>
 <% pageDescription = course.summary || course.title %>
+<% pageImage = course.thumbnail_url || undefined %>
 <%- include('partials/header') %>
 
+<%
+  const fm = typeof formatMinutes === 'function' ? formatMinutes : function (n) { return n + ' min'; };
+  const FLASH = {
+    pending: 'We are still confirming your payment. If you have paid, wait a minute and refresh this page. Your lessons unlock automatically.',
+    nopay: 'Online payment is not available right now. Please message us on WhatsApp and we will enrol you directly.',
+    soon: 'This course is not open for enrolment yet. Join the waitlist and we will tell you first.',
+    full: 'All seats in the current batch are taken. Join the waitlist and we will tell you about the next batch.',
+    pickbatch: 'Please choose a batch first, then press the Enrol button.',
+    coupon_invalid: 'That coupon code is not valid. Check the spelling, or enrol without a code.',
+    coupon_expired: 'That coupon code has expired.',
+    coupon_limit: 'That coupon code has been fully used.',
+    coupon_scope: 'That coupon code works on art orders only, not on courses.',
+    coupon_empty: 'Please type your coupon code, or leave the box empty.'
+  };
+  const waNumber = String(settings.whatsapp_number || '').replace(/[^0-9]/g, '');
+  const waLink = waNumber ? 'https://wa.me/' + waNumber + '?text=' + encodeURIComponent('Hi! I have a question about the course "' + course.title + '".') : '';
+  const priced = course.buyable && course.price_amount > 0;
+  const canBuy = !enrolled && course.sellable;
+  const tr = course.trailer_embed;
+  const pic = function (u, t) { return typeof cld === 'function' ? cld(u, t) : u; };   // smaller copy of the picture, so the page loads fast
+%>
+
 <style>
-  .cd-wrap { max-width:900px; margin:0 auto; padding:0 20px; }
-  .cd-back { font-size:.9rem; color:var(--text-secondary); text-decoration:none; }
-  .cd-grid { display:grid; grid-template-columns:1fr; gap:26px; margin-top:14px; }
-  @media (min-width:860px){ .cd-grid { grid-template-columns:1fr 330px; align-items:start; } .cd-side { position:sticky; top:90px; } }
-  .cd-chip { display:inline-block; font-size:.7rem; letter-spacing:.06em; text-transform:uppercase; background:var(--paper); border:1px solid var(--border-color); border-radius:999px; padding:3px 10px; color:var(--text-secondary); margin-right:6px; }
-  .cd-main h1 { margin:10px 0 10px; text-align:left; }
-  .cd-sum { color:var(--text-secondary); font-size:1.05rem; line-height:1.55; margin:0 0 18px; }
+  .cd-wrap { max-width:920px; margin:0 auto; padding:0 20px; }
+  .cd-back { display:inline-flex; align-items:center; min-height:40px; font-size:.9rem; color:var(--text-secondary); text-decoration:none; }
+  .cd-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; margin-top:14px; }
+  .cd-top, .cd-rest { min-width:0; }
+  @media (min-width:860px){
+    .cd-grid { grid-template-columns:minmax(0,1fr) 330px; grid-template-rows:auto 1fr; grid-template-areas:"top side" "rest side"; column-gap:28px; row-gap:0; align-items:start; }
+    .cd-top { grid-area:top; } .cd-rest { grid-area:rest; } .cd-side { grid-area:side; position:sticky; top:90px; align-self:start; }
+  }
+  .cd-chip { display:inline-block; font-size:.7rem; letter-spacing:.06em; text-transform:uppercase; background:var(--paper); border:1px solid var(--border-color); border-radius:999px; padding:3px 10px; color:var(--text-secondary); margin:0 6px 6px 0; }
+  .cd-chip.live { background:#fff4e6; border-color:#f0cfa0; color:#8a4b00; }
+  .cd-top h1 { margin:8px 0 10px; text-align:left; }
+  .cd-sum { color:var(--text-secondary); font-size:1.05rem; line-height:1.55; margin:0 0 12px; }
+  .cd-meta { display:flex; flex-wrap:wrap; gap:6px 16px; margin:0 0 16px; font-size:.92rem; color:var(--text-secondary); }
   .cd-video { position:relative; padding-top:56.25%; border-radius:14px; overflow:hidden; background:#111; }
-  .cd-video iframe, .cd-video img { position:absolute; inset:0; width:100%; height:100%; border:0; object-fit:cover; }
+  .cd-video iframe, .cd-video img { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  /* The whole cover is shown (not cropped) over a soft blurred copy of itself. */
+  .cd-video .cv-bg { object-fit:cover; filter:blur(18px) brightness(.7); transform:scale(1.2); }
+  .cd-video .cv-main { object-fit:contain; }
+  .cd-poster { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#2b241f,#6b4a2f); font-size:2.6rem; color:#e4c878; }
+  .cd-play-big { position:absolute; inset:0; width:100%; height:100%; border:0; background:rgba(20,14,10,.28); cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
+  .cd-play-big span { width:64px; height:64px; border-radius:50%; background:rgba(255,255,255,.94); color:var(--ink); display:flex; align-items:center; justify-content:center; font-size:1.5rem; padding-left:4px; box-shadow:0 6px 20px rgba(0,0,0,.3); }
   .cd-box { border:1px solid var(--border-color); border-radius:16px; padding:20px; background:#fff; box-shadow:0 4px 18px rgba(34,26,22,.07); }
-  .cd-price { font-size:1.9rem; font-weight:700; margin:0 0 4px; }
+  .cd-pricebox { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin:0 0 4px; }
+  .cd-price { font-size:1.9rem; font-weight:700; line-height:1.15; }
+  .cd-was { font-size:1.05rem; color:var(--text-secondary); text-decoration:line-through; }
   .cd-incl { list-style:none; padding:0; margin:14px 0 0; font-size:.9rem; color:var(--text-secondary); display:grid; gap:7px; }
-  .cd-box .btn { width:100%; text-align:center; display:block; margin-top:12px; }
-  .cd-box .btn-alt { background:#fff; color:var(--ink); border:1px solid var(--ink); }
-  .cd-flash { padding:12px 14px; border-radius:10px; background:#fff7e0; border:1px solid #ecd9a0; margin:0 0 18px; font-size:.92rem; }
-  .cd-sec { margin-top:34px; }
+  .cd-box .btn { width:100%; text-align:center; display:block; margin-top:12px; box-sizing:border-box; }
+  .cd-box .btn-alt, .cd-fixbar .btn-alt { background:#fff; color:var(--ink); border:1px solid var(--ink); }
+  .cd-box .btn[disabled] { opacity:.6; cursor:wait; }
+  .cd-fine { font-size:.8rem; color:var(--text-secondary); margin:10px 0 0; text-align:center; }
+  .cd-yes { margin:0 0 4px; font-weight:600; color:#2e7d32; }
+  .cd-bar { height:8px; border-radius:99px; background:#eee3d6; overflow:hidden; margin:10px 0 4px; }
+  .cd-bar span { display:block; height:100%; background:linear-gradient(90deg,#c9a24b,#2e7d32); }
+  .cd-flash { padding:12px 14px; border-radius:10px; background:#fff7e0; border:1px solid #ecd9a0; margin:0 0 16px; font-size:.92rem; }
+  .cd-sec { margin-top:30px; }
   .cd-sec h2 { text-align:left !important; margin-bottom:14px !important; }
-  .cd-learn { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:10px 22px; }
+  .cd-learn { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px 22px; }
   .cd-learn li { position:relative; padding-left:26px; line-height:1.5; }
   .cd-learn li::before { content:'✓'; position:absolute; left:0; color:var(--accent); font-weight:700; }
   .cd-about { white-space:pre-line; line-height:1.7; }
-  .cd-lesson { border:1px solid var(--border-color); border-radius:14px; padding:14px 16px; margin-bottom:12px; background:#fff; }
+  .cd-lesson { border:1px solid var(--border-color); border-radius:14px; padding:12px 14px; margin-bottom:10px; background:#fff; }
   .cd-lh { display:flex; align-items:center; gap:12px; }
   .cd-num { flex:none; width:32px; height:32px; border-radius:50%; background:var(--ink); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:600; font-size:.85rem; }
-  .cd-lh h3 { margin:0; font-size:1rem; flex:1; }
-  .cd-tag { font-size:.72rem; padding:3px 9px; border-radius:999px; background:#e8f5e9; color:#2e7d32; white-space:nowrap; }
+  .cd-lt { flex:1; min-width:0; }
+  .cd-lt h3 { margin:0; font-size:1rem; line-height:1.3; }
+  .cd-lmeta { display:block; font-size:.8rem; color:var(--text-secondary); margin-top:2px; }
+  .cd-tag { font-size:.72rem; padding:3px 9px; border-radius:999px; background:#e8f5e9; color:#2e7d32; white-space:nowrap; text-decoration:none; }
   .cd-tag.lock { background:#f3efe9; color:var(--text-secondary); }
+  .cd-play { margin-top:10px; border:1px solid var(--ink); background:#fff; color:var(--ink); border-radius:999px; padding:8px 16px; font:inherit; font-size:.88rem; cursor:pointer; }
+  .cd-play:hover { background:var(--paper); }
   .cd-note { white-space:pre-line; margin:10px 0 0; color:var(--text-secondary); font-size:.92rem; line-height:1.6; }
+  .cd-batch-card { border:1px solid var(--border-color); border-radius:14px; padding:14px 16px; margin-bottom:10px; background:#fff; display:flex; gap:14px; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; }
+  .cd-batch-card h3 { margin:0 0 4px; font-size:1.02rem; }
+  .cd-batch-card p { margin:2px 0; font-size:.9rem; color:var(--text-secondary); line-height:1.5; }
+  .cd-batch-card a { color:var(--accent); }
+  .cd-seats { font-size:.78rem; font-weight:600; padding:3px 10px; border-radius:999px; background:#e8f5e9; color:#2e7d32; white-space:nowrap; }
+  .cd-seats.low { background:#fff1e0; color:#a14a00; }
+  .cd-seats.none { background:#f3efe9; color:var(--text-secondary); }
+  .cd-form { margin:0; }
+  .cd-pick { border:0; padding:0; margin:12px 0 0; min-width:0; }
+  .cd-pick legend { font-weight:600; font-size:.92rem; padding:0; margin-bottom:6px; }
+  .cd-opt { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--border-color); border-radius:12px; padding:10px 12px; margin-bottom:8px; cursor:pointer; background:#fff; }
+  .cd-opt:has(input:checked) { border-color:var(--ink); background:var(--paper); }
+  .cd-opt input { margin-top:4px; flex:none; }
+  .cd-opt b { display:block; font-size:.95rem; line-height:1.3; }
+  .cd-opt small { display:block; color:var(--text-secondary); font-size:.8rem; line-height:1.4; }
+  .cd-coupon { margin:14px 0 0; }
+  .cd-coupon summary { cursor:pointer; font-size:.9rem; color:var(--accent); font-weight:600; list-style:none; }
+  .cd-coupon summary::-webkit-details-marker { display:none; }
+  .cd-coupon-row { display:flex; gap:8px; margin-top:8px; }
+  .cd-coupon-row input { flex:1; min-width:0; padding:11px 12px; border:1px solid var(--border-color); border-radius:10px; font:inherit; text-transform:uppercase; }
+  .cd-coupon-row .btn { width:auto; margin:0; padding:10px 18px; }
+  .cd-coupon-msg { font-size:.85rem; margin:8px 0 0; min-height:0; }
+  .cd-coupon-msg.ok { color:#2e7d32; } .cd-coupon-msg.bad { color:#b3261e; }
+  .cd-fixbar { display:none; }
+  @media (max-width:859px){
+    .cd-fixbar { display:flex; align-items:center; gap:12px; position:fixed; left:0; right:0; bottom:0; z-index:60; background:var(--bg-primary,#fff); border-top:1px solid var(--border-color); box-shadow:0 -8px 24px rgba(0,0,0,.08); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); transition:transform .2s ease; }
+    .cd-fixbar.off { transform:translateY(120%); }
+    .cd-fixbar .btn { margin-left:auto; white-space:nowrap; padding-left:22px; padding-right:22px; }
+    .cd-fixbar strong { display:block; font-size:1.2rem; line-height:1.2; }
+    .cd-fixbar small { display:block; font-size:.76rem; color:var(--text-secondary); }
+    body:has(.cd-fixbar) { padding-bottom:68px; }
+    body.cd-bar-on .float-stack { bottom:84px; }
+  }
 </style>
 
 <section class="section">
@@ -38,79 +117,273 @@
     <a class="cd-back" href="/courses">&larr; All courses</a>
 
     <div class="cd-grid">
-      <div class="cd-main">
-        <div><% if (course.level) { %><span class="cd-chip"><%= course.level %></span><% } %><% if (course.track) { %><span class="cd-chip"><%= course.track %></span><% } %></div>
+      <div class="cd-top">
+        <div>
+          <% if (course.is_live) { %><span class="cd-chip live">Live class</span><% } %>
+          <% if (course.level) { %><span class="cd-chip"><%= course.level %></span><% } %>
+          <% if (course.track) { %><span class="cd-chip"><%= course.track %></span><% } %>
+        </div>
         <h1><%= course.title %></h1>
         <% if (course.summary) { %><p class="cd-sum"><%= course.summary %></p><% } %>
-
-        <% if (flash === 'pending') { %><div class="cd-flash">We are still confirming your payment. If you have paid, wait a minute and refresh this page. Your lessons unlock automatically.</div><% } %>
-        <% if (flash === 'nopay') { %><div class="cd-flash">Online payment is not available right now. Please message us on WhatsApp and we will enrol you directly.</div><% } %>
-        <% if (flash === 'soon') { %><div class="cd-flash">Enrolment for this course has not opened yet. Join the waitlist and we will tell you first.</div><% } %>
-
-        <div class="cd-video">
-          <% if (course.trailer_embed) { %>
-            <iframe referrerpolicy="strict-origin-when-cross-origin" src="<%= course.trailer_embed %>" loading="lazy" allowfullscreen title="<%= course.title %> preview"></iframe>
-          <% } else if (course.thumbnail_url) { %>
-            <img src="<%= course.thumbnail_url %>" alt="<%= course.title %>">
-          <% } %>
+        <div class="cd-meta">
+          <% if (course.lesson_count) { %><span>🎬 <%= course.lesson_count %> lesson<%= course.lesson_count === 1 ? '' : 's' %><% if (course.total_minutes) { %> · <%= fm(course.total_minutes) %><% } %></span><% } %>
+          <% if (course.is_live && batches.length) { %><span>📅 Next batch: <%= batches[0].when || 'dates soon' %></span><% } %>
         </div>
 
+        <% if (Object.prototype.hasOwnProperty.call(FLASH, flash)) { %><div class="cd-flash" role="status"><%= FLASH[flash] %></div><% } %>
+
+        <% if (tr || course.thumbnail_url) { %>
+        <div class="cd-video">
+          <% if (course.thumbnail_url) { %><img class="cv-bg" src="<%= pic(course.thumbnail_url, 'w_80,c_limit') %>" alt="" aria-hidden="true"><img class="cv-main" src="<%= pic(course.thumbnail_url, 'w_1000,c_limit') %>" alt="<%= course.title %>" fetchpriority="high"><% } else { %><div class="cd-poster">🎨</div><% } %>
+          <% if (tr) { %><button type="button" class="cd-play-big" data-embed="<%= tr %>" data-title="<%= course.title %> preview" data-mode="replace" aria-label="Play the course preview"><span>▶</span></button><% } %>
+        </div>
+        <% } %>
+      </div>
+
+      <aside class="cd-side" id="enrol">
+        <div class="cd-box">
+          <% if (enrolled) { %>
+            <p class="cd-yes">✓ You are enrolled in this course</p>
+            <% if (progress && progress.total) { %>
+              <div class="cd-bar"><span style="width:<%= progress.percent %>%"></span></div>
+              <small style="color:var(--text-secondary);"><%= progress.done %> of <%= progress.total %> lessons done (<%= progress.percent %>%)</small>
+            <% } %>
+            <% if (myBatch) { %><p style="margin:10px 0 0; font-size:.9rem; color:var(--text-secondary);">Your batch: <b style="color:inherit;"><%= myBatch.title %></b><% if (myBatch.when) { %> · <%= myBatch.when %><% } %></p><% } %>
+            <a class="btn" href="/learn/<%= course.slug %>"><%= progress && progress.done ? 'Continue Learning' : (course.is_live && !course.lesson_count ? 'View Class Details' : 'Start Learning') %></a>
+          <% } else { %>
+            <% if (course.display_price) { %><div class="cd-pricebox"><span class="cd-price" id="cdPrice"><%= course.display_price %></span><span class="cd-was" id="cdWas" hidden></span></div><% } %>
+            <% if (course.sellable) { %>
+              <% if (loggedIn) { %>
+                <form class="cd-form" id="enrolForm" action="/courses/<%= course.slug %>/enrol" method="POST">
+                  <% if (course.is_live) { %>
+                    <fieldset class="cd-pick"><legend>Choose your batch</legend>
+                      <% course.open_batches.forEach(function (b, i) { %>
+                        <label class="cd-opt">
+                          <input type="radio" name="batch_id" value="<%= b.id %>" required <%= course.open_batches.length === 1 ? 'checked' : '' %>>
+                          <span><b><%= b.title %></b>
+                            <small><%= b.mode_label %><% if (b.when) { %> · <%= b.when %><% } %></small>
+                            <% if (b.schedule_text) { %><small><%= b.schedule_text %></small><% } %>
+                            <% if (b.seats_left !== null) { %><small><%= b.seats_left %> seat<%= b.seats_left === 1 ? '' : 's' %> left</small><% } %>
+                          </span>
+                        </label>
+                      <% }) %>
+                    </fieldset>
+                  <% } %>
+                  <% if (priced) { %>
+                    <details class="cd-coupon" <%= prefillCoupon ? 'open' : '' %>>
+                      <summary>Have a coupon code?</summary>
+                      <div class="cd-coupon-row">
+                        <input type="text" name="coupon_code" id="cdCoupon" maxlength="40" value="<%= prefillCoupon %>" placeholder="Enter code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Coupon code">
+                        <button type="button" class="btn btn-alt" id="cdApply">Apply</button>
+                      </div>
+                      <p class="cd-coupon-msg" id="cdCouponMsg" role="status" aria-live="polite"></p>
+                    </details>
+                  <% } %>
+                  <button class="btn" type="submit" id="cdSubmit" data-label="<%= priced ? 'Enrol Now' : (course.is_live ? 'Reserve My Seat' : 'Start Free Course') %>"><%= priced ? 'Enrol Now · ' + course.display_price : (course.is_live ? 'Reserve My Seat' : 'Start Free Course') %></button>
+                </form>
+                <% if (priced) { %><p class="cd-fine">Secure payment by Razorpay (UPI, cards, net banking)</p><% } %>
+              <% } else { %>
+                <p style="margin:6px 0 0; color:var(--text-secondary); font-size:.92rem;">Create a free account or log in to enrol. Your lessons stay in your account.</p>
+                <a class="btn" href="/account/signup?next=<%= encodeURIComponent('/courses/' + course.slug) %>">Create Account &amp; Enrol</a>
+                <a class="btn btn-alt" href="/account/login?next=<%= encodeURIComponent('/courses/' + course.slug) %>">I already have an account</a>
+              <% } %>
+            <% } else { %>
+              <p style="margin:6px 0 0; color:var(--text-secondary); font-size:.92rem;">
+                <% if (course.sell === 'full') { %>All seats in the current batch are taken. Join the waitlist and we will contact you about the next batch.
+                <% } else if (course.sell === 'coming_soon') { %><%= course.is_live ? 'The next batch will be announced soon.' : 'The lessons are being recorded.' %> Join the priority waitlist and we will contact you first.
+                <% } else { %>Enrolment opens soon. Join the priority waitlist and we will contact you first.<% } %>
+              </p>
+              <a class="btn" href="/courses#waitlist">Join the Waitlist</a>
+            <% } %>
+          <% } %>
+          <% if (waLink) { %><a class="btn btn-alt" href="<%= waLink %>" target="_blank" rel="noopener">💬 Ask a question on WhatsApp</a><% } %>
+          <ul class="cd-incl">
+            <% if (course.is_live) { %>
+              <li>📅 Live classes taught by the artist</li>
+              <li>📍 Online or in person at our Hyderabad studio</li>
+              <% if (course.lesson_count) { %><li>🎬 Plus <%= course.lesson_count %> video lesson<%= course.lesson_count === 1 ? '' : 's' %> and class notes</li><% } %>
+            <% } else { %>
+              <li>🎬 <%= course.lesson_count %> video lesson<%= course.lesson_count === 1 ? '' : 's' %><% if (course.total_minutes) { %> · <%= fm(course.total_minutes) %><% } %></li>
+              <li>♾️ Watch anytime, at your own pace</li>
+            <% } %>
+            <li>🖌️ Share your practice sketches and get the artist's feedback</li>
+            <% if (course.lesson_count) { %><li>🏆 Certificate when you finish every lesson</li><% } %>
+            <li>📱 Works on phone, tablet and laptop</li>
+          </ul>
+        </div>
+      </aside>
+
+      <div class="cd-rest">
         <% if (course.points.length) { %>
-          <div class="cd-sec"><h2>What you'll learn</h2>
+          <div class="cd-sec" style="margin-top:6px;"><h2>What you'll learn</h2>
             <ul class="cd-learn"><% course.points.forEach(pt => { %><li><%= pt %></li><% }) %></ul>
           </div>
         <% } %>
 
         <% if (course.description) { %><div class="cd-sec"><h2>About this course</h2><div class="cd-about"><%= course.description %></div></div><% } %>
 
+        <% if (course.is_live) { %>
+          <div class="cd-sec" id="batches"><h2>Upcoming batches</h2>
+            <% if (batches.length === 0) { %><p class="cd-note">The next batch will be announced soon. <a href="/courses#waitlist">Join the waitlist</a> to be told first.</p><% } %>
+            <% batches.forEach(function (b) { %>
+              <div class="cd-batch-card">
+                <div style="min-width:0; flex:1 1 240px;">
+                  <h3><%= b.title %></h3>
+                  <p><b style="color:inherit;"><%= b.mode_label %></b><% if (b.when) { %> · <%= b.when %><% } %></p>
+                  <% if (b.schedule_text) { %><p>🕒 <%= b.schedule_text %></p><% } %>
+                  <% if (b.mode === 'in_person' && b.venue) { %><p>📍 <%= b.venue %> · <a href="https://www.google.com/maps/search/?api=1&query=<%= encodeURIComponent(b.venue) %>" target="_blank" rel="noopener">Open in Maps</a></p><% } %>
+                  <% if (b.mode !== 'in_person') { %><p>🔗 The joining link is sent to you after you enrol.</p><% } %>
+                </div>
+                <% if (b.full) { %><span class="cd-seats none">Full</span>
+                <% } else if (b.seats_left !== null) { %><span class="cd-seats <%= b.seats_left <= 3 ? 'low' : '' %>"><%= b.seats_left %> seat<%= b.seats_left === 1 ? '' : 's' %> left</span>
+                <% } else { %><span class="cd-seats">Seats available</span><% } %>
+              </div>
+            <% }) %>
+          </div>
+        <% } %>
+
+        <% if (lessons.length || !course.is_live) { %>
         <div class="cd-sec">
-          <h2>Course content · <%= lessons.length %> lesson<%= lessons.length === 1 ? '' : 's' %></h2>
+          <h2><%= course.is_live ? 'Class notes and lessons' : 'Course content' %> · <%= lessons.length %> lesson<%= lessons.length === 1 ? '' : 's' %><% if (course.total_minutes) { %> · <%= fm(course.total_minutes) %><% } %></h2>
           <% if (lessons.length === 0) { %><p class="cd-note">Lessons are being recorded. <a href="/courses#waitlist">Join the waitlist</a> to be told first.</p><% } %>
           <% lessons.forEach((l, i) => { %>
             <div class="cd-lesson">
               <div class="cd-lh">
                 <span class="cd-num"><%= i + 1 %></span>
-                <h3><%= l.title %></h3>
-                <% if (enrolled) { %><span class="cd-tag">Unlocked</span><% } else if (l.is_free) { %><span class="cd-tag">Free preview</span><% } else { %><span class="cd-tag lock">🔒 Locked</span><% } %>
+                <div class="cd-lt">
+                  <h3><%= l.title %></h3>
+                  <% if (l.minutes || l.downloads) { %><span class="cd-lmeta"><% if (l.minutes) { %>⏱ <%= fm(l.minutes) %><% } %><% if (l.minutes && l.downloads) { %> · <% } %><% if (l.downloads) { %>📎 <%= l.downloads %> download<%= l.downloads === 1 ? '' : 's' %><% } %></span><% } %>
+                </div>
+                <% if (enrolled) { %><a class="cd-tag" href="/learn/<%= course.slug %>?lesson=<%= l.id %>">Open &rarr;</a><% } else if (l.is_free) { %><span class="cd-tag">Free preview</span><% } else { %><span class="cd-tag lock">🔒 Locked</span><% } %>
               </div>
-              <% if (l.embed) { %><div class="cd-video" style="margin-top:12px;"><iframe referrerpolicy="strict-origin-when-cross-origin" src="<%= l.embed %>" loading="lazy" allowfullscreen title="<%= l.title %>"></iframe></div><% } %>
+              <% if (l.embed) { %><button type="button" class="cd-play" data-embed="<%= l.embed %>" data-title="<%= l.title %>">▶ Watch free preview</button><% } %>
               <% if (l.description && (enrolled || l.is_free)) { %><p class="cd-note"><%= l.description %></p><% } %>
             </div>
           <% }) %>
         </div>
+        <% } %>
       </div>
-
-      <aside class="cd-side">
-        <div class="cd-box">
-          <% if (course.display_price) { %><p class="cd-price"><%= course.display_price %></p><% } %>
-          <% if (enrolled) { %>
-            <p style="margin:0; color:var(--text-secondary);">You are enrolled in this course.</p>
-            <a class="btn" href="/learn/<%= course.slug %>">Continue Learning</a>
-          <% } else if (course.buyable) { %>
-            <% if (loggedIn) { %>
-              <form action="/courses/<%= course.slug %>/enrol" method="POST">
-                <button class="btn" type="submit"><%= course.price_amount > 0 ? 'Enrol Now · ' + course.display_price : 'Start Free Course' %></button>
-              </form>
-              <% if (course.price_amount > 0) { %><p style="font-size:.8rem; color:var(--text-secondary); margin:10px 0 0; text-align:center;">Secure payment by Razorpay (UPI, cards, net banking)</p><% } %>
-            <% } else { %>
-              <p style="margin:0; color:var(--text-secondary); font-size:.92rem;">Create a free account or log in to enrol. Your paid lessons stay in your account.</p>
-              <a class="btn" href="/account/signup?next=<%= encodeURIComponent('/courses/' + course.slug) %>">Create Account &amp; Enrol</a>
-              <a class="btn btn-alt" href="/account/login?next=<%= encodeURIComponent('/courses/' + course.slug) %>">I already have an account</a>
-            <% } %>
-          <% } else { %>
-            <p style="margin:0; color:var(--text-secondary); font-size:.92rem;">Enrolment opens soon. Join the priority waitlist and we will contact you first.</p>
-            <a class="btn" href="/courses#waitlist">Join the Waitlist</a>
-          <% } %>
-          <ul class="cd-incl">
-            <li>🎬 <%= lessons.length %> video lesson<%= lessons.length === 1 ? '' : 's' %></li>
-            <li>♾️ Watch anytime, at your own pace</li>
-            <li>📱 Works on phone, tablet and laptop</li>
-            <li>🎨 Taught by the artist behind every portrait</li>
-          </ul>
-        </div>
-      </aside>
     </div>
   </div>
 </section>
+
+<div class="cd-fixbar" id="cdFixBar">
+  <% if (enrolled) { %>
+    <div><strong>You're enrolled</strong><small><%= progress && progress.total ? progress.percent + '% complete' : 'Your lessons are unlocked' %></small></div>
+    <a class="btn" href="/learn/<%= course.slug %>"><%= progress && progress.done ? 'Continue' : 'Start Learning' %></a>
+  <% } else if (canBuy) { %>
+    <div><strong id="cdFixPrice"><%= course.display_price || 'Enrol' %></strong><small><%= course.is_live ? 'Live class' : course.lesson_count + ' lesson' + (course.lesson_count === 1 ? '' : 's') %></small></div>
+    <a class="btn" href="#enrol"><%= priced ? 'Enrol Now' : (course.is_live ? 'Reserve My Seat' : 'Start Free') %></a>
+  <% } else { %>
+    <div><strong>Coming soon</strong><small>Be the first to know</small></div>
+    <a class="btn" href="/courses#waitlist">Join Waitlist</a>
+  <% } %>
+</div>
+
+<script type="application/ld+json">
+<%- safeJson({
+  "@context": "https://schema.org",
+  "@type": "Course",
+  "name": course.title,
+  "description": course.summary || course.description || course.title,
+  "image": course.thumbnail_url || undefined,
+  "provider": { "@type": "Organization", "name": settings.site_name, "sameAs": siteUrl },
+  "offers": course.buyable ? {
+    "@type": "Offer",
+    "priceCurrency": "INR",
+    "price": String(course.price_amount),
+    "availability": course.sellable ? "https://schema.org/InStock" : (course.sell === 'full' ? "https://schema.org/SoldOut" : "https://schema.org/PreOrder"),
+    "url": siteUrl + "/courses/" + course.slug
+  } : undefined,
+  "hasCourseInstance": (course.is_live && batches.length) ? batches.map(function (b) {
+    return {
+      "@type": "CourseInstance",
+      "name": b.title,
+      "courseMode": b.mode === 'in_person' ? "onsite" : "online",
+      "startDate": b.start_date || undefined,
+      "endDate": b.end_date || undefined,
+      "location": (b.mode === 'in_person' && b.venue) ? { "@type": "Place", "name": b.venue } : undefined
+    };
+  }) : undefined
+}) %>
+</script>
+
+<script>
+(function () {
+  var AUTOPLAY = /youtube\.com|player\.vimeo\.com/;
+  // Videos load only when someone presses play, so the page opens fast on a phone.
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-embed]') : null;
+    if (!b) return;
+    e.preventDefault();
+    var url = b.getAttribute('data-embed') || '';
+    if (AUTOPLAY.test(url)) url += (url.indexOf('?') > -1 ? '&' : '?') + 'autoplay=1';
+    var f = document.createElement('iframe');
+    f.src = url; f.title = b.getAttribute('data-title') || 'Video';
+    f.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture'); f.setAttribute('allowfullscreen', '');
+    f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    if (b.getAttribute('data-mode') === 'replace') {
+      var box = b.closest('.cd-video');
+      while (box.firstChild) box.removeChild(box.firstChild);
+      box.appendChild(f);
+    } else {
+      var holder = document.createElement('div');
+      holder.className = 'cd-video'; holder.style.marginTop = '12px';
+      holder.appendChild(f);
+      b.parentNode.insertBefore(holder, b.nextSibling);
+      b.hidden = true;
+    }
+  });
+
+  // The phone's bottom Enrol bar hides itself while the Enrol box is on screen.
+  var bar = document.getElementById('cdFixBar'), box = document.getElementById('enrol');
+  if (bar) {
+    if (box && 'IntersectionObserver' in window) {
+      new IntersectionObserver(function (en) {
+        var show = !en[0].isIntersecting;
+        bar.classList.toggle('off', !show);
+        document.body.classList.toggle('cd-bar-on', show);
+      }, { threshold: 0.2 }).observe(box);
+    } else { document.body.classList.add('cd-bar-on'); }
+  }
+
+  // Coupon: show the new price straight away. The server checks the code again when you press Enrol.
+  var form = document.getElementById('enrolForm'), apply = document.getElementById('cdApply');
+  if (form && apply) {
+    var input = document.getElementById('cdCoupon'), msg = document.getElementById('cdCouponMsg'), submit = document.getElementById('cdSubmit');
+    var priceEl = document.getElementById('cdPrice'), wasEl = document.getElementById('cdWas'), fixEl = document.getElementById('cdFixPrice');
+    var CSRF = '<%= typeof csrfToken !== "undefined" ? csrfToken : "" %>';
+    var firstPrice = priceEl ? priceEl.textContent : '';
+    var say = function (t, ok) { msg.textContent = t; msg.className = 'cd-coupon-msg ' + (ok ? 'ok' : 'bad'); };
+    var restore = function () {
+      if (priceEl) priceEl.textContent = firstPrice;
+      if (fixEl) fixEl.textContent = firstPrice;
+      if (wasEl) wasEl.hidden = true;
+      if (submit) submit.textContent = submit.getAttribute('data-label') + ' · ' + firstPrice;
+    };
+    var check = function () {
+      var code = input.value.trim();
+      if (!code) { restore(); say('', true); return; }
+      apply.disabled = true; say('Checking...', true);
+      var body = 'code=' + encodeURIComponent(code) + '&_csrf=' + encodeURIComponent(CSRF);
+      fetch('/courses/<%= course.slug %>/coupon', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' }, body: body })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d.valid) { restore(); say(d.message || 'That code is not valid.', false); return; }
+          if (priceEl) priceEl.textContent = d.final_text;
+          if (fixEl) fixEl.textContent = d.final_text;
+          if (wasEl) { wasEl.textContent = d.list_text; wasEl.hidden = false; }
+          if (submit) submit.textContent = (d.final === 0 ? 'Enrol for Free' : submit.getAttribute('data-label') + ' · ' + d.final_text);
+          say(d.message + (d.final === 0 ? ' · this course is free for you' : ' · you save ' + d.discount_text), true);
+        })
+        .catch(function () { say('Could not check the code right now. You can still press Enrol and we will check it then.', false); })
+        .then(function () { apply.disabled = false; });
+    };
+    apply.addEventListener('click', check);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); check(); } });
+    input.addEventListener('input', function () { if (wasEl && !wasEl.hidden) { restore(); say('', true); } });
+  }
+})();
+</script>
 
 <%- include('partials/footer') %>
