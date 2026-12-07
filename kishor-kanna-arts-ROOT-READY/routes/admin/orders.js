@@ -15,6 +15,7 @@ const { dispatchBlocked } = require('../../services/pure');
 const dashboard = require('../../services/dashboard');
 const invoiceSvc = require('../../services/invoice');
 const notifier = require('../../services/notifier');
+const { inr } = require('../../services/money');
 
 module.exports = function registerAdminOrdersRoutes(app) {
 
@@ -151,7 +152,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
       // The wallet credit and the coupon use this order had taken go back (once, however many times Cancelled is pressed).
       try {
         const back = await referral.releaseOrderCredits(db.normalize(await db.findById('orders', req.params.id)));
-        if (back.wallet) notice = `${(before && before.order_code) || 'The order'} cancelled. ₹${back.wallet} wallet credit was returned to the customer.`;
+        if (back.wallet) notice = `${(before && before.order_code) || 'The order'} cancelled. ${inr(back.wallet)} wallet credit was returned to the customer.`;
       } catch (e) {
         console.error('[order] could not give back wallet/coupon for order', req.params.id + ':', e.message);
         notice = 'The order was cancelled, but its wallet credit could not be returned automatically. Please check this customer.'; noticeWarn = true;
@@ -161,9 +162,9 @@ module.exports = function registerAdminOrdersRoutes(app) {
       try {
         const again = await referral.reclaimOrderCredits(db.normalize(await db.findById('orders', req.params.id)));
         if (again.walletShort) {
-          notice = `${before.order_code} is active again, but the customer has already spent the ₹${again.walletShort} wallet credit that came back when it was cancelled. Please check this order.`; noticeWarn = true;
+          notice = `${before.order_code} is active again, but the customer has already spent the ${inr(again.walletShort)} wallet credit that came back when it was cancelled. Please check this order.`; noticeWarn = true;
         } else if (again.wallet) {
-          notice = `${before.order_code} is active again. ₹${again.wallet} wallet credit was taken back from the customer's wallet.`;
+          notice = `${before.order_code} is active again. ${inr(again.wallet)} wallet credit was taken back from the customer's wallet.`;
         }
       } catch (e) {
         console.error('[order] could not take back wallet/coupon for order', req.params.id + ':', e.message);

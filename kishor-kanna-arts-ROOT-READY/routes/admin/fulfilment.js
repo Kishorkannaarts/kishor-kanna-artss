@@ -71,7 +71,7 @@ module.exports = function registerFulfilmentRoutes(app) {
     let giveBack = '';
     try {
       const back = await referral.releaseOrderCredits(order);
-      if (back.wallet) giveBack = ` Wallet credit of ₹${back.wallet} returned to the customer.`;
+      if (back.wallet) giveBack = ` Wallet credit of ${require('../../services/money').inr(back.wallet)} returned to the customer.`;
     } catch (e) {
       console.error('[order] could not give back wallet/coupon for', order.order_code + ':', e.message);
       giveBack = ' The wallet credit could not be returned automatically: please check this customer.';
