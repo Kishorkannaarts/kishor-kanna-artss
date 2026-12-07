@@ -16,8 +16,8 @@
  #styles .style-grid{display:grid;grid-auto-flow:row;grid-auto-columns:unset;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;overflow:visible;padding:4px 0}
  #styles .style-slider-arrow{display:none!important}
  #styles .style-card{padding:6px 6px 10px;border-radius:12px}
- #styles .style-card-name{margin-top:8px;font-size:.74rem;line-height:1.25}
- #styles .style-card-price{font-size:.68rem;min-height:0}
+ #styles .style-card-name{margin-top:8px;font-size:.78rem;line-height:1.25}
+ #styles .style-card-price{font-size:.75rem;min-height:0}
  #styles .style-card-desc,#styles .style-card-btn{display:none}
 }
 /* tablet + desktop: centred wrapping rows, 3 per row, 6 per row on wide screens */
@@ -41,7 +41,7 @@
           <a class="style-card reveal" href="<%= c.button_link %>">
             <img src="<%= c.image ? cld(c.image, 'c_limit,w_500,h_500') : 'https://placehold.co/500x500?text=' + encodeURIComponent(c.name) %>" alt="<%= c.name %>" loading="lazy" decoding="async">
             <span class="style-card-name"><%= c.name %></span>
-            <span class="style-card-price"><% if (c.starting_price) { %>From ₹<%= c.starting_price %><% } %></span>
+            <span class="style-card-price"><% if (c.starting_price) { %>From <%= typeof inr === 'function' ? inr(c.starting_price) : '₹' + c.starting_price %><% } %></span>
             <span class="style-card-desc"><%= c.description || '' %></span>
             <span class="btn btn-outline btn-sm style-card-btn"><%= c.button_text %></span>
           </a>

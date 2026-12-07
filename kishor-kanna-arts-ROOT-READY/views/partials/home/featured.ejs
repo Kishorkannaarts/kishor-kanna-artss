@@ -14,7 +14,7 @@
             <h3><a href="/portfolio/<%= a.id %>" style="color:inherit; text-decoration:none;"><%= a.title %></a></h3>
             <% if (a.description) { %><p><%= a.description %></p><% } %>
             <div class="card-footer">
-              <div class="meta"><% if (a.price) { %><span>From ₹<strong><%= a.price %></strong></span><% } %></div>
+              <div class="meta"><% if (a.price) { %><span>From <strong><%= typeof inr === 'function' ? inr(a.price) : '₹' + a.price %></strong></span><% } %></div>
               <a class="btn btn-sm btn-primary" href="/order?art_type=<%= encodeURIComponent(a.category || '') %>&size=<%= encodeURIComponent(a.size || '') %>&price=<%= encodeURIComponent(a.price || '') %>">Order Now</a>
             </div>
           </div>
