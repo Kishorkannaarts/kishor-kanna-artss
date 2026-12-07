@@ -281,16 +281,26 @@ function parseJsonField(v) {
 // Shared validity check used by both the live AJAX check and the final
 // server-side re-check on order submission — so a customer can never bypass
 // the rules by tampering with the client-side request.
-async function checkCoupon(codeRaw) {
+//
+// `scope` says where the code is being used: 'orders' (art orders, the default)
+// or 'courses' (Studio Academy). A coupon is saved with scope 'orders', 'courses'
+// or 'both'. Coupons saved before this existed have no scope and keep working on
+// art orders only, so an old FESTIVE20 code never starts discounting courses by surprise.
+// `reason` is a short machine word the pages use to pick their own wording.
+async function checkCoupon(codeRaw, scope = 'orders') {
   const code = String(codeRaw || '').trim().toUpperCase();
-  if (!code) return { valid: false, message: 'Enter a coupon code.' };
+  if (!code) return { valid: false, reason: 'empty', message: 'Enter a coupon code.' };
   const coupon = await db.findOne('coupons', { code });
-  if (!coupon || !coupon.active) return { valid: false, message: 'That coupon code is not valid.' };
+  if (!coupon || !coupon.active) return { valid: false, reason: 'invalid', message: 'That coupon code is not valid.' };
+  const where = (coupon.scope === 'courses' || coupon.scope === 'both') ? coupon.scope : 'orders';
+  if (where !== 'both' && where !== scope) {
+    return { valid: false, reason: 'scope', message: scope === 'courses' ? 'That coupon code is for art orders, not for courses.' : 'That coupon code is for courses, not for art orders.' };
+  }
   if (coupon.expires_at && new Date(coupon.expires_at) < new Date(new Date().toDateString())) {
-    return { valid: false, message: 'That coupon code has expired.' };
+    return { valid: false, reason: 'expired', message: 'That coupon code has expired.' };
   }
   if (coupon.max_uses && (coupon.used_count || 0) >= coupon.max_uses) {
-    return { valid: false, message: 'That coupon code has reached its usage limit.' };
+    return { valid: false, reason: 'limit', message: 'That coupon code has reached its usage limit.' };
   }
   return { valid: true, coupon };
 }
