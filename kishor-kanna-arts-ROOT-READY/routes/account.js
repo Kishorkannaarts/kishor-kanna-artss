@@ -353,5 +353,7 @@ module.exports = function registerAccountRoutes(app) {
       return res.status(404).send('Invoice not found.');
     }
     const artwork = order.artwork_id ? db.normalize(await db.findById('artworks', order.artwork_id)) : null;
-    res.render('account/invoice', { order, artwork });
+    // The same money lines as the artist's Orders page (what was received, what is still due).
+    const led = await require('../services/ledger').totalsForOrder(order.id).catch(() => null);
+    res.render('account/invoice', { order, artwork, mode: 'customer', money: require('../services/invoice').money(order, led) });
   }));};

@@ -8,6 +8,7 @@ const referral = require('../referral');
 const { FACE_LABELS, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, genOrderCode, getAllServices, getBuyableOriginal, getPricedCommission, commissionOverridePrice, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
 const { loginLimiter, trackLimiter, uploadLimiter } = require('../services/limiters');
 const pricing = require('../services/pricing');
+const invoiceSvc = require('../services/invoice');
 const trackauth = require('../services/trackauth');
 const { canonicalCountry } = require('../services/countries');
 
@@ -335,6 +336,18 @@ module.exports = function registerOrdersRoutes(app) {
   }));
 
   app.get('/track-order', (req, res) => res.render('track-order', { order: null, searched: false, presetOrderCode: req.query.order_code || '', otpNeeded: false, maskedEmail: '' }));
+
+  // The private invoice link the shop sends to a customer (by email or WhatsApp). No login is needed: the signature in
+  // the link is the proof (services/invoice.js). A wrong code, a wrong signature and a missing order all show the same
+  // "not found" page, so nobody can use this address to find out which order IDs exist.
+  app.get('/invoice/:code/:token', ah(async (req, res) => {
+    const order = db.normalize(await db.findOne('orders', { order_code: String(req.params.code || '').slice(0, 60) }));
+    if (!order || !invoiceSvc.isValidToken(order, req.params.token)) return res.status(404).render('404');
+    const led = await require('../services/ledger').totalsForOrder(order.id).catch(() => null);
+    const artwork = order.artwork_id ? db.normalize(await db.findById('artworks', order.artwork_id)) : null;
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+    res.render('account/invoice', { order, artwork, mode: 'public', money: invoiceSvc.money(order, led) });
+  }));
 
   // [P0] Render the tracking page; sensitive actions (confirm / request changes) need an emailed code
   // when the order has an email on file. Orders with no email keep the old phone-only behaviour.
