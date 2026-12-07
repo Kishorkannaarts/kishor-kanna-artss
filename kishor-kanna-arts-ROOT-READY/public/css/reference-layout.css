@@ -257,6 +257,8 @@
 @media(max-width:640px){.kk-f-main.kk-f-nonl{grid-template-columns:1fr 1fr}}
 
 /* Order tracking: when an order has been found, the search box folds away so the result is right at the top */
+/* the form sat in a column-flex card with auto side margins, so it shrank to about 230px with blank space on both sides; now it fills the card up to its 480px limit */
+.track-form{width:100%}
 .track-another{border:0}
 .track-another>summary{cursor:pointer;list-style:none;padding:12px 18px;font-weight:600;font-size:.92rem;color:var(--text-primary)}
 .track-another>summary::-webkit-details-marker{display:none}
