@@ -81,23 +81,8 @@
 </section>
 <% } %>
 
-<% if (videos && videos.length) { %>
-<section class="section">
-  <div class="container">
-    <h2>Watch Us Work</h2>
-    <div class="grid grid-3" style="margin-top:20px;">
-      <% videos.forEach(v => { %>
-        <div class="video-card">
-          <div style="aspect-ratio:16/9; border-radius:10px; overflow:hidden;">
-            <iframe referrerpolicy="strict-origin-when-cross-origin" src="<%= v.embed_url %>" title="<%= v.title %>" loading="lazy" frameborder="0" allowfullscreen style="width:100%; height:100%;"></iframe>
-          </div>
-          <p style="margin-top:8px; font-weight:600; font-size:0.9rem;"><%= v.title %></p>
-        </div>
-      <% }) %>
-    </div>
-  </div>
-</section>
-<% } %>
+<%# The same sliding video row as the home page (one place to look after), without the tinted background so the sections keep alternating. %>
+<%- include('partials/home/videos', { sec: { heading: 'Watch Us Work', sub: '' }, tint: false }) %>
 
 <% if (awards && awards.length) { %>
 <section class="section section-tint">
