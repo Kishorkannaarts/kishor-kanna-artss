@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const db = require('./db');
+const { inr } = require('./services/money');   // prices are written ₹1,500, the same as on the website
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
@@ -51,9 +52,9 @@ function getPolicies() {
 function servicePrices(s) {
   const out = [];
   if (s && s.prices && typeof s.prices === 'object') {
-    Object.keys(s.prices).forEach(size => { const v = clean(s.prices[size], 30); if (v) out.push(`${size}: Rs ${v.replace(/^[₹Rs.\s]+/i, '')}`); });
+    Object.keys(s.prices).forEach(size => { const v = clean(s.prices[size], 30); if (v) out.push(`${size}: ${inr(v)}`); });
   }
-  if (!out.length) Object.keys(s || {}).filter(k => /^price/i.test(k) && s[k]).forEach(k => out.push(`${k.replace(/^price_?/i, '').toUpperCase() || 'price'}: Rs ${clean(s[k], 30)}`));
+  if (!out.length) Object.keys(s || {}).filter(k => /^price/i.test(k) && s[k]).forEach(k => out.push(`${k.replace(/^price_?/i, '').toUpperCase() || 'price'}: ${inr(clean(s[k], 30))}`));
   return out.join(', ');
 }
 
@@ -88,7 +89,7 @@ async function getKnowledge() {
   if (sizes.length) lines.push(`Sizes offered: ${sizes.join(', ')}`);
   (cards || []).forEach(c => {
     if (c && c.art_type && (c.starting_price || c.description))
-      lines.push(`Style "${c.art_type}": ${c.starting_price ? 'starting price Rs ' + clean(c.starting_price, 20) + '. ' : ''}${clean(c.description, 200)}`);
+      lines.push(`Style "${c.art_type}": ${c.starting_price ? 'starting price ' + inr(clean(c.starting_price, 20)) + '. ' : ''}${clean(c.description, 200)}`);
   });
   (services || []).forEach(sv => {
     const title = clean(sv.title || sv.name, 80); if (!title) return;
@@ -99,7 +100,7 @@ async function getKnowledge() {
   if ((occasions || []).length) lines.push('Popular gift occasions: ' + occasions.map(o => o.name).join(', '));
   (offers || []).forEach(o => lines.push(`Current offer: ${clean(o.title, 100)}${o.discount_percent ? ' (' + o.discount_percent + '% off)' : ''}. ${clean(o.message, 200)}`));
   const aw = (artworks || []).filter(a => a && a.title).slice(0, 10)
-    .map(a => `${clean(a.title, 60)} (${clean(a.category, 30)}${a.price ? ', from Rs ' + clean(a.price, 15) : ''})`);
+    .map(a => `${clean(a.title, 60)} (${clean(a.category, 30)}${a.price ? ', from ' + inr(clean(a.price, 15)) : ''})`);
   if (aw.length) lines.push('Sample artworks in the portfolio: ' + aw.join('; '));
   const faqLines = (faqs || []).filter(f => f && f.question && f.answer).map(f => `Q: ${clean(f.question, 200)} A: ${clean(f.answer, 500)}`);
   const policies = getPolicies();
@@ -157,7 +158,7 @@ function fallbackAnswer(q, k) {
   // 2) topic answers from real data
   if (/price|cost|rate|how much|charges|budget/.test(ql)) {
     const parts = k.services.map(sv => { const p = servicePrices(sv); return p ? `${sv.title || sv.name}: ${p}` : ''; }).filter(Boolean);
-    const cp = k.cards.filter(c => c.starting_price).map(c => `${c.art_type} from Rs ${c.starting_price}`);
+    const cp = k.cards.filter(c => c.starting_price).map(c => `${c.art_type} from ${inr(c.starting_price)}`);
     if (parts.length) return 'Our prices — ' + parts.slice(0, 6).join('. ') + '. The exact price for your size shows on the Order page.';
     if (cp.length) return 'Starting prices — ' + cp.join(', ') + '. The exact price for your size shows on the Order page.';
   }

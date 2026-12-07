@@ -11,6 +11,7 @@
 
 const whatsapp = require('./whatsapp');
 const db = require('./db');
+const { inr } = require('./services/money');
 
 // Converts a customer-entered phone number into E.164 format, defaulting to
 // India (+91) since that's this business's customer base. Numbers that already
@@ -32,7 +33,7 @@ const EVENTS = {
   advance_requested: {
     template: 'kka_advance_requested',
     params: d => [d.name, d.order_code, d.amount, d.payment_link],
-    inapp: d => `Order ${d.order_code} confirmed — advance payment of ₹${d.amount} requested.`
+    inapp: d => `Order ${d.order_code} confirmed — advance payment of ${inr(d.amount)} requested.`
   },
   advance_paid: {
     template: 'kka_payment_confirmed',
@@ -42,7 +43,7 @@ const EVENTS = {
   balance_requested: {
     template: 'kka_balance_requested',
     params: d => [d.name, d.order_code, d.amount, d.payment_link],
-    inapp: d => `Your artwork for order ${d.order_code} is ready — balance payment of ₹${d.amount} requested.`
+    inapp: d => `Your artwork for order ${d.order_code} is ready — balance payment of ${inr(d.amount)} requested.`
   },
   balance_paid: {
     template: 'kka_payment_confirmed',

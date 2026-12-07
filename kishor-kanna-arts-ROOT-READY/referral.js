@@ -18,6 +18,7 @@
 // notify.js) so it can be required from server.js with a single line.
 
 const db = require('./db');
+const { inr } = require('./services/money');
 const mailer = require('./mailer');
 
 // ---------- Settings (with sensible defaults if admin hasn't set them) ----------
@@ -149,9 +150,9 @@ async function rewardIfEligible(customerId) {
     const s = await db.getAllSettings();
     mailer.sendMail({
       to: referrer.email,
-      subject: `You earned ₹${amount} in ${s.site_name} wallet credit! 🎉`,
+      subject: `You earned ${inr(amount)} in ${s.site_name} wallet credit! 🎉`,
       html: `Hi ${referrer.name},<br><br>Great news — your friend ${pending.referred_name || ''} just received their first order, ` +
-        `so we've added <b>₹${amount}</b> to your ${s.site_name} wallet.<br><br>` +
+        `so we've added <b>${inr(amount)}</b> to your ${s.site_name} wallet.<br><br>` +
         `Use it on your next order — just tick "Use my wallet balance" at checkout.<br><br>— ${s.site_name}`
     });
   }

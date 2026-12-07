@@ -17,9 +17,13 @@ const { processOutbox } = require('./services/outbox');
 const { generalLimiter } = require('./services/limiters');
 
 const app = express();
+// Variables the page templates assign to without declaring them (kept per page; see the global middleware below).
+const PAGE_VARS = ['pageTitle', 'pageDescription', 'pageImage', 'crumbs', 'activeTab', 'active'];
 // Icons/fonts/menu helpers used by the header, trust bar and promise strip views.
 app.locals.siteLayout = siteLayout;
 app.locals.homeConfig = homeConfig;
+// One way to write money in every page: ₹1,500 (see services/money.js).
+app.locals.inr = require('./services/money').inr;
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 
@@ -164,6 +168,11 @@ app.use(session({
 // Make site settings available to every view
 app.use(async (req, res, next) => {
   try {
+    // Page templates set these without declaring them (for example <% pageTitle = 'Track Order' %>). JavaScript then
+    // keeps such a value for the WHOLE server, so one page's description, picture, breadcrumbs or menu highlight could
+    // show up on the next page somebody opened (for example a link preview showing another artwork's photo). Declaring
+    // them here keeps each value inside its own page. tests/audit-fixes.test.js checks this list against every template.
+    PAGE_VARS.forEach((k) => { res.locals[k] = undefined; });
     res.locals.settings = await db.getAllSettings();
     // Admin-editable header menu + fonts (Admin > Site Layout).
     res.locals.navItems = siteLayout.getNav(res.locals.settings);
