@@ -642,6 +642,10 @@ a:hover { color: var(--color-gold); }
      process rather than a long vertical list. */
   .timeline {
     display: flex; grid-template-columns: none; overflow-x: auto;
+    /* Start at step 1. With "center" (the desktop setting) a row wider than the screen
+       is split evenly on both sides, and the part pushed off the left edge can never
+       be scrolled to, so steps 1 and 2 were missing on phones. */
+    justify-content: flex-start;
     scroll-snap-type: x proximity; gap: 14px; padding: 4px 2px 10px;
     scrollbar-width: none;
   }
