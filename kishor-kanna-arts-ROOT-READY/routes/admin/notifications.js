@@ -6,7 +6,7 @@ const { ah, requireAdmin } = require('../../services/helpers');
 const STATUS_LABEL = { sent: 'Sent (accepted by service)', failed: 'Failed', not_configured: 'Not set up', no_recipient: 'No address', pending: 'Waiting', sending: 'Sending' };
 const EVENT_LABEL = { advance_instructions: 'Order confirmed + advance instructions', payment_submitted: 'Payment details received', payment_verified: 'Payment verified',
   payment_rejected: 'Payment rejected', production_started: 'Artwork production started', balance_request: 'Artwork completed + balance request',
-  final_payment: 'Final payment confirmed', shipped: 'Order shipped', delivered: 'Order delivered' };
+  final_payment: 'Final payment confirmed', shipped: 'Order shipped', delivered: 'Order delivered', invoice: 'Invoice emailed' };
 
 // One row per message with its email and WhatsApp results side by side.
 function groupMessages(rows) {

@@ -13,6 +13,8 @@ const ledger = require('../../services/ledger');
 const originals = require('../../services/originals');
 const { dispatchBlocked } = require('../../services/pure');
 const dashboard = require('../../services/dashboard');
+const invoiceSvc = require('../../services/invoice');
+const notifier = require('../../services/notifier');
 
 module.exports = function registerAdminOrdersRoutes(app) {
 
@@ -540,6 +542,47 @@ module.exports = function registerAdminOrdersRoutes(app) {
     notify.notifyOrder('artwork_ready', order, data);
     res.redirect(order.flow_status ? '/admin/orders/' + order.id + '/flow' : '/admin/orders');
   }));
+  // ---- Invoice: see it, and send it to the customer ----
+  // The page is the same invoice the customer sees, with a "send" box on top that is hidden when printing.
+  // The customer opens it through a private link (/invoice/<order>/<signature>), so no account or login is needed.
+  app.get('/admin/orders/:id/invoice', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    const s = res.locals.settings || {};
+    const url = invoiceSvc.publicUrl(order, res.locals.siteUrl);
+    const led = await ledger.totalsForOrder(order.id).catch(() => null);
+    const artwork = order.artwork_id ? db.normalize(await db.findById('artworks', order.artwork_id)) : null;
+    let history = [];
+    try { history = invoiceSvc.historyOf(await notifier.listForOrder(order.id)); } catch (e) { console.error('[invoice] could not read the list of sent invoices:', e.message); }
+    res.render('account/invoice', {
+      order, artwork, mode: 'admin', money: invoiceSvc.money(order, led),
+      adminTools: {
+        email: order.email || '', phone: order.phone || '', waUrl: invoiceSvc.whatsappLink(order, url, s.site_name), linkUrl: url,
+        emailReady: mailer.isConfigured(), history,
+        ok: String(req.query.ok || '').slice(0, 300), err: String(req.query.err || '').slice(0, 300), csrfToken: res.locals.csrfToken
+      }
+    });
+  }));
+
+  app.post('/admin/orders/:id/invoice/email', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    const back = '/admin/orders/' + order.id + '/invoice';
+    const finish = (outcome) => res.redirect(back + '?' + (outcome.ok ? 'ok=' : 'err=') + encodeURIComponent(outcome.text));
+    if (!order.email) return finish(invoiceSvc.emailOutcome('no_recipient', ''));
+    const s = res.locals.settings || {};
+    const led = await ledger.totalsForOrder(order.id).catch(() => null);
+    const ctx = invoiceSvc.emailContext(order, { money: invoiceSvc.money(order, led), url: invoiceSvc.publicUrl(order, res.locals.siteUrl), siteName: s.site_name, contactEmail: s.contact_email, contactPhone: s.contact_phone });
+    // One click sends one email. The key makes a double-click (two requests within half a minute) send it only once.
+    const results = await notifier.sendEvent(order, 'invoice', ctx, { force: true, key: order.id + ':invoice:' + Math.floor(Date.now() / 30000) });
+    audit.log(req, 'order.invoice_emailed', 'order', order.id, { result: results.email || 'error' });
+    if (results.email === 'sent' && order.customer_id) {
+      db.insertOne('notifications', { customer_id: order.customer_id, message: 'Your invoice for order ' + order.order_code + ' was emailed to you.', link: '/account/invoice/' + order.id, read: false })
+        .catch((e) => console.error('[invoice] in-app notification failed:', e.message));
+    }
+    finish(invoiceSvc.emailOutcome(results.email, order.email));
+  }));
+
   // ---- Abandoned Order Recovery ----
   app.get('/admin/abandoned-orders', requireAdmin, ah(async (req, res) => {
     const mdb = await db.getDB();
