@@ -10,6 +10,14 @@
   <a href="/account/addresses" class="<%= _tab === 'addresses' ? 'active' : '' %>">Saved Addresses</a>
   <a href="/account/wishlist" class="<%= _tab === 'wishlist' ? 'active' : '' %>">Wishlist</a>
   <a href="/account/gift-reminders" class="<%= _tab === 'gift-reminders' ? 'active' : '' %>">Gift Reminders</a>
-  <a href="/account/referrals" class="<%= _tab === 'referrals' ? 'active' : '' %>">Referrals & Wallet<% if (typeof walletBalance !== 'undefined' && walletBalance > 0) { %> (₹<%= walletBalance %>)<% } %></a>
+  <a href="/account/referrals" class="<%= _tab === 'referrals' ? 'active' : '' %>">Referrals & Wallet<% if (typeof walletBalance !== 'undefined' && walletBalance > 0) { %> (<%= typeof inr === 'function' ? inr(walletBalance) : '₹' + walletBalance %>)<% } %></a>
   <a href="/account/notifications" class="<%= _tab === 'notifications' ? 'active' : '' %>">Notifications<% if (typeof unreadNotifCount !== 'undefined' && unreadNotifCount > 0) { %> (<%= unreadNotifCount %>)<% } %></a>
 </div>
+<script>
+  // On a phone the tabs are one row you can swipe. Bring the tab you are on into view (only the tab row moves, never the page).
+  (function () {
+    var n = document.querySelector('.account-nav'), a = n && n.querySelector('a.active');
+    if (!a || n.scrollWidth <= n.clientWidth) return;
+    n.scrollLeft = Math.max(0, a.getBoundingClientRect().left - n.getBoundingClientRect().left + n.scrollLeft - (n.clientWidth - a.offsetWidth) / 2);
+  })();
+</script>
