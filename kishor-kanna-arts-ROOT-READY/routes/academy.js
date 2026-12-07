@@ -5,6 +5,7 @@ const mailer = require('../mailer');
 const razorpay = require('../razorpay');
 const { loginLimiter } = require('../services/limiters');
 const courseAccess = require('../services/courses');
+const { inr } = require('../services/money');   // one money style on every page: ₹2,999
 const { COURSE_TRACKS, ah, csrfCheck, escapeHtml, isSpamBot, memoryUpload, requireAdmin, requireCustomer, slugify, uploadImage } = require('../services/helpers');
 
 const LEVELS = ['All levels', 'Beginner', 'Intermediate', 'Advanced'];
@@ -43,8 +44,8 @@ function decorate(c) {
   const amt = c.price_amount;
   c.buyable = amt !== null && amt !== undefined;
   c.display_price = c.buyable
-    ? (amt > 0 ? '₹' + amt.toLocaleString('en-IN') : 'Free')
-    : (/^\d[\d,]*$/.test(String(c.price || '').trim()) ? '₹' + String(c.price).trim() : (c.price || ''));
+    ? (amt > 0 ? inr(amt) : 'Free')
+    : (/^\d[\d,]*$/.test(String(c.price || '').trim()) ? inr(c.price) : (c.price || ''));
   c.points = String(c.learn_points || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 12);
   c.trailer_embed = lessonEmbedUrl(c.trailer_url);
   return c;

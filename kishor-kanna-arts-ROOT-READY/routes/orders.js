@@ -11,6 +11,7 @@ const pricing = require('../services/pricing');
 const invoiceSvc = require('../services/invoice');
 const trackauth = require('../services/trackauth');
 const { canonicalCountry } = require('../services/countries');
+const { inr } = require('../services/money');   // the notes saved on an order write money the same way as the website: ₹1,200
 
 // What the order form should say about the friend (referral) discount.
 // This is for DISPLAY only: the real price is always recomputed in POST /order,
@@ -208,14 +209,14 @@ module.exports = function registerOrdersRoutes(app) {
     // everywhere notes already do — admin, emails, tracking — with no schema change.
     const extraNoteParts = [];
     if (originalArtwork) extraNoteParts.push(`ORIGINAL ARTWORK: "${originalArtwork.title}" (ID ${originalArtwork.id})`);
-    if (frame === 'With Frame') extraNoteParts.push(`Frame: With Frame (+₹${framePrice})`);
-    if (wantsExpress) extraNoteParts.push(`EXPRESS PRIORITY (+₹${quote.expressFee})`);
-    if (wantsCustom) extraNoteParts.push(`CUSTOM REQUIREMENTS${quote.customFee ? ` (+₹${quote.customFee})` : ' — please review before starting'}`);
-    if (commissionRef) extraNoteParts.push(`Based on artwork: "${commissionRef.title}" (ID ${commissionRef.id})${basePriceOverride ? ` — artwork price ₹${basePriceOverride}` : ''}`);
+    if (frame === 'With Frame') extraNoteParts.push(`Frame: With Frame (+${inr(framePrice)})`);
+    if (wantsExpress) extraNoteParts.push(`EXPRESS PRIORITY (+${inr(quote.expressFee)})`);
+    if (wantsCustom) extraNoteParts.push(`CUSTOM REQUIREMENTS${quote.customFee ? ` (+${inr(quote.customFee)})` : ' — please review before starting'}`);
+    if (commissionRef) extraNoteParts.push(`Based on artwork: "${commissionRef.title}" (ID ${commissionRef.id})${basePriceOverride ? ` — artwork price ${inr(basePriceOverride)}` : ''}`);
     if (!originalArtwork && facesKey !== '1') extraNoteParts.push(`Faces: ${FACE_LABELS[facesKey]}`);
     if (occasion) extraNoteParts.push(`Occasion: ${occasion}`);
     if (!originalArtwork && !req.body.compressed_image_data && !req.file) extraNoteParts.push('NO REFERENCE PHOTO — ask the customer to send it');
-    extraNoteParts.push(`Delivery to ${country} (${quote.shippingZone}: +₹${quote.shippingCharge})`);
+    extraNoteParts.push(`Delivery to ${country} (${quote.shippingZone}: +${inr(quote.shippingCharge)})`);
     const notes = [extraNoteParts.join(' · '), req.body.notes].filter(Boolean).join(' — ');
 
     // Wallet redemption — never trust a client-submitted amount, only whether
