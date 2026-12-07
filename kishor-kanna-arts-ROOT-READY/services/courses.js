@@ -2,6 +2,7 @@
 const db = require('../db');
 const mailer = require('../mailer');
 const { escapeHtml } = require('./helpers');
+const { inr } = require('./money');
 
 // Flips an enrolment to paid (once) and emails the student + you.
 async function markEnrollmentPaid(enrollment, { siteName, siteUrl }) {
@@ -19,7 +20,7 @@ async function markEnrollmentPaid(enrollment, { siteName, siteUrl }) {
   });
   if (process.env.NOTIFY_EMAIL) {
     mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: 'New course enrolment',
-      html: `<p><b>${escapeHtml(customer.name)}</b> (${escapeHtml(customer.email)}) enrolled in <b>${escapeHtml(course.title)}</b>${enrollment.amount ? ' — ₹' + enrollment.amount : ''}.</p>` });
+      html: `<p><b>${escapeHtml(customer.name)}</b> (${escapeHtml(customer.email)}) enrolled in <b>${escapeHtml(course.title)}</b>${enrollment.amount ? ' — ' + inr(enrollment.amount) : ''}.</p>` });
   }
   return true;
 }
