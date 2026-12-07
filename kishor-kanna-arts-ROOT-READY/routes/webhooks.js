@@ -49,7 +49,8 @@ module.exports = function registerWebhooksRoutes(app) {
 
     try {
       // Course purchases: match the paid link to a pending enrolment and unlock it.
-      const enrolment = await db.findOne('course_enrollments', { payment_link_id: link.id });
+      // (a student who changed batch or coupon got a newer link; a payment on any of their links still counts)
+      const enrolment = await db.findOne('course_enrollments', { $or: [{ payment_link_id: link.id }, { payment_link_ids: link.id }] });
       if (enrolment) {
         await courseAccess.markEnrollmentPaid(enrolment, { siteName: res.locals.settings.site_name, siteUrl: res.locals.siteUrl });
         return res.json({ ok: true });

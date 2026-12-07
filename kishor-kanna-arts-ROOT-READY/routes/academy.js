@@ -1,55 +1,42 @@
-// Studio Academy: public Courses pages, paid enrolment (Razorpay), student player,
-// waitlist, and the admin course / lesson / student manager
+// Studio Academy: public Courses pages, enrolment (Razorpay, coupons, live batches), the student player
+// (progress, downloads, sketches with feedback), the waitlist, and the admin course / lesson / batch / student manager.
+// The plain rules (prices, seats, progress, download lines) live in services/courses.js so they can be tested on their own.
 const db = require('../db');
 const mailer = require('../mailer');
 const razorpay = require('../razorpay');
 const { loginLimiter } = require('../services/limiters');
 const courseAccess = require('../services/courses');
 const { inr } = require('../services/money');   // one money style on every page: ₹2,999
-const { COURSE_TRACKS, ah, csrfCheck, escapeHtml, isSpamBot, memoryUpload, requireAdmin, requireCustomer, slugify, uploadImage } = require('../services/helpers');
+const { COURSE_TRACKS, ah, checkCoupon, csrfCheck, escapeHtml, isSpamBot, memoryUpload, requireAdmin, requireCustomer, uploadImage } = require('../services/helpers');
+
+const { decorate, attachFacts, loadBatches, progressFor, parseResources, parseAmount, lessonEmbedUrl, priceAfterCoupon, cleanDate, istToday, decorateBatch, summarizeEnrollments, uniqueSlug } = courseAccess;
 
 const LEVELS = ['All levels', 'Beginner', 'Intermediate', 'Advanced'];
 
-// Turns a pasted video link into a safe embed URL (YouTube, Vimeo, Google Drive).
-function lessonEmbedUrl(url) {
-  url = String(url || '').trim();
-  if (!url) return null;
-  let m = url.match(/youtu\.be\/([A-Za-z0-9_-]{6,})/) || url.match(/[?&]v=([A-Za-z0-9_-]{6,})/) ||
-          url.match(/youtube\.com\/(?:shorts|embed)\/([A-Za-z0-9_-]{6,})/);
-  if (m) return `https://www.youtube.com/embed/${m[1]}?rel=0&playsinline=1`;
-  m = url.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/);
-  if (m) return `https://drive.google.com/file/d/${m[1]}/preview`;
-  m = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
-  if (m) return `https://player.vimeo.com/video/${m[1]}`;
-  return null;
-}
+// The private joining link of a live class is only ever shown to students who have paid.
+const publicBatch = ({ meeting_link, ...rest }) => rest;
 
-async function uniqueSlug(title, ignoreId) {
-  const base = slugify(title);
-  let slug = base, n = 2;
-  for (;;) {
-    const hit = await db.findOne('courses', { slug });
-    if (!hit || String(hit._id) === String(ignoreId)) return slug;
-    slug = `${base}-${n++}`;
+// Picture uploads must never end in the "something went wrong" page: a wrong file or a Cloudinary hiccup comes back as a short message.
+// tryUpload gives { url } (url is null when no picture was chosen) or { problem: 'type' | 'failed' }.
+async function tryUpload(file, folder) {
+  if (!file) return { url: null };
+  try {
+    const url = await uploadImage(file, folder);
+    return url ? { url } : { problem: 'failed' };
+  } catch (e) {
+    return { problem: e && e.message === 'INVALID_FILE_TYPE' ? 'type' : 'failed' };
   }
 }
-
-// price_amount: blank = not on sale yet (waitlist), 0 = free, >0 = paid in rupees.
-function parseAmount(v) {
-  const s = String(v == null ? '' : v).replace(/[^0-9]/g, '');
-  return s === '' ? null : parseInt(s, 10);
+// The upload step itself (multer) can refuse a file too: not a picture, or bigger than the limit.
+function takeFile(field, onProblem) {
+  const receive = memoryUpload.single(field);
+  return (req, res, next) => receive(req, res, err => {
+    if (!err) return next();
+    return onProblem(req, res, err.message === 'INVALID_FILE_TYPE' ? 'type' : 'failed');
+  });
 }
-
-function decorate(c) {
-  const amt = c.price_amount;
-  c.buyable = amt !== null && amt !== undefined;
-  c.display_price = c.buyable
-    ? (amt > 0 ? inr(amt) : 'Free')
-    : (/^\d[\d,]*$/.test(String(c.price || '').trim()) ? inr(c.price) : (c.price || ''));
-  c.points = String(c.learn_points || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 12);
-  c.trailer_embed = lessonEmbedUrl(c.trailer_url);
-  return c;
-}
+const PICTURE_TYPE_TEXT = 'That file is not a picture. Please use a JPG, PNG or WebP photo.';
+const PICTURE_FAIL_TEXT = 'The picture did not upload. Try a smaller photo.';
 
 // Course fields shared by the admin add + update forms
 function courseFields(body, track) {
@@ -58,6 +45,7 @@ function courseFields(body, track) {
     description: String(body.description || '').trim().slice(0, 5000),
     price_amount: parseAmount(body.price_amount),
     level: LEVELS.includes(body.level) ? body.level : 'All levels',
+    delivery: body.delivery === 'live' ? 'live' : 'recorded',
     trailer_url: lessonEmbedUrl(body.trailer_url) ? String(body.trailer_url).trim() : '',
     learn_points: String(body.learn_points || '').trim().slice(0, 1500),
     track
@@ -65,44 +53,86 @@ function courseFields(body, track) {
 }
 
 async function loadPublishedCourses() {
-  const courses = db.normalize(await db.find('courses', { status: 'published' }, { created_at: -1 }));
-  for (const c of courses) { decorate(c); c.lesson_count = await db.count('course_lessons', { course_id: c.id }); }
+  const courses = db.normalize(await db.find('courses', { status: 'published' }, { created_at: -1 })).map(decorate);
+  await attachFacts(courses);
+  courses.forEach(c => { c.batches = c.batches.map(publicBatch); c.open_batches = c.open_batches.map(publicBatch); });
   return courses;
 }
 
 const sess = req => (req.session && req.session.customerId) || null;
 const getEnrollment = (customerId, courseId) => db.findOne('course_enrollments', { customer_id: String(customerId), course_id: String(courseId), status: 'paid' });
+const orderedLessons = async courseId => db.normalize(await db.find('course_lessons', { course_id: String(courseId) }, { position: 1, created_at: 1 }));
 
 module.exports = function registerAcademyRoutes(app) {
 
   app.locals.COURSE_TRACKS = COURSE_TRACKS;
   app.locals.COURSE_LEVELS = LEVELS;
+  // small text helpers the course pages use (kept in one place: services/courses.js)
+  app.locals.formatMinutes = courseAccess.formatMinutes;
+  app.locals.prettyDate = courseAccess.prettyDate;
+  app.locals.isImageUrl = courseAccess.isImageUrl;
+  app.locals.resourcesToText = courseAccess.resourcesToText;
 
   // ======================= Public =======================
   app.get('/courses', ah(async (req, res) => {
-    res.render('courses', { submitted: false, error: null, courses: await loadPublishedCourses() });
+    const courses = await loadPublishedCourses();
+    // A signed-in student sees which courses they already own, with their progress.
+    const mine = {};
+    if (sess(req) && courses.length) {
+      const enrols = await db.find('course_enrollments', { customer_id: String(sess(req)), status: 'paid' }, { created_at: -1 });
+      enrols.forEach(e => {
+        const c = courses.find(x => x.id === String(e.course_id));
+        if (c) mine[c.id] = { percent: c.lesson_count ? Math.min(100, Math.round((e.completed || []).length / c.lesson_count * 100)) : 0 };
+      });
+    }
+    res.render('courses', { submitted: false, error: null, courses, mine });
   }));
 
   app.get('/courses/:slug', ah(async (req, res, next) => {
     const course = db.normalize(await db.findOne('courses', { slug: req.params.slug, status: 'published' }));
     if (!course) return next();
     decorate(course);
-    const enrolled = await courseAccess.isEnrolled(sess(req), course.id);
-    const lessons = db.normalize(await db.find('course_lessons', { course_id: course.id }, { position: 1, created_at: 1 }))
-      // Video links of locked lessons are never sent to the browser.
-      .map(l => ({ id: l.id, title: l.title, description: l.description, is_free: !!l.is_free, embed: (enrolled || l.is_free) ? l.embed_url : null }));
-    res.render('course-detail', { course, lessons, enrolled, loggedIn: !!sess(req), flash: req.query.msg || '' });
+    await attachFacts([course]);
+    course.batches = course.batches.map(publicBatch);
+    course.open_batches = course.open_batches.map(publicBatch);
+    const enrolment = sess(req) ? await getEnrollment(sess(req), course.id) : null;
+    const enrolled = !!enrolment;
+    const all = await orderedLessons(course.id);
+    // Video links of locked lessons are never sent to the browser. Only free previews carry one (loaded when clicked).
+    const lessons = all.map(l => ({
+      id: l.id, title: l.title, description: l.description, is_free: !!l.is_free,
+      minutes: parseInt(l.duration_min, 10) || 0, downloads: (l.resources || []).length, has_video: !!l.embed_url,
+      embed: (!enrolled && l.is_free) ? l.embed_url : null
+    }));
+    const progress = enrolled ? progressFor(all, enrolment) : null;
+    const myBatch = enrolled && enrolment.batch_id ? (course.batches.find(b => b.id === String(enrolment.batch_id)) || null) : null;
+    const batches = course.batches.filter(b => b.upcoming && !b.closed);
+    res.render('course-detail', {
+      course, lessons, enrolled, loggedIn: !!sess(req), flash: req.query.msg || '', prefillCoupon: String(req.query.coupon || '').slice(0, 40),
+      progress, batches, myBatch
+    });
+  }));
+
+  // Live price check for the coupon box on the course page. The real check is repeated when the student enrols.
+  app.post('/courses/:slug/coupon', ah(async (req, res) => {
+    const course = db.normalize(await db.findOne('courses', { slug: req.params.slug, status: 'published' }));
+    if (!course || !(course.price_amount > 0)) return res.json({ valid: false, message: 'This course does not need a coupon.' });
+    const r = await checkCoupon(req.body.code, 'courses');
+    if (!r.valid) return res.json({ valid: false, message: r.message });
+    const price = priceAfterCoupon(course.price_amount, r.coupon.discount_percent);
+    res.json({ valid: true, message: `Coupon applied: ${r.coupon.discount_percent}% off`, list: price.list, discount: price.discount, final: price.final,
+      list_text: inr(price.list), discount_text: inr(price.discount), final_text: price.final === 0 ? 'Free' : inr(price.final) });
   }));
 
   app.post('/courses/waitlist', loginLimiter, ah(async (req, res) => {
     const courses = await loadPublishedCourses();
-    if (isSpamBot(req)) return res.render('courses', { submitted: true, error: null, courses });
+    if (isSpamBot(req)) return res.render('courses', { submitted: true, error: null, courses, mine: {} });
     const name = String(req.body.name || '').trim().slice(0, 100);
     const email = String(req.body.email || '').toLowerCase().trim();
     const whatsapp = String(req.body.whatsapp || '').replace(/[^\d+]/g, '').slice(0, 16);
     const track = COURSE_TRACKS.includes(req.body.track) ? req.body.track : COURSE_TRACKS[0];
     if (!name || !/^\S+@\S+\.\S+$/.test(email)) {
-      return res.status(400).render('courses', { submitted: false, error: 'Please enter your name and a valid email.', courses });
+      return res.status(400).render('courses', { submitted: false, error: 'Please enter your name and a valid email.', courses, mine: {} });
     }
     const mdb = await db.getDB();
     const existing = await mdb.collection('course_waitlist').findOne({ email });
@@ -120,7 +150,7 @@ module.exports = function registerAcademyRoutes(app) {
           html: `<p><b>${escapeHtml(name)}</b> (${escapeHtml(email)}${whatsapp ? ', ' + escapeHtml(whatsapp) : ''}) — ${escapeHtml(track)}</p>` });
       }
     }
-    res.render('courses', { submitted: true, error: null, courses });
+    res.render('courses', { submitted: true, error: null, courses, mine: {} });
   }));
 
   // ======================= Enrolment / payment =======================
@@ -128,34 +158,69 @@ module.exports = function registerAcademyRoutes(app) {
     const course = db.normalize(await db.findOne('courses', { slug: req.params.slug, status: 'published' }));
     if (!course) return next();
     decorate(course);
+    await attachFacts([course]);
     const back = `/courses/${course.slug}`;
-    const customerId = sess(req);
-    if (!course.buyable) return res.redirect(`${back}?msg=soon`);
+    const customerId = String(sess(req));
     if (await courseAccess.isEnrolled(customerId, course.id)) return res.redirect(`/learn/${course.slug}`);
+    // Nothing to buy yet (no price, no lessons, no open batch): never take money for an empty course.
+    if (!course.sellable) return res.redirect(`${back}?msg=${course.sell === 'full' ? 'full' : 'soon'}`);
 
-    // Free course: unlock straight away
-    if (course.price_amount === 0) {
-      await db.insertOne('course_enrollments', { customer_id: String(customerId), course_id: course.id, status: 'paid', amount: 0, method: 'free', paid_at: new Date().toISOString() });
+    // A live class needs a batch that still has a free seat.
+    let batch = null;
+    if (course.is_live) {
+      batch = course.open_batches.find(b => b.id === String(req.body.batch_id || ''));
+      if (!batch) return res.redirect(`${back}?msg=pickbatch`);
+    }
+
+    // Optional coupon: checked again here, whatever the page showed.
+    let coupon = null;
+    let price = { list: course.price_amount, discount: 0, final: course.price_amount };
+    const codeRaw = String(req.body.coupon_code || '').trim().slice(0, 40);
+    if (codeRaw && course.price_amount > 0) {
+      const r = await checkCoupon(codeRaw, 'courses');
+      if (!r.valid) return res.redirect(`${back}?msg=coupon_${r.reason}&coupon=${encodeURIComponent(codeRaw)}`);
+      coupon = r.coupon;
+      price = priceAfterCoupon(course.price_amount, coupon.discount_percent);
+    }
+    const terms = { list_price: price.list, discount: price.discount, coupon_code: coupon ? coupon.code : null, batch_id: batch ? batch.id : null };
+    const mail = { siteName: res.locals.settings.site_name, siteUrl: res.locals.siteUrl };
+    const pending = await db.findOne('course_enrollments', { customer_id: customerId, course_id: course.id, status: 'pending' });
+
+    // Free (a free course, or a coupon that takes the whole price off): unlock straight away.
+    if (price.final === 0) {
+      if (coupon && !(await courseAccess.claimCouponUse(coupon.code))) return res.redirect(`${back}?msg=coupon_limit&coupon=${encodeURIComponent(codeRaw)}`);
+      const row = { amount: 0, method: 'free', ...terms, coupon_counted: !!coupon };
+      let e;
+      if (pending) { await db.updateById('course_enrollments', String(pending._id), row); e = { ...pending, ...row }; }
+      else e = await db.insertOne('course_enrollments', { customer_id: customerId, course_id: course.id, status: 'pending', ...row });
+      await courseAccess.markEnrollmentPaid(e, mail);
       return res.redirect(`/learn/${course.slug}?welcome=1`);
     }
 
     if (!razorpay.isConfigured()) return res.redirect(`${back}?msg=nopay`);
 
-    // Reuse an open payment link for the same price instead of creating duplicates
-    let pending = await db.findOne('course_enrollments', { customer_id: String(customerId), course_id: course.id, status: 'pending' });
-    if (pending && pending.payment_link_url && pending.amount === course.price_amount) return res.redirect(pending.payment_link_url);
+    // Reuse an open payment link when nothing has changed (same price, batch and coupon) instead of creating duplicates.
+    if (pending && pending.payment_link_url && pending.amount === price.final &&
+        (pending.batch_id || null) === terms.batch_id && (pending.coupon_code || null) === terms.coupon_code) {
+      return res.redirect(pending.payment_link_url);
+    }
 
     const customer = await db.findById('customers', customerId);
-    const pendingId = pending ? String(pending._id) : (await db.insertOne('course_enrollments', { customer_id: String(customerId), course_id: course.id, status: 'pending', amount: course.price_amount, method: 'razorpay' })).id;
+    const row = { amount: price.final, method: 'razorpay', ...terms, coupon_counted: false };
+    let pendingId;
+    if (pending) { pendingId = String(pending._id); await db.updateById('course_enrollments', pendingId, row); }
+    else pendingId = (await db.insertOne('course_enrollments', { customer_id: customerId, course_id: course.id, status: 'pending', ...row })).id;
     try {
+      // Every link made for this enrolment is remembered, so a payment on an older link still unlocks the course.
+      const oldIds = [...new Set([pending && pending.payment_link_id, ...((pending && pending.payment_link_ids) || [])].filter(Boolean))];
       const link = await razorpay.createPaymentLink({
-        amount: course.price_amount,
-        description: `Course: ${course.title}`,
+        amount: price.final,
+        description: `Course: ${course.title}${coupon ? ' (coupon ' + coupon.code + ')' : ''}`,
         name: customer.name, phone: customer.phone || undefined, email: customer.email,
-        referenceId: `course-${pendingId}`.slice(0, 40),
+        referenceId: `course-${pendingId}-${oldIds.length + 1}`.slice(0, 40),
         callbackUrl: `${res.locals.siteUrl}/courses/${course.slug}/enrol/return`
       });
-      await db.updateById('course_enrollments', pendingId, { amount: course.price_amount, payment_link_id: link.id, payment_link_url: link.short_url });
+      await db.updateById('course_enrollments', pendingId, { payment_link_id: link.id, payment_link_url: link.short_url, payment_link_ids: [...oldIds, link.id] });
       return res.redirect(link.short_url);
     } catch (e) {
       console.error('[courses] payment link failed:', e.message);
@@ -169,11 +234,14 @@ module.exports = function registerAcademyRoutes(app) {
     const course = db.normalize(await db.findOne('courses', { slug: req.params.slug }));
     if (!course) return next();
     const pending = await db.findOne('course_enrollments', { customer_id: String(sess(req)), course_id: course.id, status: 'pending' });
-    if (pending && pending.payment_link_id) {
-      const link = await razorpay.fetchPaymentLink(pending.payment_link_id).catch(() => null);
-      if (link && link.status === 'paid') {
-        await courseAccess.markEnrollmentPaid(pending, { siteName: res.locals.settings.site_name, siteUrl: res.locals.siteUrl });
-        return res.redirect(`/learn/${course.slug}?welcome=1`);
+    const linkIds = pending ? [...new Set([...((pending.payment_link_ids) || []), pending.payment_link_id].filter(Boolean))].reverse() : [];
+    if (pending && linkIds.length) {
+      for (const id of linkIds) {
+        const link = await razorpay.fetchPaymentLink(id).catch(() => null);
+        if (link && link.status === 'paid') {
+          await courseAccess.markEnrollmentPaid(pending, { siteName: res.locals.settings.site_name, siteUrl: res.locals.siteUrl });
+          return res.redirect(`/learn/${course.slug}?welcome=1`);
+        }
       }
       return res.redirect(`/courses/${course.slug}?msg=pending`);
     }
@@ -184,29 +252,51 @@ module.exports = function registerAcademyRoutes(app) {
   // ======================= Student area =======================
   app.get('/account/courses', requireCustomer, ah(async (req, res) => {
     const enrols = db.normalize(await db.find('course_enrollments', { customer_id: String(sess(req)), status: 'paid' }, { created_at: -1 }));
+    const today = istToday();
     const courses = [];
     for (const e of enrols) {
       const c = db.normalize(await db.findById('courses', e.course_id));
-      if (c) { decorate(c); c.lesson_count = await db.count('course_lessons', { course_id: c.id }); courses.push(c); }
+      if (!c) continue;
+      decorate(c);
+      const lessons = await orderedLessons(c.id);
+      c.lesson_count = lessons.length;
+      c.progress = progressFor(lessons, e);
+      c.minutes_total = lessons.reduce((a, l) => a + (parseInt(l.duration_min, 10) || 0), 0);
+      const b = e.batch_id ? await db.findById('course_batches', e.batch_id) : null;
+      c.my_batch = b ? publicBatch(decorateBatch(db.normalize(b), 0, today)) : null;
+      courses.push(c);
     }
     res.render('account/my-courses', { courses });
   }));
 
+  // What the player page shows. Used for a real student and for the owner's preview (no enrolment).
+  async function learnPage(course, enrollment, query, { preview }) {
+    const lessons = await orderedLessons(course.id);
+    const prog = progressFor(lessons, enrollment);
+    const wanted = lessons.find(l => l.id === query.lesson);
+    const current = wanted || lessons.find(l => l.id === prog.resume_id) || lessons[0] || null;
+    // Remember where the student is, so "Continue" opens the same lesson next time.
+    if (!preview && wanted && enrollment && enrollment.last_lesson_id !== wanted.id) {
+      try { await db.updateById('course_enrollments', String(enrollment._id), { last_lesson_id: wanted.id }); } catch (e) { /* not worth failing the page */ }
+    }
+    const titles = Object.fromEntries(lessons.map(l => [l.id, l.title]));
+    const submissions = ((enrollment && enrollment.submissions) || []).map((sb, i) => ({ ...sb, idx: i, lesson_title: titles[sb.lesson_id] || '' })).reverse();
+    const b = enrollment && enrollment.batch_id ? await db.findById('course_batches', enrollment.batch_id) : null;
+    return {
+      course, lessons, current, welcome: !!query.welcome, msg: query.msg || '',
+      completed: prog.completed, done: prog.done, percent: prog.percent, certificateReady: prog.finished,
+      submissions, batch: b ? decorateBatch(db.normalize(b), 0, istToday()) : null,
+      preview: !!preview, base: preview ? `/admin/courses/${course.id}/preview` : `/learn/${course.slug}`
+    };
+  }
+
   app.get('/learn/:slug', requireCustomer, ah(async (req, res, next) => {
     const course = db.normalize(await db.findOne('courses', { slug: req.params.slug }));
     if (!course) return next();
-    if (!(await courseAccess.isEnrolled(sess(req), course.id))) return res.redirect(`/courses/${course.slug}`);
-    const lessons = db.normalize(await db.find('course_lessons', { course_id: course.id }, { position: 1, created_at: 1 }));
-    const current = lessons.find(l => l.id === req.query.lesson) || lessons[0] || null;
+    decorate(course);
     const enrollment = await getEnrollment(sess(req), course.id);
-    const completed = (enrollment.completed || []).map(String);
-    const done = lessons.filter(l => completed.includes(l.id)).length;
-    res.render('learn', {
-      course, lessons, current, welcome: !!req.query.welcome, msg: req.query.msg || '',
-      completed, done, percent: lessons.length ? Math.round(done / lessons.length * 100) : 0,
-      certificateReady: lessons.length > 0 && done === lessons.length,
-      submissions: (enrollment.submissions || []).slice().reverse()
-    });
+    if (!enrollment) return res.redirect(`/courses/${course.slug}`);
+    res.render('learn', await learnPage(course, enrollment, req.query, { preview: false }));
   }));
 
   // Mark a lesson complete / not complete
@@ -215,8 +305,7 @@ module.exports = function registerAcademyRoutes(app) {
     if (!course) return next();
     const enrollment = await getEnrollment(sess(req), course.id);
     if (!enrollment) return res.redirect(`/courses/${course.slug}`);
-    const lessonsAll = await db.find('course_lessons', { course_id: course.id }, { position: 1, created_at: 1 });
-    const ordered = db.normalize(lessonsAll);
+    const ordered = await orderedLessons(course.id);
     const idx = ordered.findIndex(l => l.id === req.params.lid);
     if (idx >= 0) {
       const mdb = await db.getDB();
@@ -233,7 +322,8 @@ module.exports = function registerAcademyRoutes(app) {
   }));
 
   // Student uploads a practice sketch for you to review
-  app.post('/learn/:slug/submissions', requireCustomer, memoryUpload.single('sketch'), csrfCheck, ah(async (req, res, next) => {
+  const sketchProblem = (req, res, kind) => res.redirect(`/learn/${encodeURIComponent(req.params.slug)}?msg=${kind === 'type' ? 'badfile' : 'uploadfail'}#sketches`);
+  app.post('/learn/:slug/submissions', requireCustomer, takeFile('sketch', sketchProblem), csrfCheck, ah(async (req, res, next) => {
     const course = db.normalize(await db.findOne('courses', { slug: req.params.slug }));
     if (!course) return next();
     const enrollment = await getEnrollment(sess(req), course.id);
@@ -241,8 +331,9 @@ module.exports = function registerAcademyRoutes(app) {
     const back = `/learn/${course.slug}`;
     if (!req.file) return res.redirect(`${back}?msg=nofile#sketches`);
     if ((enrollment.submissions || []).length >= 30) return res.redirect(`${back}?msg=toomany#sketches`);
-    const url = await uploadImage(req.file, 'course-sketches');
-    if (!url) return res.redirect(`${back}?msg=uploadfail#sketches`);
+    const up = await tryUpload(req.file, 'course-sketches');
+    if (up.problem) return sketchProblem(req, res, up.problem);
+    const url = up.url;
     const mdb = await db.getDB();
     await mdb.collection('course_enrollments').updateOne({ _id: enrollment._id }, { $push: { submissions: {
       url, note: String(req.body.note || '').trim().slice(0, 200), lesson_id: String(req.body.lesson_id || ''), created_at: new Date().toISOString()
@@ -250,7 +341,7 @@ module.exports = function registerAcademyRoutes(app) {
     if (process.env.NOTIFY_EMAIL) {
       const customer = await db.findById('customers', sess(req));
       mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: 'New student sketch submitted',
-        html: `<p><b>${escapeHtml(customer ? customer.name : 'A student')}</b> uploaded a practice sketch for <b>${escapeHtml(course.title)}</b>.</p><p><a href="${url}">View sketch</a></p>` });
+        html: `<p><b>${escapeHtml(customer ? customer.name : 'A student')}</b> uploaded a practice sketch for <b>${escapeHtml(course.title)}</b>.</p><p><a href="${url}">View sketch</a> · <a href="${res.locals.siteUrl}/admin/course-students?filter=feedback">Reply with feedback</a></p>` });
     }
     res.redirect(`${back}?msg=sketchok#sketches`);
   }));
@@ -278,36 +369,78 @@ module.exports = function registerAcademyRoutes(app) {
   }));
 
   // ======================= Admin: courses =======================
+  // A plain-words list of what is still missing before a course can sell.
+  function readiness(course, lessonCount, batches) {
+    const openBatches = batches.filter(b => b.open).length;
+    const checks = [];
+    checks.push(course.buyable
+      ? { ok: true, text: `Price is set: ${course.display_price}` }
+      : { ok: false, text: 'No price yet. Visitors see the waitlist instead of an Enrol button.' });
+    if (course.is_live) {
+      checks.push(openBatches > 0
+        ? { ok: true, text: `${openBatches} batch${openBatches === 1 ? ' is' : 'es are'} open with seats left` }
+        : { ok: false, text: 'No open batch with a free seat. Add a batch below, or open a closed one.' });
+    } else {
+      checks.push(lessonCount > 0
+        ? { ok: true, text: `${lessonCount} lesson${lessonCount === 1 ? '' : 's'} added` }
+        : { ok: false, text: 'No lessons yet. Nobody can enrol until you add the first lesson.' });
+    }
+    checks.push(course.status === 'published'
+      ? { ok: true, text: 'Published on the website' }
+      : { ok: false, text: 'Still a draft, so it is hidden from the website. Set Status to Published and save.' });
+    return checks;
+  }
+
   app.get('/admin/courses', requireAdmin, ah(async (req, res) => {
     const courses = db.normalize(await db.find('courses', {}, { created_at: -1 })).map(decorate);
-    const counts = {}, students = {};
-    for (const c of courses) {
-      counts[c.id] = await db.count('course_lessons', { course_id: c.id });
-      students[c.id] = await db.count('course_enrollments', { course_id: c.id, status: 'paid' });
-    }
-    res.render('admin/courses', { courses, counts, students });
+    await attachFacts(courses);
+    const stats = summarizeEnrollments(await db.find('course_enrollments', {}));
+    const notes = {};
+    courses.forEach(c => {
+      if (c.status !== 'published') return;
+      if (!c.buyable) notes[c.id] = 'Published, but no price is set, so visitors see the waitlist.';
+      else if (!c.sellable) notes[c.id] = c.is_live ? 'Published, but no open batch with a free seat, so nobody can enrol yet.' : 'Published, but it has no lessons yet, so visitors see "Coming soon". Add a lesson to start selling.';
+    });
+    res.render('admin/courses', { courses, stats, notes, error: req.query.error || '' });
   }));
 
-  app.post('/admin/courses/add', requireAdmin, memoryUpload.single('thumbnail'), csrfCheck, ah(async (req, res) => {
+  // A refused cover picture on the "new course" form: nothing is created yet, so go back to the list with a message and the owner tries again.
+  app.post('/admin/courses/add', requireAdmin, takeFile('thumbnail', (req, res, kind) => res.redirect('/admin/courses?error=' + encodeURIComponent('The course was not created. ' + (kind === 'type' ? PICTURE_TYPE_TEXT : PICTURE_FAIL_TEXT)))), csrfCheck, ah(async (req, res) => {
     const title = String(req.body.title || '').trim().slice(0, 120);
     if (!title) return res.redirect('/admin/courses');
-    const thumb = await uploadImage(req.file, 'courses');
+    const up = await tryUpload(req.file, 'courses');
     const r = await db.insertOne('courses', {
       title, slug: await uniqueSlug(title), ...courseFields(req.body, COURSE_TRACKS.includes(req.body.track) ? req.body.track : ''),
-      thumbnail_url: thumb || null,
+      thumbnail_url: up.url || null,
       status: 'draft'
     });
-    res.redirect(r && r.id ? `/admin/courses/${r.id}` : '/admin/courses');
+    if (!(r && r.id)) return res.redirect('/admin/courses');
+    // The course is created either way; if the cover did not upload, say so on its page.
+    res.redirect(`/admin/courses/${r.id}` + (up.problem ? '?error=' + encodeURIComponent('The course was created, but the cover picture did not upload. ' + (up.problem === 'type' ? PICTURE_TYPE_TEXT : PICTURE_FAIL_TEXT)) : ''));
   }));
 
   app.get('/admin/courses/:id', requireAdmin, ah(async (req, res, next) => {
     const course = db.normalize(await db.findById('courses', req.params.id));
     if (!course) return next();
-    const lessons = db.normalize(await db.find('course_lessons', { course_id: course.id }, { position: 1, created_at: 1 }));
-    res.render('admin/course-edit', { course, lessons, error: req.query.error || null });
+    decorate(course);
+    const lessons = await orderedLessons(course.id);
+    const batches = await loadBatches(course.id);
+    const stats = summarizeEnrollments(await db.find('course_enrollments', { course_id: course.id }))[course.id] || { students: 0, income: 0, completed: 0, to_review: 0, pending: 0 };
+    res.render('admin/course-edit', {
+      course, lessons, batches, stats, checks: readiness(course, lessons.length, batches),
+      error: req.query.error || null, msg: req.query.msg || ''
+    });
   }));
 
-  app.post('/admin/courses/:id/update', requireAdmin, memoryUpload.single('thumbnail'), csrfCheck, ah(async (req, res) => {
+  // The owner's own look at the student player: every lesson open, nothing saved.
+  app.get('/admin/courses/:id/preview', requireAdmin, ah(async (req, res, next) => {
+    const course = db.normalize(await db.findById('courses', req.params.id));
+    if (!course) return next();
+    decorate(course);
+    res.render('learn', await learnPage(course, null, req.query, { preview: true }));
+  }));
+
+  app.post('/admin/courses/:id/update', requireAdmin, takeFile('thumbnail', (req, res, kind) => res.redirect(`/admin/courses/${encodeURIComponent(req.params.id)}?error=` + encodeURIComponent('Nothing was saved. ' + (kind === 'type' ? PICTURE_TYPE_TEXT : PICTURE_FAIL_TEXT)))), csrfCheck, ah(async (req, res) => {
     const title = String(req.body.title || '').trim().slice(0, 120);
     if (!title) return res.redirect(`/admin/courses/${req.params.id}`);
     const set = {
@@ -315,62 +448,154 @@ module.exports = function registerAcademyRoutes(app) {
       ...courseFields(req.body, COURSE_TRACKS.includes(req.body.track) ? req.body.track : ''),
       status: req.body.status === 'published' ? 'published' : 'draft'
     };
-    const thumb = await uploadImage(req.file, 'courses');
-    if (thumb) set.thumbnail_url = thumb;
+    const up = await tryUpload(req.file, 'courses');
+    if (up.url) set.thumbnail_url = up.url;
     await db.updateById('courses', req.params.id, set);
-    res.redirect(`/admin/courses/${req.params.id}`);
+    // Everything else is saved; only the new cover picture is missing.
+    if (up.problem) return res.redirect(`/admin/courses/${req.params.id}?error=` + encodeURIComponent('Your changes are saved, but the new cover picture did not upload. ' + (up.problem === 'type' ? PICTURE_TYPE_TEXT : PICTURE_FAIL_TEXT)));
+    res.redirect(`/admin/courses/${req.params.id}?msg=saved`);
   }));
 
   app.post('/admin/courses/:id/delete', requireAdmin, ah(async (req, res) => {
     const mdb = await db.getDB();
     await mdb.collection('course_lessons').deleteMany({ course_id: req.params.id });
+    await mdb.collection('course_batches').deleteMany({ course_id: req.params.id });
     await db.deleteById('courses', req.params.id);
     res.redirect('/admin/courses');
   }));
 
   // ======================= Admin: lessons =======================
+  const clampInt = (v, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : 0; };
   const lessonFields = body => ({
     title: String(body.title || '').trim().slice(0, 120) || 'Untitled lesson',
     description: String(body.description || '').trim().slice(0, 2000),
     video_url: String(body.video_url || '').trim(), embed_url: lessonEmbedUrl(body.video_url),
-    is_free: body.is_free === 'on'
+    is_free: body.is_free === 'on',
+    duration_min: clampInt(body.duration_min, 0, 600) || null,
+    resources: parseResources(body.resources_text)
   });
-  const badLink = (res, id) => res.redirect(`/admin/courses/${id}?error=` + encodeURIComponent('Use a YouTube, Vimeo or Google Drive video link.'));
+  const lessonError = (res, id, text) => res.redirect(`/admin/courses/${id}?error=` + encodeURIComponent(text));
+  // A lesson needs a supported video link, or (for a notes-only lesson) some notes or downloads.
+  const lessonProblem = f => {
+    if (f.video_url && !f.embed_url) return 'Use a YouTube, Vimeo or Google Drive video link.';
+    if (!f.video_url && !f.description && !f.resources.length) return 'Add a video link, or at least some notes or a download for this lesson.';
+    return '';
+  };
+  // An optional picture upload becomes one more download line.
+  async function withUploadedImage(f, req) {
+    if (!req.file) return { f };
+    const up = await tryUpload(req.file, 'course-downloads');
+    if (up.problem) return { problem: up.problem === 'type' ? PICTURE_TYPE_TEXT : PICTURE_FAIL_TEXT };
+    if (f.resources.length < courseAccess.MAX_RESOURCES) f.resources.push({ label: String(req.body.resource_image_label || '').trim().slice(0, 80) || 'Reference image', url: up.url });
+    return { f };
+  }
+  const lessonPictureProblem = (req, res, kind) => lessonError(res, req.params.id, kind === 'type' ? PICTURE_TYPE_TEXT : PICTURE_FAIL_TEXT);
 
-  app.post('/admin/courses/:id/lessons/add', requireAdmin, ah(async (req, res) => {
-    const f = lessonFields(req.body);
-    if (!f.embed_url) return badLink(res, req.params.id);
+  app.post('/admin/courses/:id/lessons/add', requireAdmin, takeFile('resource_image', lessonPictureProblem), csrfCheck, ah(async (req, res) => {
+    const up = await withUploadedImage(lessonFields(req.body), req);
+    if (up.problem) return lessonError(res, req.params.id, up.problem);
+    const f = up.f;
+    const problem = lessonProblem(f);
+    if (problem) return lessonError(res, req.params.id, problem);
     const existing = await db.count('course_lessons', { course_id: req.params.id });
-    await db.insertOne('course_lessons', { course_id: req.params.id, ...f, position: parseInt(req.body.position) || existing + 1 });
-    res.redirect(`/admin/courses/${req.params.id}`);
+    const r = await db.insertOne('course_lessons', { course_id: req.params.id, ...f, position: existing + 1 });
+    res.redirect(`/admin/courses/${req.params.id}?msg=lesson_added#lsn-${r.id}`);
   }));
 
-  app.post('/admin/courses/:id/lessons/:lid/update', requireAdmin, ah(async (req, res) => {
-    const f = lessonFields(req.body);
-    if (!f.embed_url) return badLink(res, req.params.id);
-    await db.updateById('course_lessons', req.params.lid, { ...f, position: parseInt(req.body.position) || 1 });
-    res.redirect(`/admin/courses/${req.params.id}`);
+  app.post('/admin/courses/:id/lessons/:lid/update', requireAdmin, takeFile('resource_image', lessonPictureProblem), csrfCheck, ah(async (req, res) => {
+    const up = await withUploadedImage(lessonFields(req.body), req);
+    if (up.problem) return lessonError(res, req.params.id, up.problem);
+    const f = up.f;
+    const problem = lessonProblem(f);
+    if (problem) return lessonError(res, req.params.id, problem);
+    await db.updateById('course_lessons', req.params.lid, f);   // the order is changed with the up / down buttons
+    res.redirect(`/admin/courses/${req.params.id}?msg=lesson_saved#lsn-${req.params.lid}`);
+  }));
+
+  // Writes 1, 2, 3 ... as the lesson order (only for lessons whose number changed).
+  async function renumberLessons(courseId, list) {
+    for (let k = 0; k < list.length; k++) if (list[k].position !== k + 1) await db.updateById('course_lessons', list[k].id, { position: k + 1 });
+  }
+
+  app.post('/admin/courses/:id/lessons/:lid/move', requireAdmin, ah(async (req, res) => {
+    const list = await orderedLessons(req.params.id);
+    const i = list.findIndex(l => l.id === req.params.lid);
+    const j = req.body.dir === 'up' ? i - 1 : i + 1;
+    if (i >= 0 && j >= 0 && j < list.length) [list[i], list[j]] = [list[j], list[i]];
+    await renumberLessons(req.params.id, list);
+    res.redirect(`/admin/courses/${req.params.id}#lsn-${req.params.lid}`);
   }));
 
   app.post('/admin/courses/:id/lessons/:lid/delete', requireAdmin, ah(async (req, res) => {
     await db.deleteById('course_lessons', req.params.lid);
-    res.redirect(`/admin/courses/${req.params.id}`);
+    await renumberLessons(req.params.id, await orderedLessons(req.params.id));
+    res.redirect(`/admin/courses/${req.params.id}?msg=lesson_deleted#lessons`);
+  }));
+
+  // ======================= Admin: live batches =======================
+  const batchFields = body => {
+    const start = cleanDate(body.start_date);
+    let end = cleanDate(body.end_date);
+    if (end && start && end < start) end = '';
+    const link = String(body.meeting_link || '').trim();
+    const seats = parseInt(body.seats, 10);
+    return {
+      title: String(body.title || '').trim().slice(0, 100) || 'Live class',
+      mode: body.mode === 'in_person' ? 'in_person' : 'online',
+      start_date: start, end_date: end,
+      schedule_text: String(body.schedule_text || '').trim().slice(0, 160),
+      venue: String(body.venue || '').trim().slice(0, 300),
+      meeting_link: /^https?:\/\/[^\s<>"']+$/i.test(link) ? link.slice(0, 500) : '',
+      seats: seats > 0 ? Math.min(seats, 10000) : null,
+      status: body.status === 'closed' ? 'closed' : 'open'
+    };
+  };
+
+  app.post('/admin/courses/:id/batches/add', requireAdmin, ah(async (req, res) => {
+    const f = batchFields(req.body);
+    if (!f.start_date) return lessonError(res, req.params.id, 'Please pick the start date of the batch.');
+    await db.insertOne('course_batches', { course_id: req.params.id, ...f });
+    res.redirect(`/admin/courses/${req.params.id}?msg=batch_added#batches`);
+  }));
+
+  app.post('/admin/courses/:id/batches/:bid/update', requireAdmin, ah(async (req, res) => {
+    const f = batchFields(req.body);
+    if (!f.start_date) return lessonError(res, req.params.id, 'Please pick the start date of the batch.');
+    await db.updateById('course_batches', req.params.bid, f);
+    res.redirect(`/admin/courses/${req.params.id}?msg=batch_saved#batches`);
+  }));
+
+  app.post('/admin/courses/:id/batches/:bid/delete', requireAdmin, ah(async (req, res) => {
+    await db.deleteById('course_batches', req.params.bid);
+    res.redirect(`/admin/courses/${req.params.id}?msg=batch_deleted#batches`);
   }));
 
   // ======================= Admin: students =======================
   app.get('/admin/course-students', requireAdmin, ah(async (req, res) => {
     const enrols = db.normalize(await db.find('course_enrollments', {}, { created_at: -1 }));
     const courses = db.normalize(await db.find('courses', {}, { created_at: -1 }));
+    const batches = db.normalize(await db.find('course_batches', {}, { start_date: 1 }));
     const cById = Object.fromEntries(courses.map(c => [c.id, c]));
+    const bById = Object.fromEntries(batches.map(b => [b.id, b]));
     const ids = [...new Set(enrols.map(e => e.customer_id))].filter(Boolean);
     let custs = [];
     try { custs = db.normalize(await db.find('customers', { _id: { $in: ids.map(i => new db.ObjectId(i)) } }, { created_at: -1 })); } catch { custs = []; }
     const uById = Object.fromEntries(custs.map(c => [c.id, c]));
     const lessonTotals = {};
     for (const c of courses) lessonTotals[c.id] = await db.count('course_lessons', { course_id: c.id });
-    const rows = enrols.map(e => ({ ...e, student: uById[e.customer_id] || null, course: cById[e.course_id] || null,
-      done: (e.completed || []).length, total: lessonTotals[e.course_id] || 0 }));
-    res.render('admin/course-students', { rows, courses, msg: req.query.msg || '' });
+    let rows = enrols.map(e => ({
+      ...e, student: uById[e.customer_id] || null, course: cById[e.course_id] || null, batch: bById[e.batch_id] || null,
+      done: (e.completed || []).length, total: lessonTotals[e.course_id] || 0,
+      submissions: (e.submissions || []).map((sb, idx) => ({ ...sb, idx })).reverse()
+    }));
+    const toReview = rows.reduce((n, r) => n + (r.status === 'paid' ? r.submissions.filter(sb => !(sb.feedback && sb.feedback.text)).length : 0), 0);
+    const filter = req.query.filter === 'feedback' ? 'feedback' : '';
+    const courseId = cById[req.query.course] ? String(req.query.course) : '';
+    if (courseId) rows = rows.filter(r => String(r.course_id) === courseId);
+    if (filter === 'feedback') rows = rows.filter(r => r.status === 'paid' && r.submissions.some(sb => !(sb.feedback && sb.feedback.text)));
+    const upcoming = batches.filter(b => (b.end_date || b.start_date || '9999') >= istToday())
+      .map(b => ({ id: b.id, course_id: b.course_id, label: `${(cById[b.course_id] || {}).title || 'Course'} · ${b.title}${b.start_date ? ' (' + courseAccess.prettyDate(b.start_date) + ')' : ''}` }));
+    res.render('admin/course-students', { rows, courses, msg: req.query.msg || '', filter, courseId, toReview, upcoming });
   }));
 
   app.post('/admin/course-students/grant', requireAdmin, ah(async (req, res) => {
@@ -378,15 +603,44 @@ module.exports = function registerAcademyRoutes(app) {
     const customer = await db.findOne('customers', { email });
     const course = await db.findById('courses', req.body.course_id);
     if (!customer || !course) return res.redirect('/admin/course-students?msg=' + encodeURIComponent('No account with that email yet. Ask them to create an account first, then try again.'));
+    // Optional batch (live classes): only accepted when it belongs to this course.
+    let batchId = null;
+    if (req.body.batch_id) {
+      const b = await db.findById('course_batches', req.body.batch_id);
+      if (b && String(b.course_id) === String(course._id)) batchId = String(b._id);
+    }
+    const mail = { siteName: res.locals.settings.site_name, siteUrl: res.locals.siteUrl };
     const existing = await db.findOne('course_enrollments', { customer_id: String(customer._id), course_id: String(course._id) });
     if (existing) {
-      await courseAccess.markEnrollmentPaid(existing, { siteName: res.locals.settings.site_name, siteUrl: res.locals.siteUrl });
-      await db.updateById('course_enrollments', String(existing._id), { status: 'paid' });
+      if (batchId && !existing.batch_id) { await db.updateById('course_enrollments', String(existing._id), { batch_id: batchId }); existing.batch_id = batchId; }
+      await courseAccess.markEnrollmentPaid(existing, mail);
     } else {
-      const e = await db.insertOne('course_enrollments', { customer_id: String(customer._id), course_id: String(course._id), status: 'pending', amount: parseAmount(req.body.amount) || 0, method: 'manual' });
-      await courseAccess.markEnrollmentPaid(e, { siteName: res.locals.settings.site_name, siteUrl: res.locals.siteUrl });
+      const e = await db.insertOne('course_enrollments', { customer_id: String(customer._id), course_id: String(course._id), status: 'pending', amount: parseAmount(req.body.amount) || 0, method: 'manual', batch_id: batchId });
+      await courseAccess.markEnrollmentPaid(e, mail);
     }
     res.redirect('/admin/course-students?msg=' + encodeURIComponent('Access granted.'));
+  }));
+
+  // The artist's reply to one practice sketch. The student gets an email and a message in their account.
+  app.post('/admin/course-students/:id/feedback', requireAdmin, ah(async (req, res) => {
+    const stay = req.body.filter === 'feedback' ? '&filter=feedback' : '';
+    const done = (text, anchor) => res.redirect('/admin/course-students?msg=' + encodeURIComponent(text) + stay + (anchor || ''));
+    const enrol = await db.findById('course_enrollments', req.params.id);
+    const i = parseInt(req.body.idx, 10);
+    const sb = enrol && Array.isArray(enrol.submissions) && Number.isInteger(i) ? enrol.submissions[i] : null;
+    if (!sb || sb.created_at !== req.body.at) return done('That sketch could not be found. Refresh the page and try again.');
+    const text = String(req.body.text || '').trim().slice(0, 1500);
+    if (!text) return done('Write your feedback first, then press Send.');
+    const first = !(sb.feedback && sb.feedback.text);
+    const mdb = await db.getDB();
+    await mdb.collection('course_enrollments').updateOne({ _id: enrol._id }, { $set: { [`submissions.${i}.feedback`]: { text, at: new Date().toISOString() } } });
+    if (first) {
+      // Only the first reply is sent to the student; fixing a typo later just updates the text on their page.
+      const customer = await db.findById('customers', enrol.customer_id);
+      const course = await db.findById('courses', enrol.course_id);
+      courseAccess.notifySketchFeedback({ customer, course, text, siteName: res.locals.settings.site_name, siteUrl: res.locals.siteUrl });
+    }
+    done(first ? 'Feedback sent to the student.' : 'Feedback updated.', `#sk-${req.params.id}-${i}`);
   }));
 
   app.post('/admin/course-students/:id/revoke', requireAdmin, ah(async (req, res) => {
