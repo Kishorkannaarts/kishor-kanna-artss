@@ -21,18 +21,80 @@
   .totals .grand td { border-top: 2px solid #221a16; font-weight: 700; font-size: 1.05rem; }
   .print-bar { text-align: right; margin-bottom: 20px; }
   .btn { background: #b5451b; color: #fff; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; text-decoration: none; display: inline-block; }
+  .totals .due td { font-weight: 700; color: #b5451b; }
   .footnote { margin-top: 32px; font-size: 0.8rem; color: #6b6058; text-align: center; }
+  /* Only the shop owner sees this box (Admin > Orders > Invoice). It never prints and the customer never gets it. */
+  .send-box { border: 1px solid #e5ded6; background: #fbf7f2; border-radius: 12px; padding: 16px 18px; margin: 0 0 26px; }
+  .send-box h2 { margin: 0 0 10px; font-size: 1.05rem; }
+  .send-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .send-actions form { margin: 0; }
+  .btn-off { background: #e5ded6; color: #6b6058; cursor: default; }
+  .send-note { margin: 10px 0 0; font-size: 0.82rem; color: #6b6058; line-height: 1.5; word-break: break-word; }
+  .flash { padding: 9px 12px; border-radius: 8px; font-size: 0.9rem; margin-bottom: 12px; line-height: 1.45; }
+  .flash.ok { background: #e7f4ea; color: #1d5b2c; }
+  .flash.warn { background: #fdecea; color: #8a2a1c; }
+  .send-history { margin: 8px 0 0; padding-left: 18px; font-size: 0.82rem; color: #6b6058; line-height: 1.5; }
+  /* Phones: the header stacks (so the invoice number is not cut in two) and the send buttons are easy to tap. */
+  @media (max-width: 520px) {
+    body { margin: 20px auto; padding: 0 16px; }
+    .invoice-head { flex-direction: column; gap: 14px; }
+    .invoice-meta { text-align: left; }
+    .send-actions { flex-direction: column; align-items: stretch; }
+    .send-actions .btn { display: block; width: 100%; box-sizing: border-box; text-align: center; padding: 11px 14px; }
+  }
   @media print {
-    .print-bar { display: none; }
+    .print-bar, .send-box { display: none; }
     body { margin: 0; max-width: none; }
   }
 </style>
 </head>
 <body>
+  <%
+    // Who is looking: 'customer' (logged in, from their account), 'public' (the private link in an email or WhatsApp message)
+    // or 'admin' (the shop owner, with the "send" box). A page that passes nothing is the customer's own invoice, as before.
+    var _mode = (typeof mode !== 'undefined' && mode) ? mode : 'customer';
+    var _tools = (_mode === 'admin' && typeof adminTools !== 'undefined' && adminTools) ? adminTools : null;
+    // One number style for every amount on the page: ₹2,500 and ₹1,25,000 (Indian grouping). An empty price shows a dash.
+    var _inr = function (n) { var v = Number(n == null || n === '' ? 0 : n); return '₹' + (isFinite(v) ? v.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : String(n)); };
+    var _amt = function (n) { return n ? _inr(n) : '—'; };
+    var _money = (typeof money !== 'undefined' && money) ? money : null;
+  %>
   <div class="print-bar">
-    <a class="btn" href="/account/dashboard" style="background:transparent; color:#b5451b; border:1px solid #b5451b; margin-right:8px;">Back to Orders</a>
+    <% if (_mode === 'admin') { %><a class="btn" href="/admin/orders" style="background:transparent; color:#b5451b; border:1px solid #b5451b; margin-right:8px;">Back to Orders</a>
+    <% } else if (_mode === 'customer') { %><a class="btn" href="/account/dashboard" style="background:transparent; color:#b5451b; border:1px solid #b5451b; margin-right:8px;">Back to Orders</a><% } %>
     <button class="btn" type="button" id="printBtn">Print / Save as PDF</button>
   </div>
+
+  <% if (_tools) { %>
+  <div class="send-box">
+    <h2>Send this invoice to <%= order.name %></h2>
+    <% if (_tools.ok) { %><div class="flash ok">✔ <%= _tools.ok %></div><% } %>
+    <% if (_tools.err) { %><div class="flash warn">⚠ <%= _tools.err %></div><% } %>
+    <% if (_tools.email && !_tools.emailReady) { %><div class="flash warn">⚠ Email is not set up on your website yet, so the Email button cannot send. WhatsApp and Copy link work without it.</div><% } %>
+    <div class="send-actions">
+      <% if (_tools.email) { %>
+        <form method="POST" action="/admin/orders/<%= order.id %>/invoice/email" id="emailInvoiceForm" data-msg="Email this invoice to <%= _tools.email %>?">
+          <input type="hidden" name="_csrf" value="<%= _tools.csrfToken %>">
+          <button class="btn" type="submit">✉ Email invoice</button>
+        </form>
+      <% } else { %><span class="btn btn-off">✉ No email on this order</span><% } %>
+      <% if (_tools.waUrl) { %><a class="btn" id="waInvoiceLink" target="_blank" rel="noopener" href="<%= _tools.waUrl %>">💬 Send on WhatsApp</a>
+      <% } else { %><span class="btn btn-off">💬 No phone number</span><% } %>
+      <button class="btn" type="button" id="copyLinkBtn" data-link="<%= _tools.linkUrl %>">🔗 Copy invoice link</button>
+    </div>
+    <p class="send-note">
+      <% if (_tools.email) { %>The email goes to <strong><%= _tools.email %></strong>. <% } %>
+      <% if (_tools.waUrl) { %>WhatsApp opens a chat with <strong><%= _tools.phone %></strong> and the message is already written; you only press Send. <% } %>
+      The link opens this invoice for the customer without a login.
+    </p>
+    <% if (_tools.history && _tools.history.length) { %>
+      <p class="send-note" style="margin-top:12px;"><strong>Sent so far</strong></p>
+      <ul class="send-history">
+        <% _tools.history.forEach(function (h) { %><li><%= h.when %> · <%= h.to %> · <%= h.label %><% if (h.error) { %> (<%= h.error %>)<% } %></li><% }) %>
+      </ul>
+    <% } %>
+  </div>
+  <% } %>
 
   <div class="invoice-head">
     <div>
@@ -66,7 +128,7 @@
     <tr>
       <td><%= order.art_type %><% if (order.coupon_code) { %><br><small>Coupon applied: <%= order.coupon_code %></small><% } %></td>
       <td><%= order.size %></td>
-      <td style="text-align:right;">₹<%= order.estimated_price || '—' %></td>
+      <td style="text-align:right;"><%= _amt(order.estimated_price) %></td>
     </tr>
   </table>
 
@@ -74,12 +136,22 @@
 
   <table class="totals">
     <% if (order.advance_amount) { %>
-      <tr><td>Advance <%= order.advance_paid ? '(Paid)' : '(Pending)' %></td><td style="text-align:right;">₹<%= order.advance_amount %></td></tr>
+      <tr><td>Advance <%= order.advance_paid ? '(Paid)' : '(Pending)' %></td><td style="text-align:right;"><%= _inr(order.advance_amount) %></td></tr>
     <% } %>
     <% if (order.balance_amount) { %>
-      <tr><td>Balance <%= order.balance_paid ? '(Paid)' : '(Pending)' %></td><td style="text-align:right;">₹<%= order.balance_amount %></td></tr>
+      <tr><td>Balance <%= order.balance_paid ? '(Paid)' : '(Pending)' %></td><td style="text-align:right;"><%= _inr(order.balance_amount) %></td></tr>
     <% } %>
-    <tr class="grand"><td>Total</td><td style="text-align:right;">₹<%= order.estimated_price || '—' %></td></tr>
+    <tr class="grand"><td>Total</td><td style="text-align:right;"><%= _amt(order.estimated_price) %></td></tr>
+    <% if (_money && _money.total > 0) { %>
+      <tr><td>Received</td><td style="text-align:right;"><%= _inr(_money.received) %></td></tr>
+      <% if (_money.cancelled) { %>
+        <tr class="due"><td colspan="2">This order was cancelled.</td></tr>
+      <% } else if (_money.due > 0) { %>
+        <tr class="due"><td>Balance due</td><td style="text-align:right;"><%= _inr(_money.due) %></td></tr>
+      <% } else { %>
+        <tr class="due"><td>Paid in full</td><td style="text-align:right;">✓</td></tr>
+      <% } %>
+    <% } %>
   </table>
 
   <% var _showCoa = order.order_type === 'original' || ['Customer Confirmed', 'Delivered'].includes(order.status); %>
@@ -105,10 +177,39 @@
 
   <p class="footnote">This is a computer-generated invoice from <%= settings.site_name %>. For any questions, contact <%= settings.contact_email %>.</p>
   <script>
-    // The site's security settings block "onclick" written inside the button, so the button is wired here instead.
+    // The site's security settings block "onclick" written inside the button, so the buttons are wired here instead.
     (function () {
       var b = document.getElementById('printBtn');
       if (b) b.addEventListener('click', function () { window.print(); });
+
+      <% if (_tools) { %>
+      // Shop owner only: ask before emailing the customer, and stop a second click while it is sending.
+      var f = document.getElementById('emailInvoiceForm');
+      if (f) f.addEventListener('submit', function (e) {
+        if (!window.confirm(f.getAttribute('data-msg') || 'Email this invoice?')) { e.preventDefault(); return; }
+        var send = f.querySelector('button');
+        if (send) { send.disabled = true; send.textContent = 'Sending…'; }
+      });
+
+      // Shop owner only: copy the customer's private invoice link.
+      var c = document.getElementById('copyLinkBtn');
+      if (c) c.addEventListener('click', function () {
+        var link = c.getAttribute('data-link') || '';
+        var label = c.textContent;
+        function done() { c.textContent = '✔ Link copied'; setTimeout(function () { c.textContent = label; }, 2500); }
+        function fallback() {
+          var t = document.createElement('textarea');
+          t.value = link; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+          document.body.appendChild(t); t.select();
+          var ok = false;
+          try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+          document.body.removeChild(t);
+          if (ok) done(); else window.prompt('Copy this link:', link);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, fallback);
+        else fallback();
+      });
+      <% } %>
     })();
   </script>
 </body>
