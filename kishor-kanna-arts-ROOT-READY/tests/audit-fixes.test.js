@@ -130,7 +130,7 @@ test('layout: the stylesheet is balanced and the new version is what every page 
   assert.equal(css.split('{').length, css.split('}').length, 'unbalanced braces in reference-layout.css');
   const header = read('views/partials/header.ejs');
   const v = /reference-layout\.css\?v=(\d+)/.exec(header);
-  assert.ok(v && Number(v[1]) >= 5, 'bump ?v= when reference-layout.css changes, or phones keep the old file');
+  assert.ok(v && Number(v[1]) >= 6, 'bump ?v= when reference-layout.css changes, or phones keep the old file');
 });
 
 test('layout: "why choose us" shows two cards per row on a phone (and an odd last card fills the row)', () => {
@@ -200,6 +200,10 @@ test('layout: the tracking page folds its search box away once an order is found
   assert.match(page, /name="order_code"/);
   assert.match(page, /name="phone"/);
   assert.match(css, /\.track-another>summary::after/);
+  // the form is a child of a column-flex card with auto side margins, so without a width it shrank to ~230px
+  assert.match(read('public/css/style.css'), /\.card-body \{[^}]*display: flex;[^}]*flex-direction: column;/);
+  assert.match(read('public/css/style.css'), /\.track-form \{ max-width: 480px; margin: 0 auto; \}/);
+  assert.match(css, /\.track-form\{width:100%\}/);
 });
 
 test('layout: the footer leaves out its signup on a home page that already has one', () => {
