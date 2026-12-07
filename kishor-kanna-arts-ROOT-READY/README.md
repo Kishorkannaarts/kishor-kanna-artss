@@ -178,6 +178,16 @@ Every email below is fully editable at `/admin/email-templates` — you can rewr
 
 Go to `/admin/calendar` to block dates you can't deliver by (e.g. fully booked days, holidays). Customers won't be able to submit the order form with a blocked date selected — they'll be asked to choose another.
 
+## 3f. Invoices — see them and send them to the customer
+
+Every order in `/admin/orders` has a **🧾 Invoice** button (also under **More actions**, and at the top of an order's payment page). It opens that order's invoice with a box on top:
+
+- **✉ Email invoice** — emails the customer a short summary (total, received, balance due) with a button that opens the full invoice. It needs email to be set up (section 3b). Every send is listed under "Sent so far" on the same page and in **Message Delivery**, where a failed one can be retried.
+- **💬 Send on WhatsApp** — opens WhatsApp with the message already written, including the invoice link. You only press Send, from your own WhatsApp. It needs no WhatsApp Business setup.
+- **🔗 Copy invoice link** — copies the private link so you can paste it anywhere.
+
+The link looks like `/invoice/<order id>/<code>`. The customer opens it **without logging in**, and sees the same invoice (with a Print / Save as PDF button). Only the exact link works; a changed or guessed link shows "page not found". The code in the link is made from `SESSION_SECRET`, so if you ever change `SESSION_SECRET`, invoice links you sent earlier stop working and need to be sent again. Customers with an account can also still open their invoice from **My Orders**.
+
 ## 4. Keeping your site safe
 
 - Change `ADMIN_PASSWORD` in `.env` to something only you know — never share it.
@@ -194,7 +204,7 @@ Go to `/admin/calendar` to block dates you can't deliver by (e.g. fully booked d
 | **Portfolio / Artworks** | Add/edit/delete artwork photos shown on your Portfolio and Home pages |
 | **Services** | Your service list with A5/A4/A3/Custom pricing |
 | **Videos** | Paste YouTube/Instagram links to show on the homepage |
-| **Orders** | Every order placed; change status, request advance/balance payments, mark paid, reject/reschedule, mark as sent |
+| **Orders** | Every order placed; change status, request advance/balance payments, mark paid, reject/reschedule, mark as sent, view and send the invoice |
 | **Calendar / Availability** | Block specific dates so customers can't select them when ordering |
 | **Email Templates** | Edit the exact wording of all 6 automatic emails, and set your default payment link |
 | **Reviews / Comments** | Approve or delete customer-submitted reviews; also add reviews directly yourself (e.g. copy one from Google Maps) |
