@@ -380,12 +380,14 @@ module.exports = function registerAdminCoreRoutes(app) {
     const maxUsesRaw = cleanNumber(req.body.max_uses, { fallback: 0, min: 0, max: 10000000, decimals: 0 });
     const max_uses = maxUsesRaw >= 1 ? maxUsesRaw : null;
     const expires_at = req.body.expires_at || null;
+    // Where the code works: art orders, Studio Academy courses, or both. (Codes made before this existed work on orders only.)
+    const scope = ['orders', 'courses', 'both'].includes(req.body.scope) ? req.body.scope : 'orders';
     if (code && discount_percent > 0) {
       // Codes are unique — re-creating an existing code replaces its terms rather
       // than silently creating a confusing duplicate.
       const mdb = await db.getDB();
       await mdb.collection('coupons').deleteMany({ code });
-      await db.insertOne('coupons', { code, discount_percent, max_uses, used_count: 0, expires_at, active: true });
+      await db.insertOne('coupons', { code, discount_percent, max_uses, used_count: 0, expires_at, active: true, scope });
     }
     res.redirect('/admin/coupons');
   }));
