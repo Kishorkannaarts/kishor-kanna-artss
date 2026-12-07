@@ -1,7 +1,8 @@
 // A small pretend MongoDB for the refer / discount / wallet tests (not a test itself: the test runner only runs *.test.js).
 // It behaves like the real thing where these tests need it to:
 //  - one update changes ONE document in ONE step, so two clicks at the same moment cannot both win ("atomic")
-//  - $set, $inc, $unset, $push and the filters $ne, $gt, $gte, $lt, $lte, $in, $nin, $exists, $or, $and and the coupon's $expr check
+//  - $set (also a dotted place such as 'submissions.2.feedback'), $inc, $unset, $push, $addToSet, $pull and the filters $ne, $gt, $gte, $lt, $lte, $in, $nin, $exists, $or, $and and the coupon's $expr check
+//  - a filter on a list field matches when the list contains the value (like MongoDB)
 //  - modifiedCount is 1 only when something really changed (setting a field to the value it already has changes nothing)
 //  - every call lets other callers run first (an `await`), so tests can really make two requests overlap
 //  - faults can be planted (the Nth call to a collection fails) and hooks can run right after a read
@@ -61,17 +62,31 @@ function createFakeMongo() {
           throw new Error('fake mongo: unsupported filter ' + op);
         });
       }
+      if (Array.isArray(have) && !Array.isArray(want)) return have.some((x) => x === want);
       return k === '_id' ? String(have) === String(want) : have === want;
     });
   }
 
+  // sets doc['a.b.c'] the way MongoDB does: walks into objects and list positions
+  function setPath(doc, path, value) {
+    const parts = path.split('.');
+    let cur = doc;
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      if (cur[parts[i]] === undefined || cur[parts[i]] === null) cur[parts[i]] = /^\d+$/.test(parts[i + 1]) ? [] : {};
+      cur = cur[parts[i]];
+    }
+    cur[parts[parts.length - 1]] = value;
+  }
+
   function apply(doc, u) {
     const before = JSON.stringify(doc);
-    Object.keys(u).forEach((op) => { if (!['$set', '$inc', '$unset', '$push'].includes(op)) throw new Error('fake mongo: unsupported update ' + op); });
-    Object.entries(u.$set || {}).forEach(([k, v]) => { doc[k] = v; });
+    Object.keys(u).forEach((op) => { if (!['$set', '$inc', '$unset', '$push', '$addToSet', '$pull'].includes(op)) throw new Error('fake mongo: unsupported update ' + op); });
+    Object.entries(u.$set || {}).forEach(([k, v]) => { if (k.includes('.')) setPath(doc, k, v); else doc[k] = v; });
     Object.keys(u.$unset || {}).forEach((k) => { delete doc[k]; });
     Object.entries(u.$inc || {}).forEach(([k, v]) => { doc[k] = (Number(doc[k]) || 0) + v; });
     Object.entries(u.$push || {}).forEach(([k, v]) => { doc[k] = (doc[k] || []).concat([v]); });
+    Object.entries(u.$addToSet || {}).forEach(([k, v]) => { const list = doc[k] || []; doc[k] = list.includes(v) ? list : list.concat([v]); });
+    Object.entries(u.$pull || {}).forEach(([k, v]) => { doc[k] = (doc[k] || []).filter((x) => x !== v); });
     return JSON.stringify(doc) !== before;
   }
 
@@ -166,7 +181,23 @@ function createFakeMongo() {
     // like the real db.insertOne: stamps created_at and hands back the saved document with its id
     async insertOne(name, doc) { doc.created_at = new Date().toISOString(); const r = await collection(name).insertOne(doc); return Object.assign({}, doc, { _id: r.insertedId, id: String(r.insertedId) }); },
     async updateById(name, id, set) { const r = await collection(name).updateOne({ _id: id }, { $set: set }); return r; },
-    async find(name, filter) { await null; return col(name).filter((d) => matches(d, filter)).map(clone); }
+    // like the real db.find: when a sort such as { position: 1 } is given the rows come back in that order
+    async find(name, filter, sort) {
+      await null;
+      const rows = col(name).filter((d) => matches(d, filter)).map(clone);
+      if (!sort) return rows;
+      const keys = Object.keys(sort);
+      return rows.sort((a, b) => {
+        for (const k of keys) {
+          const x = a[k], y = b[k];
+          if (x === y) continue;
+          if (x === undefined || x === null) return 1;
+          if (y === undefined || y === null) return -1;
+          return (x < y ? -1 : 1) * (sort[k] < 0 ? -1 : 1);
+        }
+        return 0;
+      });
+    }
   };
 
   return {

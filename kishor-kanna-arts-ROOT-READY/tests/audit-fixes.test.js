@@ -236,7 +236,7 @@ test('layout: on a laptop the Shop filter panel follows the scroll (sticky was s
   assert.match(rule[1], /\.shop-sidebar\{top:16px;max-height:calc\(100vh - 32px\);overflow-y:auto/, 'panel sticks near the top and scrolls inside itself on short screens');
   assert.match(read('views/portfolio.ejs'), /id="shopToolbar"/);
   // the course page's enrol card has the same problem and gets the same fix
-  assert.match(read('views/course-detail.ejs'), /\.cd-side \{ position:sticky; top:90px; \}/);
+  assert.match(read('views/course-detail.ejs'), /\.cd-side \{[^}]*position:sticky; top:90px;[^}]*\}/);
   const cd = css.match(/@media\(min-width:860px\)\{\s*html:has\(\.cd-side\),body:has\(\.cd-side\)\{overflow-x:clip\}([\s\S]*?)\n\}/);
   assert.ok(cd, 'course page rule exists');
   assert.match(cd[1], /html:has\(\.cd-side\) \.site-header\{position:relative\}/);
