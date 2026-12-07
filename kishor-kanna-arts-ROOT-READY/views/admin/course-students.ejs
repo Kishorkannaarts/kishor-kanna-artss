@@ -1,45 +1,89 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Course Students | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
+<title>Course Students | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script>
+<style>
+  .cs-filter { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 16px; }
+  .cs-filter select { padding:8px 10px; background:var(--panel); color:var(--text); border:1px solid var(--border-strong); border-radius:6px; max-width:100%; }
+  .cs-filter a.chip { padding:7px 14px; border-radius:999px; border:1px solid var(--border-strong); color:var(--text); text-decoration:none; font-size:.86rem; }
+  .cs-filter a.chip.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .cs-bar { height:7px; width:90px; border-radius:99px; background:var(--panel-3); overflow:hidden; margin-top:5px; }
+  .cs-bar span { display:block; height:100%; background:var(--ok-badge); }
+  .sk-row { display:flex; gap:14px; flex-wrap:wrap; margin-top:10px; }
+  .skc { width:270px; max-width:100%; border:1px solid var(--border); border-radius:10px; background:var(--panel); overflow:hidden; display:flex; flex-direction:column; }
+  .skc > a { display:block; background:var(--panel-3); }
+  .skc img { width:100%; aspect-ratio:4/3; object-fit:contain; display:block; }
+  .skc-body { padding:10px 12px 12px; font-size:.86rem; line-height:1.45; }
+  .skc-body small { color:var(--muted); display:block; }
+  .skc-body textarea { width:100%; box-sizing:border-box; margin-top:8px; padding:8px 10px; background:var(--bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px; font:inherit; resize:vertical; min-height:70px; }
+  .skc-body .btn { margin-top:8px; }
+  .skc.todo { border-color:var(--warn); }
+</style></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'course-students' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
+    <%
+      const money = typeof inr === 'function' ? inr : function (n) { return '₹' + n; };
+      const noFb = function (sb) { return !(sb.feedback && sb.feedback.text); };
+      const day = function (iso) { return iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'; };
+    %>
     <div class="admin-topbar"><h1>Course Students</h1></div>
     <%- include('partials/page-help') %>
     <% if (msg) { %><div class="alert alert-success"><%= msg %></div><% } %>
-    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Everyone who bought (or was given) a course. Paid online enrolments appear here automatically.</p>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Everyone who bought (or was given) a course. Paid online enrolments appear here automatically. Reply to practice sketches here: the student gets an email and sees your words next to their sketch.</p>
+
+    <% const qsCourse = courseId ? '?course=' + courseId : ''; const qsFeedback = '?filter=feedback' + (courseId ? '&course=' + courseId : ''); %>
+    <form class="cs-filter" method="GET" action="/admin/course-students">
+      <select name="course" aria-label="Show one course">
+        <option value="">All courses</option>
+        <% courses.forEach(c => { %><option value="<%= c.id %>" <%= courseId === c.id ? 'selected' : '' %>><%= c.title %></option><% }) %>
+      </select>
+      <% if (filter) { %><input type="hidden" name="filter" value="feedback"><% } %>
+      <a class="chip <%= filter ? '' : 'on' %>" href="/admin/course-students<%= qsCourse %>">Everyone</a>
+      <a class="chip <%= filter ? 'on' : '' %>" href="/admin/course-students<%= qsFeedback %>">Sketches waiting for feedback (<%= toReview %>)</a>
+      <button class="btn btn-sm" type="submit">Show</button>
+    </form>
 
     <div style="overflow-x:auto;">
     <table style="margin-bottom:30px;">
       <tr><th>Student</th><th>Course</th><th>Progress</th><th>Status</th><th>How</th><th>Amount</th><th>Date</th><th></th></tr>
-      <% rows.forEach(r => { %>
+      <% rows.forEach(r => { const pct = r.total ? Math.round(r.done / r.total * 100) : 0; %>
         <tr>
           <td><%= r.student ? r.student.name : '(deleted account)' %><br><small><%= r.student ? r.student.email : '' %></small></td>
-          <td><%= r.course ? r.course.title : '(deleted course)' %></td>
-          <td><%= r.status === 'paid' ? (r.done + '/' + r.total + (r.total && r.done === r.total ? ' ✓' : '')) : '-' %></td>
+          <td><%= r.course ? r.course.title : '(deleted course)' %><% if (r.batch) { %><br><small>📅 <%= r.batch.title %><% if (r.batch.start_date) { %> · <%= typeof prettyDate === 'function' ? prettyDate(r.batch.start_date) : r.batch.start_date %><% } %></small><% } %></td>
+          <td><% if (r.status === 'paid' && r.total) { %><%= r.done %>/<%= r.total %><%= r.done === r.total ? ' ✓' : '' %><div class="cs-bar"><span style="width:<%= pct %>%"></span></div><% } else { %>-<% } %></td>
           <td><%= r.status === 'paid' ? 'Active' : 'Payment pending' %></td>
           <td><%= r.method === 'razorpay' ? 'Online' : (r.method === 'manual' ? 'Added by you' : 'Free') %></td>
-          <td><%= r.amount ? (typeof inr === 'function' ? inr(r.amount) : '₹' + r.amount) : '-' %></td>
-          <td><%= r.created_at ? new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-' %></td>
+          <td><%= r.amount ? money(r.amount) : '-' %><% if (r.coupon_code) { %><br><small>Coupon <%= r.coupon_code %><%= r.discount ? ' · saved ' + money(r.discount) : '' %></small><% } %></td>
+          <td><%= day(r.created_at) %></td>
           <td><form action="/admin/course-students/<%= r.id %>/revoke" method="POST" data-confirm="Remove this student's access?"><button class="btn btn-danger btn-sm" type="submit">Remove</button></form></td>
         </tr>
-        <% if (r.submissions && r.submissions.length) { %>
+        <% const shown = filter ? r.submissions.filter(noFb) : r.submissions; %>
+        <% if (shown.length) { %>
           <tr><td colspan="8" style="background:var(--panel);">
-            <b style="font-size:.85rem;">Sketches from <%= r.student ? r.student.name : 'student' %> (<%= r.submissions.length %>)</b>
-            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
-              <% r.submissions.slice().reverse().forEach(sb => { %>
-                <a href="<%= sb.url %>" target="_blank" rel="noopener" style="display:block; width:110px; font-size:.7rem; text-decoration:none; color:inherit;">
-                  <img src="<%= sb.url %>" alt="" loading="lazy" style="width:110px; height:110px; object-fit:cover; border-radius:8px; display:block;">
-                  <%= sb.note || '' %>
-                </a>
+            <b style="font-size:.85rem;">Sketches from <%= r.student ? r.student.name : 'student' %> (<%= shown.length %><%= filter ? ' waiting' : '' %>)</b>
+            <div class="sk-row">
+              <% shown.forEach(sb => { %>
+                <div class="skc <%= noFb(sb) ? 'todo' : '' %>" id="sk-<%= r.id %>-<%= sb.idx %>">
+                  <a href="<%= sb.url %>" target="_blank" rel="noopener" aria-label="Open this sketch full size"><img src="<%= typeof cld === 'function' ? cld(sb.url, 'w_600,c_limit') : sb.url %>" alt="Sketch by <%= r.student ? r.student.name : 'student' %>" loading="lazy"></a>
+                  <div class="skc-body">
+                    <small><%= day(sb.created_at) %><%= noFb(sb) ? ' · waiting for your feedback' : ' · replied ' + day(sb.feedback.at) %></small>
+                    <% if (sb.note) { %>“<%= sb.note %>”<% } %>
+                    <form action="/admin/course-students/<%= r.id %>/feedback" method="POST">
+                      <input type="hidden" name="idx" value="<%= sb.idx %>"><input type="hidden" name="at" value="<%= sb.created_at %>">
+                      <% if (filter) { %><input type="hidden" name="filter" value="feedback"><% } %>
+                      <textarea name="text" maxlength="1500" placeholder="Write your feedback for this sketch..." required><%= sb.feedback ? sb.feedback.text : '' %></textarea>
+                      <button class="btn btn-primary btn-sm" type="submit"><%= noFb(sb) ? 'Send feedback' : 'Update feedback' %></button>
+                    </form>
+                  </div>
+                </div>
               <% }) %>
             </div>
           </td></tr>
         <% } %>
       <% }) %>
-      <% if (rows.length === 0) { %><tr><td colspan="8">No students yet.</td></tr><% } %>
+      <% if (rows.length === 0) { %><tr><td colspan="8"><%= filter ? 'Nothing is waiting for feedback. 🎉' : 'No students yet.' %></td></tr><% } %>
     </table>
     </div>
 
@@ -48,6 +92,12 @@
     <form class="admin-form" action="/admin/course-students/grant" method="POST">
       <div class="form-group"><label>Student's account email</label><input type="email" name="email" required></div>
       <div class="form-group"><label>Course</label><select name="course_id" required><% courses.forEach(c => { %><option value="<%= c.id %>"><%= c.title %></option><% }) %></select></div>
+      <% if (upcoming.length) { %>
+        <div class="form-group"><label>Batch (only for live classes, optional)</label>
+          <select name="batch_id"><option value="">No batch</option><% upcoming.forEach(b => { %><option value="<%= b.id %>"><%= b.label %></option><% }) %></select>
+          <small>The batch must belong to the course you chose above.</small>
+        </div>
+      <% } %>
       <div class="form-group"><label>Amount they paid (optional, for your records)</label><input type="text" name="amount" inputmode="numeric"></div>
       <button class="btn btn-primary" type="submit">Give Access</button>
     </form>

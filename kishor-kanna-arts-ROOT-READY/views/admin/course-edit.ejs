@@ -1,25 +1,84 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Edit Course | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
+<title>Edit Course | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script>
+<style>
+  .ce-box { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px 18px; margin:0 0 22px; max-width:760px; }
+  .ce-box h2 { margin:0 0 10px; font-size:1.05rem; }
+  .ce-checks { list-style:none; padding:0; margin:0; display:grid; gap:7px; }
+  .ce-checks li { display:flex; gap:8px; align-items:flex-start; font-size:.92rem; line-height:1.45; }
+  .ce-ok { color:var(--ok-badge); font-weight:700; } .ce-bad { color:var(--warn); font-weight:700; }
+  .ce-stats { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+  .ce-stat { background:var(--panel-2); border:1px solid var(--border); border-radius:10px; padding:8px 14px; font-size:.82rem; color:var(--muted); }
+  .ce-stat b { display:block; font-size:1.15rem; color:var(--text); }
+  .lsn { border:1px solid var(--border); border-radius:10px; margin:0 0 10px; background:var(--panel); max-width:760px; }
+  .lsn-row { display:flex; gap:10px; align-items:center; padding:10px 12px; }
+  .lsn-move { display:flex; flex-direction:column; gap:4px; flex:none; }
+  .lsn-move form { margin:0; }
+  .lsn-move button { padding:1px 10px; line-height:1.3; }
+  .lsn-move button[disabled] { opacity:.35; cursor:default; }
+  .lsn-no { flex:none; width:28px; height:28px; border-radius:50%; background:var(--panel-3); display:flex; align-items:center; justify-content:center; font-size:.8rem; }
+  .lsn-t { flex:1; min-width:0; }
+  .lsn-t b { display:block; overflow-wrap:anywhere; line-height:1.35; }
+  .lsn-t small { color:var(--muted); font-size:.8rem; display:block; margin-top:2px; }
+  .lsn-edit { border-top:1px solid var(--border); }
+  .lsn-edit > summary { cursor:pointer; list-style:none; padding:9px 14px; font-size:.88rem; color:var(--muted); }
+  .lsn-edit > summary::-webkit-details-marker { display:none; }
+  .lsn-edit > summary::before { content:'▸ '; }
+  .lsn-edit[open] > summary::before { content:'▾ '; }
+  .lsn-body { padding:0 14px 14px; }
+  .lsn-body .admin-form { border:0; padding:4px 0 0; background:transparent; max-width:100%; }
+  .lsn-body form.del { margin-top:10px; }
+  .fld-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:560px){ .fld-2 { grid-template-columns:1fr; } }
+</style></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'courses' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
+    <%
+      const MSGS = { saved: 'Course saved.', lesson_added: 'Lesson added.', lesson_saved: 'Lesson saved.', lesson_deleted: 'Lesson deleted.', batch_added: 'Batch added.', batch_saved: 'Batch saved.', batch_deleted: 'Batch deleted.' };
+      const money = typeof inr === 'function' ? inr : function (n) { return '₹' + n; };
+      const fm = typeof formatMinutes === 'function' ? formatMinutes : function (n) { return n + ' min'; };
+      const dr = function (a, b) { return [a, b].filter(Boolean).map(function (d) { return typeof prettyDate === 'function' ? prettyDate(d) : d; }).join(' to '); };
+      const allOk = checks.every(function (c) { return c.ok; });
+    %>
     <div class="admin-topbar"><h1><%= course.title %></h1></div>
     <p><a href="/admin/courses">&larr; All courses</a>
+      · <a href="/admin/courses/<%= course.id %>/preview" target="_blank">Preview as a student</a>
       <% if (course.status === 'published') { %> · <a href="/courses/<%= course.slug %>" target="_blank">View on website</a><% } %></p>
     <% if (error) { %><div class="alert alert-error"><%= error %></div><% } %>
+    <% if (Object.prototype.hasOwnProperty.call(MSGS, msg)) { %><div class="alert alert-success" style="margin-bottom:14px;"><%= MSGS[msg] %></div><% } %>
+
+    <div class="ce-box">
+      <h2><%= allOk ? '✅ This course is on sale' : '⚠ This course is not on sale yet' %></h2>
+      <ul class="ce-checks">
+        <% checks.forEach(function (c) { %><li><span class="<%= c.ok ? 'ce-ok' : 'ce-bad' %>"><%= c.ok ? '✓' : '!' %></span><span><%= c.text %></span></li><% }) %>
+      </ul>
+      <div class="ce-stats">
+        <div class="ce-stat"><b><%= stats.students %></b>students</div>
+        <div class="ce-stat"><b><%= stats.income ? money(stats.income) : '₹0' %></b>income</div>
+        <div class="ce-stat"><b><%= stats.completed %></b>finished</div>
+        <div class="ce-stat"><b><%= stats.to_review %></b><a href="/admin/course-students?filter=feedback&course=<%= course.id %>">sketches to review</a></div>
+      </div>
+    </div>
 
     <h2 style="font-size:1.1rem;">Course details</h2>
     <form class="admin-form" action="/admin/courses/<%= course.id %>/update" method="POST" enctype="multipart/form-data">
       <div class="form-group"><label>Course title</label><input type="text" name="title" value="<%= course.title %>" required maxlength="120"></div>
       <div class="form-group"><label>Short line</label><input type="text" name="summary" value="<%= course.summary || '' %>" maxlength="300"></div>
       <div class="form-group"><label>Full description</label><textarea name="description" rows="5" maxlength="5000"><%= course.description || '' %></textarea></div>
-      <div class="form-group"><label>Price in rupees (numbers only). Leave blank = not on sale yet (visitors see the waitlist). Type 0 = free course.</label><input type="text" name="price_amount" inputmode="numeric" value="<%= typeof course !== 'undefined' && course.price_amount != null ? course.price_amount : '' %>" placeholder="e.g. 600"></div>
-      <div class="form-group"><label>Level</label><select name="level"><% COURSE_LEVELS.forEach(lv => { %><option value="<%= lv %>" <%= (typeof course !== 'undefined' && course.level === lv) ? 'selected' : '' %>><%= lv %></option><% }) %></select></div>
-      <div class="form-group"><label>Trailer / intro video link (free for everyone to watch, YouTube, Vimeo or Drive)</label><input type="url" name="trailer_url" value="<%= typeof course !== 'undefined' ? (course.trailer_url || '') : '' %>" placeholder="https://youtube.com/..."></div>
-      <div class="form-group"><label>What students will learn (one point per line)</label><textarea name="learn_points" rows="5" placeholder="Hold and shade a pencil like a professional&#10;Draw realistic eyes and lips&#10;Create smooth skin tones"><%= typeof course !== 'undefined' ? (course.learn_points || '') : '' %></textarea></div>
+      <div class="form-group"><label>Course type</label>
+        <select name="delivery">
+          <option value="recorded" <%= !course.is_live ? 'selected' : '' %>>Recorded video course (students watch lessons any time)</option>
+          <option value="live" <%= course.is_live ? 'selected' : '' %>>Live class (online or in person in Hyderabad, with dates and seats)</option>
+        </select>
+        <small>Live class: students pick a batch (dates, seats) when they enrol. Recorded: they unlock your video lessons.</small>
+      </div>
+      <div class="form-group"><label>Price in rupees (numbers only). Leave blank = not on sale yet (visitors see the waitlist). Type 0 = free course.</label><input type="text" name="price_amount" inputmode="numeric" value="<%= course.price_amount != null ? course.price_amount : '' %>" placeholder="e.g. 600"></div>
+      <div class="form-group"><label>Level</label><select name="level"><% COURSE_LEVELS.forEach(lv => { %><option value="<%= lv %>" <%= course.level === lv ? 'selected' : '' %>><%= lv %></option><% }) %></select></div>
+      <div class="form-group"><label>Trailer / intro video link (free for everyone to watch, YouTube, Vimeo or Drive)</label><input type="url" name="trailer_url" value="<%= course.trailer_url || '' %>" placeholder="https://youtube.com/..."></div>
+      <div class="form-group"><label>What students will learn (one point per line)</label><textarea name="learn_points" rows="5" placeholder="Hold and shade a pencil like a professional&#10;Draw realistic eyes and lips&#10;Create smooth skin tones"><%= course.learn_points || '' %></textarea></div>
       <div class="form-group"><label>Track</label>
         <select name="track"><option value="">None</option>
           <% COURSE_TRACKS.forEach(t => { %><option value="<%= t %>" <%= course.track === t ? 'selected' : '' %>><%= t %></option><% }) %>
@@ -38,35 +97,136 @@
       <button class="btn btn-primary" type="submit">Save Course</button>
     </form>
 
-    <h2 style="font-size:1.1rem; margin-top:34px;">Lessons (<%= lessons.length %>)</h2>
-    <p style="color:var(--muted); font-size:0.9rem;">Paste a YouTube, Vimeo or Google Drive video link. For paid lessons, upload to YouTube as <b>Unlisted</b> so only your website can show them. Tick "Free preview" for lessons anyone can watch; the rest show as locked.</p>
+    <h2 id="lessons" style="font-size:1.1rem; margin-top:34px;">Lessons (<%= lessons.length %><% if (course.total_minutes) { %> · <%= fm(course.total_minutes) %><% } %>)</h2>
+    <p style="color:var(--muted); font-size:0.9rem; max-width:760px;">Paste a YouTube, Vimeo or Google Drive video link. For paid lessons, upload to YouTube as <b>Unlisted</b> so only your website can show them. Tick "Free preview" for lessons anyone can watch; the rest show as locked. Use the ▲ ▼ buttons to change the order. A lesson can also be notes and downloads only, with no video (good for class notes).</p>
 
-    <% lessons.forEach(l => { %>
-      <form class="admin-form" action="/admin/courses/<%= course.id %>/lessons/<%= l.id %>/update" method="POST" style="border:1px solid var(--border); border-radius:10px; padding:14px; margin-bottom:12px;">
-        <div class="form-group"><label>Order no.</label><input type="number" name="position" value="<%= l.position %>" min="1" style="max-width:90px;"></div>
-        <div class="form-group"><label>Lesson title</label><input type="text" name="title" value="<%= l.title %>" maxlength="120" required></div>
-        <div class="form-group"><label>Video link</label><input type="url" name="video_url" value="<%= l.video_url %>" required></div>
-        <div class="form-group"><label>Notes (optional)</label><textarea name="description" rows="2" maxlength="2000"><%= l.description || '' %></textarea></div>
-        <label><input type="checkbox" name="is_free" <%= l.is_free ? 'checked' : '' %>> Free preview</label>
-        <div style="margin-top:10px;"><button class="btn btn-primary btn-sm" type="submit">Save Lesson</button></div>
-      </form>
-      <form action="/admin/courses/<%= course.id %>/lessons/<%= l.id %>/delete" method="POST" data-confirm="Delete this lesson?" style="margin:-4px 0 20px;">
-        <button class="btn btn-danger btn-sm" type="submit">Delete lesson above</button>
-      </form>
+    <% lessons.forEach((l, i) => { const dls = l.resources || []; %>
+      <div class="lsn" id="lsn-<%= l.id %>">
+        <div class="lsn-row">
+          <div class="lsn-move">
+            <form action="/admin/courses/<%= course.id %>/lessons/<%= l.id %>/move" method="POST"><input type="hidden" name="dir" value="up"><button class="btn btn-ghost btn-sm" type="submit" aria-label="Move up" <%= i === 0 ? 'disabled' : '' %>>▲</button></form>
+            <form action="/admin/courses/<%= course.id %>/lessons/<%= l.id %>/move" method="POST"><input type="hidden" name="dir" value="down"><button class="btn btn-ghost btn-sm" type="submit" aria-label="Move down" <%= i === lessons.length - 1 ? 'disabled' : '' %>>▼</button></form>
+          </div>
+          <span class="lsn-no"><%= i + 1 %></span>
+          <div class="lsn-t"><b><%= l.title %></b>
+            <small><%= l.embed_url ? '🎬 Video' : '📝 Notes only' %><% if (l.duration_min) { %> · ⏱ <%= fm(l.duration_min) %><% } %><% if (l.is_free) { %> · Free preview<% } %><% if (dls.length) { %> · 📎 <%= dls.length %> download<%= dls.length === 1 ? '' : 's' %><% } %></small>
+          </div>
+        </div>
+        <details class="lsn-edit">
+          <summary>Edit this lesson</summary>
+          <div class="lsn-body">
+            <form class="admin-form" action="/admin/courses/<%= course.id %>/lessons/<%= l.id %>/update" method="POST" enctype="multipart/form-data">
+              <div class="form-group"><label>Lesson title</label><input type="text" name="title" value="<%= l.title %>" maxlength="120" required></div>
+              <div class="fld-2">
+                <div class="form-group"><label>Video link (leave empty for a notes-only lesson)</label><input type="url" name="video_url" value="<%= l.video_url || '' %>" placeholder="https://youtube.com/..."></div>
+                <div class="form-group"><label>Length in minutes (optional)</label><input type="number" name="duration_min" min="1" max="600" value="<%= l.duration_min || '' %>" placeholder="e.g. 12"></div>
+              </div>
+              <div class="form-group"><label>Notes (optional)</label><textarea name="description" rows="3" maxlength="2000"><%= l.description || '' %></textarea></div>
+              <div class="form-group"><label>Downloads for students (one per line: Name | link)</label>
+                <textarea name="resources_text" rows="3" placeholder="Eye practice sheet | https://drive.google.com/file/d/..."><%= dls.map(function (r) { return r.label + ' | ' + r.url; }).join('\n') %></textarea>
+                <small>Paste a Google Drive or Dropbox share link (make sure it is shared as "anyone with the link"). Only students who enrolled see these. Delete a line to remove a download.</small>
+              </div>
+              <div class="fld-2">
+                <div class="form-group"><label>Or add a picture download</label><input type="file" name="resource_image" accept="image/*"></div>
+                <div class="form-group"><label>Name for that picture</label><input type="text" name="resource_image_label" maxlength="80" placeholder="e.g. Reference photo"></div>
+              </div>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" name="is_free" style="width:auto;" <%= l.is_free ? 'checked' : '' %>> Free preview (anyone can watch)</label>
+              <div style="margin-top:12px;"><button class="btn btn-primary btn-sm" type="submit">Save Lesson</button></div>
+            </form>
+            <form class="del" action="/admin/courses/<%= course.id %>/lessons/<%= l.id %>/delete" method="POST" data-confirm="Delete this lesson?">
+              <button class="btn btn-danger btn-sm" type="submit">Delete this lesson</button>
+            </form>
+          </div>
+        </details>
+      </div>
     <% }) %>
     <% if (lessons.length === 0) { %><p>No lessons yet.</p><% } %>
 
-    <h2 style="font-size:1.1rem;">Add Lesson</h2>
-    <form class="admin-form" action="/admin/courses/<%= course.id %>/lessons/add" method="POST">
-      <div class="form-group"><label>Order no. (leave blank to add at the end)</label><input type="number" name="position" min="1" style="max-width:90px;"></div>
+    <h2 style="font-size:1.1rem; margin-top:26px;">Add Lesson</h2>
+    <form class="admin-form" action="/admin/courses/<%= course.id %>/lessons/add" method="POST" enctype="multipart/form-data">
+      <p style="margin:0 0 14px; color:var(--muted); font-size:.88rem;">The new lesson goes to the end. Move it with ▲ ▼ afterwards.</p>
       <div class="form-group"><label>Lesson title</label><input type="text" name="title" required maxlength="120"></div>
-      <div class="form-group"><label>Video link</label><input type="url" name="video_url" required placeholder="https://youtube.com/..."></div>
-      <div class="form-group"><label>Notes (optional)</label><textarea name="description" rows="2" maxlength="2000"></textarea></div>
-      <label><input type="checkbox" name="is_free"> Free preview</label>
-      <div style="margin-top:10px;"><button class="btn btn-primary" type="submit">Add Lesson</button></div>
+      <div class="fld-2">
+        <div class="form-group"><label>Video link (leave empty for a notes-only lesson)</label><input type="url" name="video_url" placeholder="https://youtube.com/..."></div>
+        <div class="form-group"><label>Length in minutes (optional)</label><input type="number" name="duration_min" min="1" max="600" placeholder="e.g. 12"></div>
+      </div>
+      <div class="form-group"><label>Notes (optional)</label><textarea name="description" rows="3" maxlength="2000"></textarea></div>
+      <div class="form-group"><label>Downloads for students (one per line: Name | link)</label>
+        <textarea name="resources_text" rows="3" placeholder="Eye practice sheet | https://drive.google.com/file/d/..."></textarea>
+      </div>
+      <div class="fld-2">
+        <div class="form-group"><label>Or add a picture download</label><input type="file" name="resource_image" accept="image/*"></div>
+        <div class="form-group"><label>Name for that picture</label><input type="text" name="resource_image_label" maxlength="80" placeholder="e.g. Reference photo"></div>
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" name="is_free" style="width:auto;"> Free preview (anyone can watch)</label>
+      <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Add Lesson</button></div>
     </form>
 
-    <form action="/admin/courses/<%= course.id %>/delete" method="POST" data-confirm="Delete this whole course and all its lessons?" style="margin-top:40px;">
+    <h2 id="batches" style="font-size:1.1rem; margin-top:38px;">Live class batches<% if (course.is_live) { %> (<%= batches.length %>)<% } %></h2>
+    <% if (!course.is_live) { %>
+      <p style="color:var(--muted); font-size:.9rem; max-width:760px;">This is a recorded course, so batches are not used. To sell live classes (online, or in person in Hyderabad), set <b>Course type</b> to "Live class" above and press Save Course.</p>
+    <% } else { %>
+      <p style="color:var(--muted); font-size:.9rem; max-width:760px;">A batch is one run of the class: start date, timings, place (or joining link) and number of seats. Students pick a batch when they enrol. Seats left go down as people pay, and a full batch shows "Full". The joining link is shown only to students who paid.</p>
+
+      <% batches.forEach(function (b) { %>
+        <div class="lsn" id="bt-<%= b.id %>">
+          <div class="lsn-row">
+            <div class="lsn-t"><b><%= b.title %></b>
+              <small><%= b.mode_label %><% if (b.start_date) { %> · <%= dr(b.start_date, b.end_date) %><% } %><% if (b.schedule_text) { %> · <%= b.schedule_text %><% } %></small>
+              <small><%= b.taken %> student<%= b.taken === 1 ? '' : 's' %> paid<% if (b.seats) { %> of <%= b.seats %> seats<% } else { %> (no seat limit)<% } %>
+                · <%= b.closed ? 'Closed by you' : (b.over ? 'Finished' : (b.full ? 'Full' : 'Open for enrolment')) %></small>
+            </div>
+          </div>
+          <details class="lsn-edit">
+            <summary>Edit this batch</summary>
+            <div class="lsn-body">
+              <form class="admin-form" action="/admin/courses/<%= course.id %>/batches/<%= b.id %>/update" method="POST">
+                <div class="form-group"><label>Batch name</label><input type="text" name="title" value="<%= b.title %>" maxlength="100" required></div>
+                <div class="fld-2">
+                  <div class="form-group"><label>Type</label>
+                    <select name="mode"><option value="online" <%= b.mode !== 'in_person' ? 'selected' : '' %>>Live online</option><option value="in_person" <%= b.mode === 'in_person' ? 'selected' : '' %>>In person (Hyderabad)</option></select></div>
+                  <div class="form-group"><label>Seats (blank = no limit)</label><input type="number" name="seats" min="1" value="<%= b.seats || '' %>"></div>
+                </div>
+                <div class="fld-2">
+                  <div class="form-group"><label>Start date</label><input type="date" name="start_date" value="<%= b.start_date || '' %>" required></div>
+                  <div class="form-group"><label>End date (optional)</label><input type="date" name="end_date" value="<%= b.end_date || '' %>"></div>
+                </div>
+                <div class="form-group"><label>Days and timings</label><input type="text" name="schedule_text" value="<%= b.schedule_text || '' %>" maxlength="160" placeholder="e.g. Saturday and Sunday, 10:00 AM to 1:00 PM"></div>
+                <div class="form-group"><label>Venue / address (for in-person batches)</label><input type="text" name="venue" value="<%= b.venue || '' %>" maxlength="300" placeholder="e.g. Studio address, Hyderabad"></div>
+                <div class="form-group"><label>Joining link (Zoom / Google Meet, for online batches). Only paid students see it.</label><input type="url" name="meeting_link" value="<%= b.meeting_link || '' %>" placeholder="https://meet.google.com/..."></div>
+                <div class="form-group"><label>Status</label>
+                  <select name="status"><option value="open" <%= !b.closed ? 'selected' : '' %>>Open for enrolment</option><option value="closed" <%= b.closed ? 'selected' : '' %>>Closed (hidden, no new students)</option></select></div>
+                <button class="btn btn-primary btn-sm" type="submit">Save Batch</button>
+              </form>
+              <form class="del" action="/admin/courses/<%= course.id %>/batches/<%= b.id %>/delete" method="POST" data-confirm="Delete this batch? Students who already paid keep their access.">
+                <button class="btn btn-danger btn-sm" type="submit">Delete this batch</button>
+              </form>
+            </div>
+          </details>
+        </div>
+      <% }) %>
+      <% if (batches.length === 0) { %><p>No batches yet. Add the first one below. Nobody can enrol until there is an open batch.</p><% } %>
+
+      <h3 style="font-size:1rem; margin-top:22px;">Add a batch</h3>
+      <form class="admin-form" action="/admin/courses/<%= course.id %>/batches/add" method="POST">
+        <div class="form-group"><label>Batch name</label><input type="text" name="title" maxlength="100" required placeholder="e.g. Weekend portrait workshop, December batch"></div>
+        <div class="fld-2">
+          <div class="form-group"><label>Type</label><select name="mode"><option value="online">Live online</option><option value="in_person">In person (Hyderabad)</option></select></div>
+          <div class="form-group"><label>Seats (blank = no limit)</label><input type="number" name="seats" min="1" placeholder="e.g. 10"></div>
+        </div>
+        <div class="fld-2">
+          <div class="form-group"><label>Start date</label><input type="date" name="start_date" required></div>
+          <div class="form-group"><label>End date (optional)</label><input type="date" name="end_date"></div>
+        </div>
+        <div class="form-group"><label>Days and timings</label><input type="text" name="schedule_text" maxlength="160" placeholder="e.g. Saturday and Sunday, 10:00 AM to 1:00 PM"></div>
+        <div class="form-group"><label>Venue / address (for in-person batches)</label><input type="text" name="venue" maxlength="300" placeholder="e.g. Studio address, Hyderabad"></div>
+        <div class="form-group"><label>Joining link (Zoom / Google Meet, for online batches). Only paid students see it.</label><input type="url" name="meeting_link" placeholder="https://meet.google.com/..."></div>
+        <input type="hidden" name="status" value="open">
+        <button class="btn btn-primary" type="submit">Add Batch</button>
+      </form>
+    <% } %>
+
+    <form action="/admin/courses/<%= course.id %>/delete" method="POST" data-confirm="Delete this whole course, with all its lessons and batches?" style="margin-top:40px;">
       <button class="btn btn-danger btn-sm" type="submit">Delete entire course</button>
     </form>
   </div>

@@ -8,14 +8,16 @@
   <div class="admin-main">
     <div class="admin-topbar"><h1>Coupon Codes</h1></div>
     <%- include('partials/page-help') %>
-    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Customers type this code on the Order page to get the discount. Unlike the site-wide Offer popup, each code can have its own discount and a usage limit.</p>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Customers type this code on the Order page (art orders) or on a course page (Studio Academy) to get the discount. Unlike the site-wide Offer popup, each code can have its own discount, a usage limit, and a choice of where it works. On courses, a use is counted when the student has paid, not when they only open the payment page.</p>
 
+    <div style="overflow-x:auto;">
     <table style="margin-bottom:30px;">
-      <tr><th>Code</th><th>Discount</th><th>Uses</th><th>Expires</th><th>Status</th><th>Actions</th></tr>
+      <tr><th>Code</th><th>Discount</th><th>Works on</th><th>Uses</th><th>Expires</th><th>Status</th><th>Actions</th></tr>
       <% coupons.forEach(c => { %>
         <tr>
           <td><strong><%= c.code %></strong></td>
           <td><%= c.discount_percent %>%</td>
+          <td><%= c.scope === 'courses' ? 'Courses only' : (c.scope === 'both' ? 'Orders and courses' : 'Art orders only') %></td>
           <td><%= c.used_count || 0 %><%= c.max_uses ? ' / ' + c.max_uses : ' (unlimited)' %></td>
           <td><%= c.expires_at || '—' %></td>
           <td><span class="badge <%= c.active ? 'badge-ok' : 'badge-new' %>"><%= c.active ? 'Live' : 'Off' %></span></td>
@@ -29,13 +31,21 @@
           </td>
         </tr>
       <% }) %>
-      <% if (coupons.length === 0) { %><tr><td colspan="6">No coupon codes yet.</td></tr><% } %>
+      <% if (coupons.length === 0) { %><tr><td colspan="7">No coupon codes yet.</td></tr><% } %>
     </table>
+    </div>
 
     <h2 style="font-size:1.1rem;">Create Coupon Code</h2>
     <form class="admin-form" action="/admin/coupons/save" method="POST">
       <div class="form-group"><label>Code</label><input type="text" name="code" required placeholder="e.g. FESTIVE20" style="text-transform:uppercase;"></div>
       <div class="form-group"><label>Discount %</label><input type="number" name="discount_percent" min="1" max="100" required placeholder="e.g. 20"></div>
+      <div class="form-group"><label>Where does it work?</label>
+        <select name="scope">
+          <option value="orders">Art orders only (the Order page)</option>
+          <option value="courses">Courses only (Studio Academy)</option>
+          <option value="both">Both art orders and courses</option>
+        </select>
+      </div>
       <div class="form-group"><label>Maximum Uses (leave blank for unlimited)</label><input type="number" name="max_uses" min="1" placeholder="e.g. 50"></div>
       <div class="form-group"><label>Expiry Date (optional)</label><input type="date" name="expires_at"></div>
       <button class="btn btn-primary" type="submit">Create Coupon</button>

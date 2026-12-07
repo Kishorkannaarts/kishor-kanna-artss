@@ -8,25 +8,41 @@
   <div class="admin-main">
     <div class="admin-topbar"><h1>Courses</h1></div>
     <%- include('partials/page-help') %>
-    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Create a course, add video lessons, then publish it. Published courses appear on your <a href="/courses" target="_blank">Courses</a> page.</p>
+    <% if (typeof error !== 'undefined' && error) { %><div class="alert alert-error"><%= error %></div><% } %>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Create a course, add video lessons (or live batches), then publish it. Published courses appear on your <a href="/courses" target="_blank">Courses</a> page. A course with no lessons and no open batch is never put on sale.</p>
+    <%
+      const money = typeof inr === 'function' ? inr : function (n) { return '₹' + n; };
+      const fm = typeof formatMinutes === 'function' ? formatMinutes : function (n) { return n + ' min'; };
+      const totalReview = Object.keys(stats).reduce(function (n, k) { return n + stats[k].to_review; }, 0);
+    %>
+    <% if (totalReview > 0) { %>
+      <div class="alert alert-success" style="margin-bottom:16px;">✏️ <b><%= totalReview %></b> student sketch<%= totalReview === 1 ? ' is' : 'es are' %> waiting for your feedback. <a href="/admin/course-students?filter=feedback"><b>Reply now &rarr;</b></a></div>
+    <% } %>
 
     <div style="overflow-x:auto;">
     <table style="margin-bottom:30px;">
-      <tr><th>Course</th><th>Lessons</th><th>Students</th><th>Price</th><th>Status</th><th>Actions</th></tr>
-      <% courses.forEach(c => { %>
+      <tr><th>Course</th><th>Lessons</th><th>Students</th><th>Income</th><th>Finished</th><th>Price</th><th>Status</th><th>Actions</th></tr>
+      <% courses.forEach(c => { const st = stats[c.id] || { students: 0, income: 0, completed: 0, to_review: 0, pending: 0 }; %>
         <tr>
-          <td><%= c.title %></td>
-          <td><%= counts[c.id] || 0 %></td>
-          <td><%= students[c.id] || 0 %></td>
+          <td>
+            <%= c.title %><% if (c.is_live) { %> <span class="badge badge-new">Live class</span><% } %>
+            <% if (notes[c.id]) { %><br><small style="color:var(--warn);">⚠ <%= notes[c.id] %></small><% } %>
+            <% if (st.to_review) { %><br><small><a href="/admin/course-students?filter=feedback&course=<%= c.id %>"><%= st.to_review %> sketch<%= st.to_review === 1 ? '' : 'es' %> to review</a></small><% } %>
+          </td>
+          <td><%= c.lesson_count || 0 %><% if (c.total_minutes) { %><br><small><%= fm(c.total_minutes) %></small><% } %></td>
+          <td><%= st.students %><% if (st.pending) { %><br><small><%= st.pending %> unpaid</small><% } %></td>
+          <td><%= st.income ? money(st.income) : '-' %></td>
+          <td><%= st.completed %></td>
           <td><%= c.display_price || '-' %></td>
           <td><%= c.status === 'published' ? 'Published' : 'Draft (hidden)' %></td>
           <td>
             <a class="btn btn-sm" href="/admin/courses/<%= c.id %>">Edit / Add lessons</a>
+            <a class="btn btn-sm" href="/admin/courses/<%= c.id %>/preview" target="_blank">Preview</a>
             <% if (c.status === 'published') { %><a class="btn btn-sm" href="/courses/<%= c.slug %>" target="_blank">View</a><% } %>
           </td>
         </tr>
       <% }) %>
-      <% if (courses.length === 0) { %><tr><td colspan="6">No courses yet. Add your first one below.</td></tr><% } %>
+      <% if (courses.length === 0) { %><tr><td colspan="8">No courses yet. Add your first one below.</td></tr><% } %>
     </table>
     </div>
 
@@ -36,6 +52,12 @@
       <div class="form-group"><label>Short line (shown on the card)</label><input type="text" name="summary" maxlength="300"></div>
       <div class="form-group"><label>Full description</label><textarea name="description" rows="5" maxlength="5000"></textarea></div>
       <div class="form-group"><label>Price in rupees (numbers only). Leave blank = not on sale yet (visitors see the waitlist). Type 0 = free course.</label><input type="text" name="price_amount" inputmode="numeric" value="<%= typeof course !== 'undefined' && course.price_amount != null ? course.price_amount : '' %>" placeholder="e.g. 600"></div>
+      <div class="form-group"><label>Course type</label>
+        <select name="delivery">
+          <option value="recorded">Recorded video course (students watch lessons any time)</option>
+          <option value="live">Live class (online or in person in Hyderabad, with dates and seats)</option>
+        </select>
+      </div>
       <div class="form-group"><label>Level</label><select name="level"><% COURSE_LEVELS.forEach(lv => { %><option value="<%= lv %>" <%= (typeof course !== 'undefined' && course.level === lv) ? 'selected' : '' %>><%= lv %></option><% }) %></select></div>
       <div class="form-group"><label>Trailer / intro video link (free for everyone to watch, YouTube, Vimeo or Drive)</label><input type="url" name="trailer_url" value="<%= typeof course !== 'undefined' ? (course.trailer_url || '') : '' %>" placeholder="https://youtube.com/..."></div>
       <div class="form-group"><label>What students will learn (one point per line)</label><textarea name="learn_points" rows="5" placeholder="Hold and shade a pencil like a professional&#10;Draw realistic eyes and lips&#10;Create smooth skin tones"><%= typeof course !== 'undefined' ? (course.learn_points || '') : '' %></textarea></div>
