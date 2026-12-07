@@ -118,6 +118,7 @@
               <% if (o.phone) { %><a class="btn btn-ghost btn-sm" href="tel:<%= o.phone %>">📞 Call</a><% } %>
               <% if (wa) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://wa.me/<%= wa %>?text=<%= encodeURIComponent('Hi ' + o.name + ', this is about your order ' + o.order_code + '.') %>">💬 WhatsApp</a><% } %>
               <% if (o.email) { %><a class="btn btn-ghost btn-sm" href="mailto:<%= o.email %>?subject=<%= encodeURIComponent('Your order ' + o.order_code) %>">✉ Email</a><% } %>
+              <a class="btn btn-ghost btn-sm" href="/admin/orders/<%= o.id %>/invoice" title="See the invoice and send it to the customer">🧾 Invoice</a>
             </div>
           </div>
 
@@ -196,6 +197,9 @@
               <% if (o.balance_amount && !o.balance_paid) { %>
                 <form action="/admin/orders/<%= o.id %>/balance-paid" method="POST"><button type="submit">✅ Mark balance as paid</button></form>
               <% } %>
+
+              <div class="mm-title">Invoice</div>
+              <a href="/admin/orders/<%= o.id %>/invoice">🧾 View &amp; send invoice</a>
 
               <div class="mm-title">Keep the customer updated</div>
               <a href="/admin/orders/<%= o.id %>/progress">📷 Send progress photo</a>

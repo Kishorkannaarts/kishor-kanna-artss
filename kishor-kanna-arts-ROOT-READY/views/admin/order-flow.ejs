@@ -6,7 +6,7 @@
   <% active = 'orders' %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
-    <div class="admin-topbar"><h1>Order <%= order.order_code %></h1><a class="btn btn-ghost btn-sm" href="/admin/orders">← Orders</a></div>
+    <div class="admin-topbar"><h1>Order <%= order.order_code %></h1><span style="display:flex; gap:8px; flex-wrap:wrap;"><a class="btn btn-ghost btn-sm" href="/admin/orders/<%= order.id %>/invoice">🧾 Invoice</a><a class="btn btn-ghost btn-sm" href="/admin/orders">← Orders</a></span></div>
     <p class="le-intro"><%= order.name %> · <%= order.phone %> · <%= order.email || 'no email' %> · <%= order.art_type %> / <%= order.size %></p>
 
     <% if (ok) { %><div class="le-flash ok">✔ <%= ok %></div><% } %>
