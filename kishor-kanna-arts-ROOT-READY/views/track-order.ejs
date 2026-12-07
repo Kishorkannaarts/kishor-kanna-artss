@@ -1,12 +1,16 @@
 <% pageTitle = 'Track Order' %>
+<% var _m = function (v) { return typeof inr === 'function' ? inr(v) : (v == null || v === '' ? '' : '₹' + v); }; var _n = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.]/g, '')); return isFinite(n) ? n : 0; }; %>
 <%- include('partials/header') %>
+<% var _found = !!(typeof searched !== 'undefined' && searched && typeof order !== 'undefined' && order); %>
 
 <section class="section">
   <div class="container" style="max-width: 720px; margin: 0 auto;">
     <h1 class="section-title reveal">Track Your Order</h1>
-    <p class="sub reveal">Enter your Order ID and the phone number used when ordering</p>
+    <% if (!_found) { %><p class="sub reveal">Enter your Order ID and the phone number used when ordering</p><% } %>
 
     <div class="card track-card reveal">
+      <% /* When an order has been found the search box folds away, so the result is right at the top of the screen. */ %>
+      <% if (_found) { %><details class="track-another"><summary>Track a different order</summary><% } %>
       <div class="card-body">
         <form action="/track-order" method="POST" class="track-form">
           <div class="form-group"><label>Order ID</label><input type="text" name="order_code" value="<%= typeof presetOrderCode !== 'undefined' ? presetOrderCode : '' %>" required placeholder="e.g. KKA-123456-AB3DE"></div>
@@ -14,6 +18,7 @@
           <button class="btn btn-gold" type="submit" style="width:100%;">Track Order</button>
         </form>
       </div>
+      <% if (_found) { %></details><% } %>
     </div>
   </div>
 
@@ -70,7 +75,7 @@
               <% if (order.price_breakdown) { %>
                 <p><strong>Price details:</strong></p>
                 <%- include('partials/price-breakdown', { order: order }) %>
-              <% } else if (order.estimated_price) { %><p><strong>Estimated Price:</strong> ₹<%= order.estimated_price %><% if (order.discount_percent_applied > 0) { %> (<%= order.discount_percent_applied %>% off applied)<% } %></p><% } %>
+              <% } else if (order.estimated_price) { %><p><strong>Estimated Price:</strong> <%= _m(order.estimated_price) %><% if (order.discount_percent_applied > 0) { %> (<%= order.discount_percent_applied %>% off applied)<% } %></p><% } %>
               <% if (order.delivery_date) { %><p><strong>Preferred Delivery:</strong> <%= order.delivery_date %></p><% } %>
               <% if (order.city) { %><p><strong>Delivering to:</strong> <%= [order.city, order.state, order.country].filter(Boolean).join(', ') %></p><% } %>
               <% if (order.notes) { %><p><strong>Notes:</strong> <%= order.notes %></p><% } %>
@@ -97,7 +102,7 @@
 
             <% if (order.advance_amount) { %>
               <div class="track-payment-box <%= order.advance_paid ? 'paid' : 'pending' %>">
-                <strong><%= order.advance_paid ? '✓ Advance Payment Received' : 'Advance Payment Pending' %></strong> — <%= order.advance_amount %>
+                <strong><%= order.advance_paid ? '✓ Advance Payment Received' : 'Advance Payment Pending' %></strong> — <%= _m(order.advance_amount) %>
                 <% if (!order.advance_paid && order.advance_payment_link) { %>
                   <br><a class="btn btn-gold" style="margin-top:10px;" href="<%= order.advance_payment_link %>" target="_blank">Pay Advance Now</a>
                 <% } %>
@@ -105,12 +110,12 @@
             <% } %>
             <% if (order.estimated_price && order.advance_amount && !order.balance_amount) { %>
               <div class="track-payment-box neutral">
-                <strong>Remaining Balance (due after work is complete):</strong> ₹<%= (parseFloat(order.estimated_price) - parseFloat(order.advance_amount)).toFixed(0) %>
+                <strong>Remaining Balance (due after work is complete):</strong> <%= _m(Math.round(_n(order.estimated_price) - _n(order.advance_amount))) %>
               </div>
             <% } %>
             <% if (order.balance_amount) { %>
               <div class="track-payment-box <%= order.balance_paid ? 'paid' : 'pending' %>">
-                <strong><%= order.balance_paid ? '✓ Final Payment Received' : 'Final Payment Pending' %></strong> — <%= order.balance_amount %>
+                <strong><%= order.balance_paid ? '✓ Final Payment Received' : 'Final Payment Pending' %></strong> — <%= _m(order.balance_amount) %>
                 <% if (!order.balance_paid && order.balance_payment_link) { %>
                   <br><a class="btn btn-gold" style="margin-top:10px;" href="<%= order.balance_payment_link %>" target="_blank">Pay Balance Now</a>
                 <% } %>

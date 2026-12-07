@@ -1,4 +1,5 @@
 <% pageTitle = artwork.title %>
+<% var _m = function (v) { return typeof inr === 'function' ? inr(v) : (v == null || v === '' ? '' : '₹' + v); }; %>
 <% pageDescription = (artwork.description || `${artwork.title} — a hand-made ${artwork.category || 'custom'} portrait${artwork.size ? ' in ' + artwork.size : ''}.`).slice(0, 160) %>
 <% pageImage = artwork.image %>
 <%- include('partials/header') %>
@@ -55,7 +56,7 @@
         %>
         <% if (isOriginal) { %>
           <div class="pd-price-box">
-            <span class="pd-price">₹<%= String(artwork.price || '').replace(/[^0-9.]/g,'') %></span>
+            <span class="pd-price"><%= _m(String(artwork.price || '').replace(/[^0-9.]/g,'')) %></span>
             <% if (artwork.sold) { %><span style="margin-left:10px; color:#a2231d; font-weight:600;">● Sold</span><% } else { %><span style="margin-left:10px; color:#2f7a4a; font-weight:600;">● Available original</span><% } %>
           </div>
           <p><strong>Size:</strong> <%= artwork.size || '—' %> · Signed original · one of a kind</p>
@@ -73,10 +74,10 @@
             </div>
           </div>
           <div class="pd-price-box">
-            <span class="pd-price" id="pdPrice">₹<%= String(_priceFor(_selSize) || artwork.price || '').replace(/[^0-9.]/g,'') %></span>
+            <span class="pd-price" id="pdPrice"><%= _m(String(_priceFor(_selSize) || artwork.price || '').replace(/[^0-9.]/g,'')) %></span>
           </div>
         <% } else if (artwork.price) { %>
-          <div class="pd-price-box"><span class="pd-price">₹<%= artwork.price %></span></div>
+          <div class="pd-price-box"><span class="pd-price"><%= _m(artwork.price) %></span></div>
           <p><strong>Size:</strong> <%= artwork.size || '—' %></p>
         <% } %>
 
@@ -85,7 +86,7 @@
           <h4>Frame</h4>
           <div class="pd-size-options" id="pdFrameOptions">
             <button type="button" class="pd-size-btn active" data-frame="No Frame">Without frame</button>
-            <button type="button" class="pd-size-btn" data-frame="With Frame">With frame<%= pricingCfg.frame.price ? ' (+₹' + pricingCfg.frame.price + ')' : '' %></button>
+            <button type="button" class="pd-size-btn" data-frame="With Frame">With frame<%= pricingCfg.frame.price ? ' (+' + _m(pricingCfg.frame.price) + ')' : '' %></button>
           </div>
         </div>
         <% } %>
@@ -336,7 +337,7 @@ body.pd-sticky-on .float-stack { bottom: 92px; }
     <img class="pd-sticky-thumb" src="<%= cld(artwork.image, 'w_120') %>" alt="" width="44" height="56">
     <div class="pd-sticky-info">
       <div class="pd-sticky-title"><%= artwork.title %></div>
-      <div class="pd-sticky-price" id="pdStickyPrice">₹<%= _sp %></div>
+      <div class="pd-sticky-price" id="pdStickyPrice"><%= _m(_sp) %></div>
     </div>
     <a class="btn btn-gold" id="pdStickyBtn" href="#" tabindex="-1"><%= isOriginal ? 'Buy This Original' : 'Order Now' %></a>
   </div>
@@ -419,8 +420,10 @@ body.pd-sticky-on .float-stack { bottom: 92px; }
         btn.classList.add('active');
         var price = btn.dataset.price;
         var size = btn.dataset.size;
-        if (priceEl) priceEl.textContent = '₹' + price;
-        if (stickyPrice) stickyPrice.textContent = '₹' + price;
+        // same style as the server writes it: ₹1,500
+        var shown = '₹' + (Number(price) ? Number(price).toLocaleString('en-IN') : price);
+        if (priceEl) priceEl.textContent = shown;
+        if (stickyPrice) stickyPrice.textContent = shown;
         showSizePhoto(size);
         params.set('size', size);
         params.set('price', price);

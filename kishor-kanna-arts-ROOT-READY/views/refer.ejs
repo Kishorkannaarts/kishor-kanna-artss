@@ -16,7 +16,7 @@
         <div class="rfp-stats" aria-label="Your referrals so far">
           <div class="rfp-stat"><strong><%= stats.invited %></strong><span>Friends invited</span></div>
           <div class="rfp-stat"><strong><%= stats.rewarded %></strong><span>Rewards credited</span></div>
-          <div class="rfp-stat"><strong>&#8377;<%= customer.wallet_balance || 0 %></strong><span>In your wallet</span></div>
+          <div class="rfp-stat"><strong><%= typeof inr === 'function' ? inr(customer.wallet_balance || 0) : '₹' + (customer.wallet_balance || 0) %></strong><span>In your wallet</span></div>
         </div>
         <p class="rfp-more"><a href="/account/referrals">See all my referrals and wallet &rarr;</a></p>
       <% } %>

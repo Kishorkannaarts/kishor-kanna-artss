@@ -107,7 +107,7 @@
       <% awards.forEach(a => { %>
         <div class="card" style="padding:18px;">
           <p style="margin:0; font-weight:600;"><%= a.title %></p>
-          <p class="sub" style="margin:4px 0 0;"><%= [a.issuer, a.year].filter(Boolean).join(' · ') %></p>
+          <p class="sub" style="margin:4px 0 0; text-align:left; max-width:none;"><%= [a.issuer, a.year].filter(Boolean).join(' · ') %></p>
         </div>
       <% }) %>
     </div>

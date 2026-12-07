@@ -97,9 +97,9 @@
             <div class="filter-group">
               <h4>Price</h4>
               <label class="filter-checkbox"><input type="checkbox" class="price-filter" data-min="0" data-max="999"> ₹0 – ₹999</label>
-              <label class="filter-checkbox"><input type="checkbox" class="price-filter" data-min="999" data-max="1499"> ₹999 – ₹1499</label>
-              <label class="filter-checkbox"><input type="checkbox" class="price-filter" data-min="1499" data-max="2499"> ₹1499 – ₹2499</label>
-              <label class="filter-checkbox"><input type="checkbox" class="price-filter" data-min="2499" data-max="999999"> ₹2499+</label>
+              <label class="filter-checkbox"><input type="checkbox" class="price-filter" data-min="999" data-max="1499"> ₹999 – ₹1,499</label>
+              <label class="filter-checkbox"><input type="checkbox" class="price-filter" data-min="1499" data-max="2499"> ₹1,499 – ₹2,499</label>
+              <label class="filter-checkbox"><input type="checkbox" class="price-filter" data-min="2499" data-max="999999"> ₹2,499+</label>
             </div>
           </div>
           <div class="sf-foot">
@@ -129,6 +129,7 @@
           </select>
         </div>
 
+        <% if (finalCards.some(function (c) { return c.kind === 'size'; })) { %><p class="shop-note">Frame &amp; delivery are added when you order.</p><% } %>
         <div class="grid grid-2 grid-arts" id="shopGrid">
           <% finalCards.forEach(function (card, i) {
               var a = card.a, _isSize = card.kind === 'size', _size = card.size || '', _price = Number(card.price) || 0;
@@ -166,7 +167,6 @@
                       <span><span class="spp-sel-art"><%= a.category %></span> · <strong class="spp-sel-size"><%= _size %></strong></span>
                       <strong class="spp-sel-price">₹<%= _price.toLocaleString('en-IN') %></strong>
                     </div>
-                    <small class="spp-note">Frame &amp; delivery are added when you order.</small>
                   </div>
                 <% } %>
                 <div class="card-footer">
