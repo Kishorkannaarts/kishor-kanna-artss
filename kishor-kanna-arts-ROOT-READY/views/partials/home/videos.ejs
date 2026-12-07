@@ -1,5 +1,5 @@
 <% if (typeof videos !== 'undefined' && videos.length) { %>
-<section class="section section-tint" id="videos">
+<section class="section<%= (typeof tint === 'undefined' || tint) ? ' section-tint' : '' %>" id="videos">
   <div class="container">
     <h2><%= sec.heading %></h2>
     <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
@@ -40,8 +40,17 @@
   (function () {
     var m = document.getElementById('videosMarquee'), t = document.getElementById('videosTrack');
     if (!m || !t) return;
-    // Pause the scroll while a viewer is watching a video; duplicate cards for a seamless loop.
-    Array.from(t.children).forEach(function (c) { t.appendChild(c.cloneNode(true)); });
+    // Fill the row. With only a few videos, repeat them until one set is as wide as the biggest side of the screen
+    // (otherwise the slide runs out of cards and leaves empty space at the right on laptops), then add one more copy
+    // of the set so the slide loops without a jump. The slide keeps its usual speed however often the set repeats.
+    var cards = Array.prototype.slice.call(t.children);
+    var gap = parseFloat(getComputedStyle(t).columnGap) || 20;
+    var cardW = cards.length ? cards[0].getBoundingClientRect().width : 0;
+    var need = Math.max(m.clientWidth, window.screen ? Math.max(screen.width || 0, screen.height || 0) : 0);
+    var reps = cardW > 0 ? Math.min(8, Math.max(1, Math.ceil((need + cardW + gap) / (cards.length * (cardW + gap))))) : 1;
+    for (var r = 1; r < reps; r++) cards.forEach(function (c) { t.appendChild(c.cloneNode(true)); });
+    Array.prototype.slice.call(t.children).forEach(function (c) { t.appendChild(c.cloneNode(true)); });
+    if (reps > 1) t.style.animationDuration = ((parseFloat(getComputedStyle(t).animationDuration) || 42) * reps) + 's';
     // YouTube IFrame API, loaded only when someone first taps play.
     function loadYT(cb) {
       if (window.YT && window.YT.Player) return cb();
