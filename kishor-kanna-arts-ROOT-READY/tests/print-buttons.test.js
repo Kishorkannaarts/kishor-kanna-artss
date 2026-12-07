@@ -63,11 +63,21 @@ test('the invoice page still shows the customer, the order and the totals (with 
   const base = { settings, order, artwork: null };
   const plain = renderEjs(PAGES['views/account/invoice.ejs'], Object.assign({ include: include(base) }, base));
   for (const text of ['Test Arts', 'KKA-840217-ZH91E', 'Asha Rao', 'Graphite Pencil Art', 'Print / Save as PDF', 'Back to Orders', 'Certificate of Authenticity']) assert.ok(plain.includes(text), text);
-  assert.ok(plain.includes('₹2500') && plain.includes('₹1250'));
+  assert.ok(plain.includes('₹2,500') && plain.includes('₹1,250'));
+  assert.ok(!plain.includes('₹2500') && !plain.includes('₹1250'), 'every amount uses one style (₹2,500), not a mix of ₹2500 and ₹1,250');
   const withBreakdown = Object.assign({}, order, { price_breakdown: { art_base: 2500, shipping: 0, total: 2500 } });
   const ctx = { settings, order: withBreakdown, artwork: null };
   const html = renderEjs(PAGES['views/account/invoice.ejs'], Object.assign({ include: include(ctx) }, ctx));
   assert.ok(html.includes('class="price-breakdown"') && html.includes('id="printBtn"'));
+});
+
+test('invoice amounts: Indian grouping for big numbers, and a plain dash (not "₹0" or "₹—") when no price is set', () => {
+  const show = (o) => { const ctx = { settings, order: o, artwork: null }; return renderEjs(PAGES['views/account/invoice.ejs'], Object.assign({ include: include(ctx) }, ctx)); };
+  const big = show(Object.assign({}, order, { estimated_price: 125000, advance_amount: 62500, balance_amount: 62500 }));
+  assert.ok(big.includes('₹62,500'));
+  if ((125000).toLocaleString('en-IN') === '1,25,000') assert.ok(big.includes('₹1,25,000'), 'lakhs are grouped the Indian way');
+  const none = show(Object.assign({}, order, { estimated_price: 0, advance_amount: 0, balance_amount: 0 }));
+  assert.ok(!none.includes('₹—') && !none.includes('₹0') && none.includes('>—<'));
 });
 
 test('the certificate page still shows the student and the course', () => {
