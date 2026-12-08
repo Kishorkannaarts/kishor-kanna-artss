@@ -25,6 +25,18 @@ function qrUrlFor(full) {
   } catch (e) { return ''; }
 }
 
+// The address of the "Pay with UPI App" page for one payment email: one tap opens the customer's UPI app (Google Pay, PhonePe, Paytm and
+// so on) with the amount and the order ID already filled in. Unlike the QR picture it does not depend on the QR style the admin chose: even
+// with the admin's own QR image the button still carries the exact amount. '' when there is no UPI ID or amount, or no web address.
+function appUrlFor(full) {
+  try {
+    const p = full.pay || {};
+    if (!p.upi_id || !(full.amountMinor > 0)) return '';
+    const text = require('./upi').buildUpiUri({ upiId: p.upi_id, payeeName: p.payee_name, amountMinor: full.amountMinor, orderCode: full.orderCode });
+    return require('./qrlink').openUrlFor(text, full.baseUrl);
+  } catch (e) { return ''; }
+}
+
 const maskTo = (channel, to) => !to ? '' : (channel === 'email' ? String(to).replace(/^(.{2}).*(@.*)$/, '$1***$2') : String(to).replace(/.(?=.{3})/g, '*'));
 
 // Attempts one delivery for a log row and returns the fields to store. Never throws.
@@ -80,6 +92,8 @@ async function sendEvent(order, event, ctx, opts) {
     }
     // The payment emails carry a QR picture that already holds the amount and the order ID (signed link, see services/qrlink.js).
     if ((event === 'advance_instructions' || event === 'balance_request') && !full.qrUrl) full.qrUrl = qrUrlFor(full);
+    // ... and a "Pay with UPI App" button that opens the customer's UPI app on a phone.
+    if ((event === 'advance_instructions' || event === 'balance_request') && !full.appUrl) full.appUrl = appUrlFor(full);
     // Admin can switch individual messages off so customers only get the important ones.
     let notifyCfg = {};
     try { notifyCfg = await require('./paymentconfig').getConfig(); } catch (e) { /* unreadable settings: fall back to the built-in defaults */ }

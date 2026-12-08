@@ -31,7 +31,10 @@ function istStamp(iso) {
 }
 
 // The payment email for the advance (order confirmed) and for the remaining balance (artwork ready). One card: a green tick, the amount,
-// a QR code that already holds the amount and the order ID, the UPI ID for those who prefer to type it, and a black "I Have Paid" button.
+// a gold "Pay with UPI App" button (one tap opens Google Pay, PhonePe, Paytm or any UPI app on a phone, with the amount and order ID filled
+// in), a QR code that already holds the amount and the order ID, the UPI ID for those who prefer to type it, and a black "I Have Paid" button.
+// The button is a normal web address (c.appUrl, see services/qrlink.js openUrlFor) that opens the UPI app: Gmail and Outlook do not open a upi:// link
+// written straight into an email, so this email never contains one. The UPI ID stays plain text so it can be selected and copied.
 // Built from plain table markup with inline styles so it looks right in Gmail, Outlook and phone mail apps.
 function paymentCard(c, adv) {
   const p = c.pay || {};
@@ -58,10 +61,16 @@ function paymentCard(c, adv) {
 
   const cell = (inner, pad) => `<tr><td align="center" style="padding:${pad || '16px 22px 0'};">${inner}</td></tr>`;
   const head = (t) => `<div style="font-size:15px;font-weight:bold;color:#1d1a16;margin:0 0 8px;">${t}</div>`;
+  // One tap on a phone opens the customer's UPI app. Shown only when the website could make the address (a UPI ID, an amount and the site's web address).
+  const app = c.appUrl ? cell(
+    `<a href="${esc(c.appUrl)}" style="display:block;background:#c99a3a;color:#1d1a16;text-decoration:none;font-weight:bold;font-size:17px;padding:15px 18px;border-radius:10px;">Pay with UPI App</a>` +
+    `<div style="font-size:12px;color:#777777;margin-top:8px;">Opens Google Pay, PhonePe, Paytm or any UPI app on your phone, with the amount already filled in.</div>`, '18px 22px 0') : '';
   let qr = '';
   if (c.qrUrl) {
+    const pic = `<img src="${esc(c.qrUrl)}" width="200" height="200" alt="UPI QR code to pay ${esc(amount)} for order ${esc(code)}" style="display:block;margin:0 auto;width:200px;height:200px;border:1px solid #e0d5bd;padding:8px;background:#ffffff;border-radius:10px;">`;
     qr = cell(head('Scan &amp; Pay') +
-      `<img src="${esc(c.qrUrl)}" width="200" height="200" alt="UPI QR code to pay ${esc(amount)} for order ${esc(code)}" style="display:block;margin:0 auto;width:200px;height:200px;border:1px solid #e0d5bd;padding:8px;background:#ffffff;border-radius:10px;">` +
+      // Tapping the picture does the same as the button (a phone cannot scan its own screen).
+      (c.appUrl ? `<a href="${esc(c.appUrl)}" style="text-decoration:none;border:0;">${pic}</a>` : pic) +
       `<div style="font-size:13px;color:#555555;margin-top:8px;">The amount and your order ID are already filled in. Open any UPI app and scan.</div>`);
   } else if (p.qr_url) {
     qr = cell(head('Scan &amp; Pay') +
@@ -86,7 +95,7 @@ function paymentCard(c, adv) {
       `<div style="font-size:34px;font-weight:bold;color:#1d1a16;line-height:1.2;">${esc(amount)}</div>` +
       `<div style="font-size:13px;color:#555555;margin-top:2px;">${esc(stage)}${sub ? '. ' + esc(sub) : ''}</div>` +
       (original ? `<div style="font-size:13px;color:#8a5a00;margin-top:6px;">${until ? `Please pay before ${esc(until)}, otherwise the reservation ends and the artwork goes back on sale.` : 'If the payment does not arrive in time, the reservation ends and the artwork goes back on sale.'}</div>` : ''), '16px 22px 0') +
-    qr + upiBox +
+    app + qr + upiBox +
     cell(`<a href="${esc(c.payUrl)}" style="display:block;background:#111111;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 18px;border-radius:10px;">I Have Paid (Submit UTR)</a>` +
       `<div style="font-size:12px;color:#777777;margin-top:8px;">After paying, enter your UTR / reference number and upload a screenshot of the payment.</div>`, '22px 22px 0') +
     cell(`<div style="background:#f5ecd9;border-radius:10px;padding:12px 14px;font-size:14px;color:#5b4a2a;">${esc(after)}</div>`, '18px 22px 0') +
@@ -97,7 +106,7 @@ function paymentCard(c, adv) {
 }
 
 // ctx: { orderCode, name, siteName, payUrl, trackUrl, stage, amountMinor, totalMinor, receivedMinor, pay:{upi_id,payee_name,qr_url,instructions,contact_phone,contact_email},
-//        qrUrl (the QR picture with the amount filled in), original, holdUntil, artworkTitle (ready-made originals),
+//        qrUrl (the QR picture with the amount filled in), appUrl (the "Pay with UPI App" page for this payment), original, holdUntil, artworkTitle (ready-made originals),
 //        reason, statusText, courier, trackingNumber, trackingUrl }
 function buildMessage(event, ctx) {
   const c = ctx || {};

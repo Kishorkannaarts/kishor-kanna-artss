@@ -41,4 +41,14 @@ function urlFor(text, siteUrl) {
   return p && /^https?:\/\//i.test(base) ? base + p : '';   // an email needs a full web address
 }
 
-module.exports = { isUpiLink, tokenFor, textFrom, pathFor, urlFor, MAX_TEXT };
+// The "Pay with UPI App" page for the same payment (same signed token, so it can only ever open the exact payment link that was put in
+// that email). Email programs cannot be trusted to open a upi:// link written straight into an email (Gmail does not support such links and
+// Outlook's link checking breaks them), but they always open a normal web address: that page then opens the customer's UPI app.
+const openPathFor = (text) => { const t = tokenFor(text); return t ? '/pay/open/' + t : ''; };
+function openUrlFor(text, siteUrl) {
+  const base = String(siteUrl || '').replace(/\/+$/, '');
+  const p = openPathFor(text);
+  return p && /^https?:\/\//i.test(base) ? base + p : '';
+}
+
+module.exports = { isUpiLink, tokenFor, textFrom, pathFor, urlFor, openPathFor, openUrlFor, MAX_TEXT };

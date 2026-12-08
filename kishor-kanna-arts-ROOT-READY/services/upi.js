@@ -108,6 +108,19 @@ function buildUpiUri({ upiId, payeeName, amountMinor, orderCode }) {
   return 'upi://pay?' + q.toString().replace(/\+/g, '%20');
 }
 
+// On an iPhone there is no list of UPI apps to choose from (Android shows one by itself for a upi:// link), so the payment pages offer the
+// three most used apps by name. Each app opens from its own address; everything after the "?" is the same payment (UPI ID, amount, order ID)
+// as in the QR code. [] for anything that is not a UPI payment link.
+const IOS_APPS = [
+  { id: 'gpay', name: 'Google Pay', prefix: 'tez://upi/pay?' },
+  { id: 'phonepe', name: 'PhonePe', prefix: 'phonepe://pay?' },
+  { id: 'paytm', name: 'Paytm', prefix: 'paytmmp://pay?' }
+];
+function appLinks(upiUri) {
+  const m = /^upi:\/\/pay\?(.+)$/.exec(String(upiUri || ''));
+  return m ? IOS_APPS.map((a) => ({ id: a.id, name: a.name, href: a.prefix + m[1] })) : [];
+}
+
 // Only what a customer needs on their own payment page. Never includes anything else from the config.
 function publicPaymentInfo(cfg) {
   if (!isReady(cfg)) return null;
@@ -131,4 +144,4 @@ function maskUpi(id) {
   return s.slice(0, Math.min(2, at)) + '***' + s.slice(at);
 }
 
-module.exports = { DEFAULTS, isValidUpiId, looksLikeBankDetails, normalizeConfig, computeAdvanceMinor, computeBalanceMinor, isReady, buildUpiUri, publicPaymentInfo, paymentQrText, maskUpi };
+module.exports = { DEFAULTS, isValidUpiId, looksLikeBankDetails, normalizeConfig, computeAdvanceMinor, computeBalanceMinor, isReady, buildUpiUri, appLinks, publicPaymentInfo, paymentQrText, maskUpi };
