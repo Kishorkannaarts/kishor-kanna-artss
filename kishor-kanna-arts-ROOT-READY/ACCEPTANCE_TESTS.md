@@ -27,6 +27,12 @@ Run `npm ci` and then `npm test` on your side before every deploy. Every test mu
 | 17 | Older orders (from before this workflow) cannot ship unpaid | Yes: needs the full payment on record (ledger, balance marked paid, or paid in full up front); one paid the old way still ships (`orderflow`, `routes`, `payment-gates-routes`) | Open an old order and try Mark as sent |
 | 18 | Payment settings | Yes: UPI ID, QR style, advance percentage and original hold hours are saved or refused with a plain message; without a UPI ID no order can be confirmed; admin only (`payment-settings-routes`) | Save your real UPI ID and refresh the page |
 
+## Paying with a UPI app (tap to pay)
+
+| # | Scenario | Automated | Live check |
+|---|---|---|---|
+| 27 | Tapping **Pay with UPI App** in the email, or the big button on the payment page, opens the UPI app with the right amount and Order ID | Yes: the email button is a signed web address (never a raw `upi://` link) holding the exact amount and Order ID; the advance and balance emails each have their own; it still works with "My own QR image"; no button when the website address is unknown; an edited address finds nothing; the page shows nothing about the customer; it opens the app by itself only on Android and only once, never on an iPhone or a computer; an iPhone also gets Google Pay, PhonePe and Paytm buttons built from the same signed link; the payment page keeps its older button (`payment-email-qr`, `pay-open`, `upi`) | On an Android phone **and** an iPhone: open the advance email, tap the gold button, confirm your UPI app opens with the right amount and Order ID (on the iPhone also try the Google Pay, PhonePe or Paytm button for the app you have). If an app refuses with a security message, confirm that scanning the QR and typing the UPI ID still work |
+
 ## Ready-made originals and custom orders
 
 | # | Scenario | Automated | Live check |
@@ -51,4 +57,4 @@ The new and changed pages were opened in a headless browser at phone width (390 
 
 ## Not covered by any test (do the live check)
 
-Cloudinary private upload and signed links, real Brevo email delivery, real WhatsApp delivery, and a real UPI app scanning the QR. Also not run in the test setup: the real Express, Multer and MongoDB packages (the tests use stand-ins that follow the same rules), so `npm ci` and `npm test` on your own computer or on Render are the final check.
+Cloudinary private upload and signed links, real Brevo email delivery, real WhatsApp delivery, a real UPI app scanning the QR, and a real UPI app opening from the **Pay with UPI App** button (Android and iPhone). Also not run in the test setup: the real Express, Multer and MongoDB packages (the tests use stand-ins that follow the same rules), so `npm ci` and `npm test` on your own computer or on Render are the final check.
