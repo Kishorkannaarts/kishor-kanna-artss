@@ -14,23 +14,16 @@ function isSpamBot(req) {
   return !!(req.body && req.body.website);
 }
 
-function csrfCheck(req, res, next) {
-  let sent = (req.body && req.body._csrf) || req.headers['x-csrf-token'];
-  if (Array.isArray(sent)) sent = sent[sent.length - 1]; // tolerate a form that accidentally carries the token twice
-  const expected = req.session && req.session.csrfToken;
-  const same = typeof sent === 'string' && typeof expected === 'string' && sent.length === expected.length &&
-    require('crypto').timingSafeEqual(Buffer.from(sent), Buffer.from(expected));
-  if (!same) {
-    return res.status(403).send('Your session expired or the form was submitted incorrectly. Please go back, refresh the page, and try again.');
-  }
-  next();
-}
+// The CSRF check lives in services/csrf.js (token check, upload step, route protection). Re-exported here so every
+// route keeps importing it from helpers.
+const csrf = require('./csrf');
+const csrfCheck = csrf.csrfCheck;
 
 // ---------- Image uploads via Cloudinary ----------
 // fileFilter keeps this to real images only — the order form's client-side
 // compression already downsizes photos before they reach the server, so this
 // limit is a safety net, not something customers should normally hit.
-const memoryUpload = multer({
+const rawUpload = multer({
   storage: multer.memoryStorage(),
   // fieldSize covers the base64 "compressed_image_data" hidden field (order
   // form's fallback for when the raw file upload goes stale) — multer's
@@ -42,7 +35,18 @@ const memoryUpload = multer({
   }
 });
 
-const { looksLikeImage } = require('./pure');
+// Every upload route reads its form through this object. Each step is the plain multer step PLUS the CSRF check that
+// has to happen right after the form has been read (the token is inside the form, so it cannot be read earlier).
+// Because every upload goes through here, no upload route can forget the check (see services/csrf.js).
+const memoryUpload = {
+  single: (...a) => csrf.uploadStep(rawUpload.single(...a)),
+  array: (...a) => csrf.uploadStep(rawUpload.array(...a)),
+  fields: (...a) => csrf.uploadStep(rawUpload.fields(...a)),
+  none: (...a) => csrf.uploadStep(rawUpload.none(...a)),
+  any: (...a) => csrf.uploadStep(rawUpload.any(...a))
+};
+
+const { looksLikeImage, phoneVariants, orderCodeOf } = require('./pure');
 // [P1] Upload hardening: verify the real file signature, cap pixel size, strip embedded profile/EXIF data.
 const UPLOAD_TRANSFORM = [{ width: 4000, height: 4000, crop: 'limit' }, { flags: 'strip_profile' }];
 
@@ -126,12 +130,37 @@ function cleanPhone(raw) {
   return (t.startsWith('+') ? '+' : '') + digits;
 }
 
-// Returns the artwork if it can be bought directly as a ready-made original.
-async function getBuyableOriginal(artworkId) {
-  if (!artworkId || !/^[a-f0-9]{24}$/i.test(String(artworkId))) return null;
+// How a guest finds their order (tracking and the payment page): the order code AND the phone number together.
+// The code is read as plain text only, and the phone number matches however it is written (see phoneVariants).
+// Returns the order, or null: a wrong code, a wrong phone and an odd form field all look exactly the same.
+async function findOrderByCodeAndPhone(code, phone) {
+  const orderCode = orderCodeOf(code);
+  const variants = phoneVariants(phone);
+  if (!orderCode || !variants.length) return null;
+  return db.normalize(await db.findOne('orders', { order_code: orderCode, phone: { $in: variants } }));
+}
+
+// Where a ready-made original stands: { state: 'available' | 'reserved' | 'sold' | 'missing', artwork, until }.
+// 'reserved' means the admin confirmed another customer's order for it and it is being paid for (see services/originals.js).
+async function originalAvailability(artworkId) {
+  if (!artworkId || !/^[a-f0-9]{24}$/i.test(String(artworkId))) return { state: 'missing', artwork: null, until: null };
   const artwork = db.normalize(await db.findById('artworks', artworkId));
-  if (!artwork || artwork.artwork_mode !== 'original' || artwork.sold) return null;
-  return artwork;
+  if (!artwork || artwork.artwork_mode !== 'original') return { state: 'missing', artwork: null, until: null };
+  const state = require('./originals').statusOf(artwork);
+  return { state, artwork, until: state === 'reserved' ? (artwork.reserved_until || null) : null };
+}
+
+// Returns the artwork if it can be bought directly as a ready-made original (not sold, and not reserved for someone else).
+async function getBuyableOriginal(artworkId) {
+  const info = await originalAvailability(artworkId);
+  return info.state === 'available' ? info.artwork : null;
+}
+
+// The sentence to show a customer when an original cannot be ordered.
+async function originalUnavailableText(artworkId) {
+  const info = await originalAvailability(artworkId);
+  if (info.state === 'reserved') return 'This original is reserved for another customer right now. If that order does not go ahead, it will be back on sale, so please check again soon.';
+  return 'Sorry, that original artwork is no longer available.';
 }
 
 // A commission artwork that carries its own price (e.g. Blood Art A2 = 3000). Used to pre-fill the
@@ -308,6 +337,8 @@ async function checkCoupon(codeRaw, scope = 'orders') {
 module.exports = {
   isSpamBot,
   csrfCheck,
+  usesUpload: csrf.usesUpload,
+  findOrderByCodeAndPhone,
   getPricedCommission,
   commissionOverridePrice, withGridPrices,
   memoryUpload,
@@ -320,6 +351,8 @@ module.exports = {
   FACE_LABELS,
   cleanPhone,
   getBuyableOriginal,
+  originalAvailability,
+  originalUnavailableText,
   getAllServices,
   extractPrices,
   slugify,

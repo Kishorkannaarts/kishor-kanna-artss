@@ -20,7 +20,84 @@ function layout(title, bodyHtml, siteName) {
 const row = (k, v) => `<tr><td style="padding:4px 12px 4px 0;color:#555;">${esc(k)}</td><td style="padding:4px 0;"><b>${esc(v)}</b></td></tr>`;
 const button = (href, label) => `<p><a href="${esc(href)}" style="background:#b8860b;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block;">${esc(label)}</a></p>`;
 
-// ctx: { orderCode, name, siteName, payUrl, trackUrl, stage, amountMinor, totalMinor, pay:{upi_id,payee_name,qr_url,instructions,contact_phone,contact_email},
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// "9 Dec 2026, 7:49 pm IST" for a stored time. '' when the time is not valid.
+function istStamp(iso) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t + 330 * 60000);
+  const h = d.getUTCHours();
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'} IST`;
+}
+
+// The payment email for the advance (order confirmed) and for the remaining balance (artwork ready). One card: a green tick, the amount,
+// a QR code that already holds the amount and the order ID, the UPI ID for those who prefer to type it, and a black "I Have Paid" button.
+// Built from plain table markup with inline styles so it looks right in Gmail, Outlook and phone mail apps.
+function paymentCard(c, adv) {
+  const p = c.pay || {};
+  const code = c.orderCode || '';
+  const name = c.name || 'there';
+  const original = !!c.original;
+  const due = Math.round(c.amountMinor || 0), total = Math.round(c.totalMinor || 0), received = Math.round(c.receivedMinor || 0);
+  const amount = inr(due);
+  const until = original && c.holdUntil ? istStamp(c.holdUntil) : '';
+  const stage = original ? 'Full payment' : (adv ? 'Advance payment' : 'Balance payment');
+  const ref = `<b>#${esc(code)}</b>`;
+  const art = original && c.artworkTitle ? `<b>${esc(c.artworkTitle)}</b>` : 'This original artwork';
+  const lead = adv
+    ? `<p style="margin:0 0 6px;">Your order ${ref} is confirmed.</p>` +
+      (original ? `<p style="margin:0 0 6px;">${art} is now reserved for you${until ? ` until <b>${esc(until)}</b>` : ''}.</p>` : '')
+    : `<p style="margin:0 0 6px;">Your artwork for order ${ref} is ready.</p>`;
+  const ask = adv
+    ? (original ? 'Please pay the full amount to make this original artwork yours.' : 'Please complete the advance payment to start production.')
+    : 'Please pay the remaining balance to proceed with dispatch.';
+  const amountLabel = adv ? (original ? 'Amount to pay' : 'Advance amount') : 'Remaining amount';
+  let sub = '';
+  if (adv && !original && total > due) sub = `Order total ${inr(total)}. The balance of ${inr(total - due)} is paid when your artwork is ready.`;
+  else if (!adv && total > 0 && received > 0) sub = `Order total ${inr(total)}. Already paid ${inr(received)}.`;
+
+  const cell = (inner, pad) => `<tr><td align="center" style="padding:${pad || '16px 22px 0'};">${inner}</td></tr>`;
+  const head = (t) => `<div style="font-size:15px;font-weight:bold;color:#1d1a16;margin:0 0 8px;">${t}</div>`;
+  let qr = '';
+  if (c.qrUrl) {
+    qr = cell(head('Scan &amp; Pay') +
+      `<img src="${esc(c.qrUrl)}" width="200" height="200" alt="UPI QR code to pay ${esc(amount)} for order ${esc(code)}" style="display:block;margin:0 auto;width:200px;height:200px;border:1px solid #e0d5bd;padding:8px;background:#ffffff;border-radius:10px;">` +
+      `<div style="font-size:13px;color:#555555;margin-top:8px;">The amount and your order ID are already filled in. Open any UPI app and scan.</div>`);
+  } else if (p.qr_url) {
+    qr = cell(head('Scan &amp; Pay') +
+      `<img src="${esc(p.qr_url)}" width="220" alt="UPI QR code" style="display:block;margin:0 auto;width:220px;max-width:100%;height:auto;border:1px solid #e0d5bd;padding:8px;background:#ffffff;border-radius:10px;">` +
+      `<div style="font-size:13px;color:#555555;margin-top:8px;"><b>This QR code does not include the amount.</b> After scanning, type exactly <b>${esc(amount)}</b> and write <b>${esc(code)}</b> in the payment note.</div>`);
+  }
+  const upiBox = cell(head(qr ? 'Or Pay using UPI ID' : 'Pay using UPI ID') +
+    `<div style="background:#f7f3ea;border:1px dashed #cdbb94;border-radius:10px;padding:12px;font-size:17px;font-weight:bold;color:#1d1a16;word-break:break-all;">${esc(p.upi_id)}</div>` +
+    `<div style="font-size:13px;color:#555555;margin-top:8px;">Pay to <b>${esc(p.payee_name)}</b>. Payment note: <b>${esc(code)}</b></div>`, '18px 22px 0');
+  const after = adv ? (original ? 'After payment verification, we will pack and dispatch your original artwork.' : 'After payment verification, we will start working on your artwork.')
+    : 'After payment verification, we will pack and dispatch your artwork.';
+  const contact = [p.contact_phone, p.contact_email].filter(Boolean).join(' · ');
+
+  return `<div style="background:#f4efe6;padding:20px 10px;font-family:Arial,Helvetica,sans-serif;">` +
+    `<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f4efe6;">${esc(ask)} ${esc(amount)}</div>` +
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e8dcc6;border-radius:14px;color:#222222;line-height:1.5;">` +
+    cell(`<div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#b8860b;font-weight:bold;">${esc(c.siteName || 'Kishor Kanna Arts')}</div>`, '24px 22px 0') +
+    cell(`<div style="width:58px;height:58px;line-height:58px;border-radius:29px;background:#2f9e5c;color:#ffffff;font-size:32px;font-weight:bold;text-align:center;margin:0 auto;">&#10003;</div>` +
+      `<h1 style="margin:14px 0 8px;font-size:26px;line-height:1.2;color:#1d1a16;">${adv ? 'Order Confirmed!' : 'Artwork Ready!'}</h1>` +
+      `<p style="margin:0 0 6px;">Hi ${esc(name)},</p>${lead}<p style="margin:0;"><b>${esc(ask)}</b></p>`, '10px 22px 0') +
+    cell(`<div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#7a6a4a;">${amountLabel}</div>` +
+      `<div style="font-size:34px;font-weight:bold;color:#1d1a16;line-height:1.2;">${esc(amount)}</div>` +
+      `<div style="font-size:13px;color:#555555;margin-top:2px;">${esc(stage)}${sub ? '. ' + esc(sub) : ''}</div>` +
+      (original ? `<div style="font-size:13px;color:#8a5a00;margin-top:6px;">${until ? `Please pay before ${esc(until)}, otherwise the reservation ends and the artwork goes back on sale.` : 'If the payment does not arrive in time, the reservation ends and the artwork goes back on sale.'}</div>` : ''), '16px 22px 0') +
+    qr + upiBox +
+    cell(`<a href="${esc(c.payUrl)}" style="display:block;background:#111111;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 18px;border-radius:10px;">I Have Paid (Submit UTR)</a>` +
+      `<div style="font-size:12px;color:#777777;margin-top:8px;">After paying, enter your UTR / reference number and upload a screenshot of the payment.</div>`, '22px 22px 0') +
+    cell(`<div style="background:#f5ecd9;border-radius:10px;padding:12px 14px;font-size:14px;color:#5b4a2a;">${esc(after)}</div>`, '18px 22px 0') +
+    cell((p.instructions ? `<div style="font-size:12px;color:#777777;white-space:pre-line;margin-bottom:6px;">${esc(p.instructions)}</div>` : '') +
+      (contact ? `<div style="font-size:12px;color:#777777;margin-bottom:6px;">Need help? ${esc(contact)}</div>` : '') +
+      `<div style="font-size:12px;color:#777777;">We confirm your payment only after we see it in our bank.</div>`, '18px 22px 24px') +
+    `</table></div>`;
+}
+
+// ctx: { orderCode, name, siteName, payUrl, trackUrl, stage, amountMinor, totalMinor, receivedMinor, pay:{upi_id,payee_name,qr_url,instructions,contact_phone,contact_email},
+//        qrUrl (the QR picture with the amount filled in), original, holdUntil, artworkTitle (ready-made originals),
 //        reason, statusText, courier, trackingNumber, trackingUrl }
 function buildMessage(event, ctx) {
   const c = ctx || {};
@@ -35,21 +112,9 @@ function buildMessage(event, ctx) {
     case 'balance_request': {
       const adv = event === 'advance_instructions';
       const p = c.pay || {};
-      const title = adv ? 'Your order is confirmed. Advance payment details' : 'Your artwork is ready. Balance payment details';
-      const intro = adv
-        ? `<p>Your order <b>${esc(code)}</b> is confirmed. To start your artwork, please pay the advance below.</p>`
-        : `<p>Your artwork for order <b>${esc(code)}</b> is complete. Please pay the remaining balance below so we can pack and dispatch it.</p>`;
-      const qr = p.qr_url ? `<p><img src="${esc(p.qr_url)}" alt="UPI QR code" width="220" style="background:#fff;padding:6px;border:1px solid #ddd;"></p>` +
-        `<p><b>This QR code does not include the amount.</b> After scanning, type exactly <b>${esc(inr(c.amountMinor))}</b> and write <b>${esc(code)}</b> in the payment note.</p>` : '';
-      const html = layout(title, hello + intro +
-        `<table style="border-collapse:collapse;">${row('Order ID', code)}${row('Customer', name)}${row('Payment stage', label + ' payment')}` +
-        `${row('Amount due', inr(c.amountMinor))}${row('Pay to', p.payee_name)}${row('UPI ID', p.upi_id)}${row('Payment note', code)}</table>` + qr +
-        `<p>After paying, open the link below and enter your <b>UTR / reference number</b> and upload a screenshot of the payment.</p>` + button(c.payUrl, 'Submit payment details') +
-        (p.instructions ? `<p style="white-space:pre-line;">${esc(p.instructions)}</p>` : '') +
-        (p.contact_phone || p.contact_email ? `<p style="color:#555;">Need help? ${esc([p.contact_phone, p.contact_email].filter(Boolean).join(' · '))}</p>` : '') +
-        `<p style="color:#555;font-size:13px;">We confirm your payment only after we see it in our bank.</p>`, site);
+      const subjectStage = c.original ? 'Payment' : (adv ? 'Advance payment' : 'Balance payment');
       return {
-        email: { subject: `${adv ? 'Advance payment' : 'Balance payment'} for order ${code}: ${inr(c.amountMinor)}`, html },
+        email: { subject: `${subjectStage} for order ${code}: ${inr(c.amountMinor)}`, html: paymentCard(c, adv) },
         whatsapp: { template: adv ? 'kka_advance_instructions' : 'kka_balance_request',
           params: [wa(name), wa(code), wa(label), wa(inr(c.amountMinor)), wa(p.payee_name), wa(p.upi_id), wa(c.payUrl)] }
       };
@@ -105,6 +170,17 @@ function buildMessage(event, ctx) {
           hello + `<p>Your order <b>${esc(code)}</b> has been delivered. We hope you love it!</p>`, site) },
         whatsapp: { template: 'kka_delivered', params: [wa(name), wa(code)] }
       };
+    // Sent when a reserved original's payment time ran out and the order was cancelled (services/reservations.js). Email only.
+    // Like the invoice it is NOT in EVENTS: it is a notice about money-free housekeeping, never an optional marketing message.
+    case 'reservation_expired': {
+      const art = c.artworkTitle ? `"${c.artworkTitle}"` : 'the original artwork';
+      const html = layout('Your reservation has ended', hello +
+        `<p>We did not receive the payment for order <b>${esc(code)}</b> in time, so we have cancelled it and put ${esc(art)} back on sale. <b>Nothing was charged to you.</b></p>` +
+        `<p>If you still love it, you are welcome to order it again while it is available.</p>` +
+        (c.artworkUrl ? button(c.artworkUrl, 'See the artwork') : '') +
+        (c.contact ? `<p style="color:#555;">Questions? ${esc(c.contact)}</p>` : ''), site);
+      return { email: { subject: `Your reservation for order ${code} has ended`, html }, whatsapp: null };
+    }
     // The invoice the artist sends from Admin > Orders > Invoice. Email only: WhatsApp has no template for it, because the
     // artist sends it from their own WhatsApp with a ready-written chat link (see services/invoice.js whatsappLink).
     // It is deliberately NOT in EVENTS, so it never shows up among the automatic messages that can be switched on or off.
@@ -160,4 +236,4 @@ function eventEnabled(cfg, event) {
   return !!DEFAULT_ON[event];
 }
 
-module.exports = { DEFAULT_ON, EVENT_NAMES, eventEnabled, EVENTS, PAY_EVENTS, buildMessage, inr, esc, wa, stageLabel, WHATSAPP_TEMPLATE_TEXT };
+module.exports = { DEFAULT_ON, EVENT_NAMES, eventEnabled, EVENTS, PAY_EVENTS, buildMessage, inr, esc, wa, stageLabel, istStamp, WHATSAPP_TEMPLATE_TEXT };

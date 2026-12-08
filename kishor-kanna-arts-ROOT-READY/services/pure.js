@@ -36,4 +36,23 @@ function cleanNumber(raw, { fallback = 0, min = 0, max = Infinity, decimals = 2 
   return Math.min(max, Math.max(min, Math.round(n * f) / f));
 }
 
-module.exports = { toMinor, looksLikeImage, dispatchBlocked, computeRefund, cleanNumber };
+// A customer types the same phone number differently each time: 9876543210, 098765 43210, 919876543210, +91 98765 43210.
+// Returns every common way of writing the number typed, so an order saved with one spelling is found with another.
+// Anything that is not text with digits gives [] (so a form field that sends an object finds nothing).
+function phoneVariants(raw) {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return [];
+  const digits = String(raw).replace(/\D/g, '');
+  if (digits.length < 7 || digits.length > 15) return [];
+  const set = new Set([digits, '+' + digits]);
+  let national = null;                                   // the 10-digit Indian mobile number inside what was typed
+  if (digits.length === 10) national = digits;
+  else if (digits.length === 11 && digits.startsWith('0')) national = digits.slice(1);
+  else if (digits.length === 12 && digits.startsWith('91')) national = digits.slice(2);
+  if (national && /^[6-9]\d{9}$/.test(national)) [national, '0' + national, '91' + national, '+91' + national].forEach((v) => set.add(v));
+  return [...set];
+}
+
+// The order code as plain text. A form can send an object (order_code[$gt]=) that the database would read as a search rule.
+const orderCodeOf = (raw) => (typeof raw === 'string' ? raw.trim().slice(0, 60) : '');
+
+module.exports = { toMinor, looksLikeImage, dispatchBlocked, computeRefund, cleanNumber, phoneVariants, orderCodeOf };

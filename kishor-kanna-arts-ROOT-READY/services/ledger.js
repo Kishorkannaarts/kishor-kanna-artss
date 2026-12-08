@@ -49,4 +49,38 @@ async function recordRefund({ order, amountMinor, reason, method, by }) {
   return { fully };
 }
 
-module.exports = { toMinor, recordPayment, recordRefund, totalsForOrder };
+// Every ledger row of one order, oldest first (for the payment history on the admin order page).
+async function listForOrder(orderId) {
+  const mdb = await db.getDB();
+  const rows = await mdb.collection('payment_transactions').find({ order_id: orderId }).toArray();
+  return rows.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+}
+
+const PROVIDER_LABEL = {
+  upi_manual: 'UPI (checked in the bank)',
+  razorpay: 'Razorpay (older online payment)',
+  manual: 'Recorded by admin'
+};
+
+// Pure: turns ledger rows into the lines of a payment history, with the amount received so far after each line and
+// the totals. Money stays in minor units (paise); the page formats it.
+function historyOf(rows) {
+  const sorted = (Array.isArray(rows) ? rows : []).filter(r => r && (r.type === 'payment' || r.type === 'refund'))
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  let running = 0, paid = 0, refunded = 0;
+  const lines = sorted.map(r => {
+    const refund = r.type === 'refund';
+    const amount = Math.max(0, Math.round(Number(r.amount_minor) || 0));
+    if (refund) { refunded += amount; running -= amount; } else { paid += amount; running += amount; }
+    return {
+      id: String(r._id), at: r.created_at || '', kind: refund ? 'refund' : 'payment',
+      stage: r.stage || '', amountMinor: amount, runningMinor: running,
+      provider: r.provider || '', providerLabel: PROVIDER_LABEL[r.provider] || (r.provider || ''),
+      ref: r.provider_ref || '', reason: r.reason || '', by: r.created_by || '',
+      mismatch: !!r.amount_mismatch, expectedMinor: r.expected_minor == null ? null : r.expected_minor
+    };
+  });
+  return { lines, paidMinor: paid, refundedMinor: refunded, netMinor: paid - refunded };
+}
+
+module.exports = { toMinor, recordPayment, recordRefund, totalsForOrder, listForOrder, historyOf, PROVIDER_LABEL };

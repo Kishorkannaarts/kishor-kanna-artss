@@ -10,12 +10,14 @@ const DEFAULTS = {
   upi_id: '',
   payee_name: 'Kishor Kanna Arts',
   qr_url: '',
+  qr_mode: 'dynamic',        // 'dynamic' = a QR made for each payment with the amount and order ID already filled in; 'static' = the admin's own uploaded QR image
   advance_mode: 'percent',   // 'percent' | 'fixed'
   advance_percent: 50,       // used when advance_mode === 'percent' (default only until admin changes it)
   advance_fixed_minor: 0,    // used when advance_mode === 'fixed'
   instructions: 'Pay the exact amount shown using the QR code or UPI ID. Use your Order ID as the payment note. After paying, submit the UTR / reference number and a screenshot on your order page.',
   contact_phone: '',
   contact_email: '',
+  original_hold_hours: 48,   // hours a ready-made original stays reserved for a customer who was sent payment details (1 to 720)
   notify_events: {}          // { event: true|false } overrides; empty = built-in defaults (see messages.js)
 };
 
@@ -40,6 +42,7 @@ function normalizeConfig(input) {
   if (value.upi_id && !isValidUpiId(value.upi_id)) errors.push('UPI ID looks wrong. It should look like name@bank (for example kishor@okhdfcbank).');
 
   value.payee_name = clean(b.payee_name, 60) || DEFAULTS.payee_name;
+  value.qr_mode = b.qr_mode === 'static' ? 'static' : 'dynamic';
 
   value.advance_mode = b.advance_mode === 'fixed' ? 'fixed' : 'percent';
   if (value.advance_mode === 'percent') {
@@ -55,6 +58,13 @@ function normalizeConfig(input) {
   if (b.notify_form) {
     value.notify_events = {};
     require('./messages').EVENTS.forEach(function (ev) { value.notify_events[ev] = b['notify_' + ev] === '1' || b['notify_' + ev] === 'on'; });
+  }
+  // How long an original artwork is held for the customer after the order is confirmed. Blank = the default.
+  const holdRaw = String(b.original_hold_hours == null ? '' : b.original_hold_hours).trim();
+  if (holdRaw) {
+    const hold = Number(holdRaw);
+    if (!(Number.isInteger(hold) && hold >= 1 && hold <= 720)) errors.push('Reservation time for original artworks must be a whole number of hours, from 1 to 720.');
+    else value.original_hold_hours = hold;
   }
   value.instructions = clean(b.instructions, 1500) || DEFAULTS.instructions;
   value.contact_phone = clean(b.contact_phone, 30);
@@ -101,8 +111,16 @@ function buildUpiUri({ upiId, payeeName, amountMinor, orderCode }) {
 // Only what a customer needs on their own payment page. Never includes anything else from the config.
 function publicPaymentInfo(cfg) {
   if (!isReady(cfg)) return null;
-  return { upi_id: cfg.upi_id, payee_name: cfg.payee_name, qr_url: cfg.qr_url || '', instructions: cfg.instructions,
+  return { upi_id: cfg.upi_id, payee_name: cfg.payee_name, qr_url: cfg.qr_url || '', qr_mode: cfg.qr_mode === 'static' ? 'static' : 'dynamic', instructions: cfg.instructions,
     contact_phone: cfg.contact_phone || '', contact_email: cfg.contact_email || '' };
+}
+
+// The text inside the QR code for one payment: a UPI payment link with the amount and the order ID already filled in, so the customer
+// only scans and pays (nothing to type, no wrong amounts). '' when the admin chose to show their own uploaded QR image instead.
+function paymentQrText(info, amountMinor, orderCode) {
+  if (!info || !info.upi_id || !(amountMinor > 0)) return '';
+  if (info.qr_mode === 'static' && info.qr_url) return '';
+  return buildUpiUri({ upiId: info.upi_id, payeeName: info.payee_name, amountMinor, orderCode });
 }
 
 // Masks a UPI ID for audit logs: ki***@okhdfcbank
@@ -113,4 +131,4 @@ function maskUpi(id) {
   return s.slice(0, Math.min(2, at)) + '***' + s.slice(at);
 }
 
-module.exports = { DEFAULTS, isValidUpiId, looksLikeBankDetails, normalizeConfig, computeAdvanceMinor, computeBalanceMinor, isReady, buildUpiUri, publicPaymentInfo, maskUpi };
+module.exports = { DEFAULTS, isValidUpiId, looksLikeBankDetails, normalizeConfig, computeAdvanceMinor, computeBalanceMinor, isReady, buildUpiUri, publicPaymentInfo, paymentQrText, maskUpi };

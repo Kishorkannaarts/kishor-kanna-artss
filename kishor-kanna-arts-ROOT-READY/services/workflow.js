@@ -70,7 +70,8 @@ function deriveFlowStatus(order) {
   }
 }
 
-// ctx: { totalMinor, verifiedMinor, outstandingMinor? }. Returns { ok: true } or { ok: false, reason }.
+// ctx: { totalMinor, verifiedMinor, advanceDueMinor? }. Returns { ok: true } or { ok: false, reason }.
+// advanceDueMinor is the advance frozen on the order when it was confirmed: production needs THAT much verified (at least 1 paisa).
 function canTransition(from, to, ctx) {
   const c = ctx || {};
   if (!STATUSES.includes(to)) return { ok: false, reason: 'Unknown status.' };
@@ -81,7 +82,11 @@ function canTransition(from, to, ctx) {
   if (to === 'Fully Paid' && !fullyPaid) return { ok: false, reason: 'The full order amount has not been verified yet.' };
   if (to === 'Packing' && !fullyPaid) return { ok: false, reason: 'Packing needs the full payment to be verified first.' };
   if (to === 'Shipped' && !fullyPaid) return { ok: false, reason: 'Dispatch needs the full payment to be verified first.' };
-  if (to === 'Artwork in Production' && verified <= 0) return { ok: false, reason: 'Production starts only after the advance payment is verified.' };
+  if (to === 'Artwork in Production') {
+    const frozen = Math.round(c.advanceDueMinor || 0);
+    const need = frozen > 0 ? (total > 0 ? Math.min(total, frozen) : frozen) : 1;
+    if (verified < need) return { ok: false, reason: 'Production starts only after the advance payment is verified.' };
+  }
   if (to === 'Balance Payment Pending' && fullyPaid) return { ok: false, reason: 'There is no balance left to collect.' };
   return { ok: true };
 }

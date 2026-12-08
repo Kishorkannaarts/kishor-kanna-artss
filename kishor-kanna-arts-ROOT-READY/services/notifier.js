@@ -16,6 +16,15 @@ const getToE164 = () => deps.toE164 || (deps.toE164 = require('../notify').toE16
 const getDb = () => require('../db');
 const setDeps = (d) => Object.assign(deps, d);
 
+// The address of the QR picture for one payment email. '' (the email then shows the admin's own QR image, if there is one) when the admin
+// chose their own image, when there is no amount, or when the website's web address is not known.
+function qrUrlFor(full) {
+  try {
+    const text = require('./upi').paymentQrText(full.pay, full.amountMinor, full.orderCode);
+    return text ? require('./qrlink').urlFor(text, full.baseUrl) : '';
+  } catch (e) { return ''; }
+}
+
 const maskTo = (channel, to) => !to ? '' : (channel === 'email' ? String(to).replace(/^(.{2}).*(@.*)$/, '$1***$2') : String(to).replace(/.(?=.{3})/g, '*'));
 
 // Attempts one delivery for a log row and returns the fields to store. Never throws.
@@ -69,6 +78,8 @@ async function sendEvent(order, event, ctx, opts) {
       const info = require('./upi').publicPaymentInfo(await require('./paymentconfig').getConfig());
       full.pay = info || {};
     }
+    // The payment emails carry a QR picture that already holds the amount and the order ID (signed link, see services/qrlink.js).
+    if ((event === 'advance_instructions' || event === 'balance_request') && !full.qrUrl) full.qrUrl = qrUrlFor(full);
     // Admin can switch individual messages off so customers only get the important ones.
     let notifyCfg = {};
     try { notifyCfg = await require('./paymentconfig').getConfig(); } catch (e) { /* unreadable settings: fall back to the built-in defaults */ }
