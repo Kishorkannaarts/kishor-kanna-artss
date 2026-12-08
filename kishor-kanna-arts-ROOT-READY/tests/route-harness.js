@@ -63,12 +63,13 @@ function boot(routeFiles) {
       body: token ? Object.assign({ _csrf: token }, body) : Object.assign({}, body),
       session: Object.assign({ csrfToken: 'tok' }, session)
     };
-    const out = { rendered: null, redirected: null, status: 200, sent: null, json: null };
+    const out = { rendered: null, redirected: null, status: 200, sent: null, json: null, headers: {} };   // headers: what the route put on the response
     const res = {
       locals: { siteUrl: 'https://shop.test', pricingCfg: pricing.normalizeConfig({}), settings: new Proxy({ site_name: 'KKA' }, { get: (t, k) => (k in t ? t[k] : 'Hello {name} {order_code}') }) },
       render(v, d) { out.rendered = { view: v, data: d }; return res; }, redirect(a, b) { out.redirected = typeof a === 'number' ? b : a; return res; },
       status(s) { out.status = s; return res; }, send(t) { out.sent = t; return res; }, json(o) { out.json = o; return res; },
-      set() { return res; }, setHeader() { return res; }, type() { return res; }, cookie() { return res; }
+      set(a, b) { if (a && typeof a === 'object') Object.keys(a).forEach((k) => { out.headers[k.toLowerCase()] = a[k]; }); else if (a) out.headers[String(a).toLowerCase()] = b; return res; },
+      setHeader() { return res; }, type() { return res; }, cookie() { return res; }
     };
     for (const handler of [csrf.ensureToken, csrf.guard].concat(chain)) {
       let nexted = false;

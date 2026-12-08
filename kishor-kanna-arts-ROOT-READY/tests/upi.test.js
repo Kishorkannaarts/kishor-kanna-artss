@@ -58,3 +58,18 @@ test('UPI deep link carries exact amount and order id; masking hides the ID', ()
   assert.match(uri, /pn=Kishor%20Kanna%20Arts/);
   assert.equal(upi.maskUpi('kishor@ybl'), 'ki***@ybl');
 });
+
+test('iPhone app buttons: Google Pay, PhonePe and Paytm each open the same payment (UPI ID, amount, order ID) from their own address', () => {
+  const uri = upi.buildUpiUri({ upiId: 'kishor@okaxis', payeeName: 'Kishor Kanna Arts', amountMinor: 250000, orderCode: 'KKA-1' });
+  const links = upi.appLinks(uri);
+  assert.deepEqual(links.map((l) => l.name), ['Google Pay', 'PhonePe', 'Paytm']);
+  assert.deepEqual(links.map((l) => l.id), ['gpay', 'phonepe', 'paytm']);
+  const query = uri.slice('upi://pay?'.length);
+  assert.deepEqual(links.map((l) => l.href), ['tez://upi/pay?' + query, 'phonepe://pay?' + query, 'paytmmp://pay?' + query]);
+  links.forEach((l) => { const p = new URLSearchParams(l.href.split('?')[1]); assert.deepEqual([p.get('pa'), p.get('am'), p.get('tn'), p.get('cu')], ['kishor@okaxis', '2500.00', 'KKA-1', 'INR']); });
+});
+
+test('iPhone app buttons are made only from a real UPI payment link', () => {
+  ['', null, undefined, 'https://evil.test/', 'javascript:alert(1)', 'upi://collect?pa=x@y', 'upi://pay?', 'UPI://pay?pa=x@y', ' upi://pay?pa=x@y', 'phonepe://pay?pa=x@y'].forEach((bad) => assert.deepEqual(upi.appLinks(bad), [], 'refused: ' + bad));
+  assert.equal(upi.appLinks('upi://pay?pa=x%40y&am=1.00').length, 3);
+});
