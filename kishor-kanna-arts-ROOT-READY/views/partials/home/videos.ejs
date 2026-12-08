@@ -36,6 +36,52 @@
     </div>
   </div>
 </section>
+<style>
+  /* Clean video player: YouTube's own buttons, title bar, progress line and logo are switched off (see CLEAN in the script
+     below) and a layer of ours sits above the picture, so nothing of YouTube can pop up when someone taps or hovers. */
+  .kk-vframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+  .kk-vframe.kk-vfree { pointer-events: auto; }
+  .kk-vshield { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; }
+  .kk-vtap {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0;
+    background: transparent; box-shadow: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  .kk-vtap:focus-visible, .kk-vsound:focus-visible { outline: 2px solid var(--gold, #c9a45c); outline-offset: -3px; }
+  /* The poster (the video's thumbnail) covers the picture while it loads, while it is paused and for a moment after it starts,
+     so YouTube's loading / paused screens (title, channel name, "more videos") are never seen. */
+  .kk-vcover { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; opacity: 0; pointer-events: none; }
+  .kk-vcover img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+  /* The site shows uploaded artwork uncropped (upgrade.css), but a YouTube thumbnail comes with black bars of its own, which made
+     the thumbnail a small picture with cream bands on both sides. Fill the box instead, so the thumbnail, the poster and the playing
+     video all line up (only YouTube's own black bars are cut off). */
+  .video-card .video-facade img { object-fit: cover !important; object-position: center !important; background: #000; }
+  .kk-vshield.is-loading .kk-vcover, .kk-vshield.is-paused .kk-vcover { opacity: 1; }
+  .kk-vshield:not(.is-loading):not(.is-paused) .kk-vcover { transition: opacity .4s ease; }
+  .kk-vplay {
+    position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px;
+    border-radius: 50%; background: rgba(0,0,0,.65); display: grid; place-items: center;
+  }
+  .kk-vspin {
+    display: none; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px;
+    border-radius: 50%; border: 3px solid rgba(255,255,255,.3); border-top-color: #fff; animation: kkVspin .8s linear infinite;
+  }
+  .kk-vshield.is-loading .kk-vplay { display: none; }
+  .kk-vshield.is-loading .kk-vspin { display: block; }
+  @keyframes kkVspin { to { transform: rotate(360deg); } }
+  /* Small "tap for sound" button, only while a video is playing without sound */
+  .kk-vsound {
+    display: none; position: absolute; left: 10px; bottom: 10px; z-index: 2; align-items: center; gap: 6px;
+    margin: 0; padding: 8px 12px 8px 10px; border: 1px solid rgba(255,255,255,.28); border-radius: 999px;
+    background: rgba(0,0,0,.62); color: #fff; font: inherit; font-size: .75rem; font-weight: 600; line-height: 1;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .kk-vshield.is-muted:not(.is-loading):not(.is-paused) .kk-vsound { display: inline-flex; }
+  /* A video YouTube refuses to play here: the thumbnail comes back with a hint, and a tap opens it on YouTube */
+  .kk-vwatch {
+    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); white-space: nowrap;
+    padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.7); color: #fff; font-size: .75rem; font-weight: 600; line-height: 1;
+  }
+</style>
 <script>
   (function () {
     var m = document.getElementById('videosMarquee'), t = document.getElementById('videosTrack');
@@ -65,46 +111,186 @@
       };
       var sc = document.createElement('script'); sc.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(sc);
     }
+    // YouTube's own switches for a clean picture: no control bar (so no progress line, no CC / settings / fullscreen / logo),
+    // no title bar while it plays, no notes on top of the picture, no keyboard shortcuts, and only this channel's videos at the end.
+    var CLEAN = { rel: '0', playsinline: '1', controls: '0', modestbranding: '1', iv_load_policy: '3', fs: '0', disablekb: '1', cc_load_policy: '0' };
+    var ICON_PLAY = '<svg width="24" height="24" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+    var ICON_SOUND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16 9l5 6M21 9l-5 6" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
     var vidN = 0;
-    // Slide the track so the given card sits in the middle (the marquee is paused while a video plays).
+    var active = null;                       // the video that is playing now: only one at a time
+    function mk(tag, cls, parent) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (parent) parent.appendChild(n);
+      return n;
+    }
+    // Slide the row so the given card is on screen (the row is paused while a video plays). A card that is already fully in view
+    // stays where it is; one that is not is brought to the middle, but never so far that the row leaves empty space at either end
+    // (the first cards used to push the whole row to the right on a laptop, leaving a big empty gap on the left).
     function center(card) {
       try {
         var cur = getComputedStyle(t).transform;
+        var mx = /^matrix\(([^)]+)\)$/.exec(cur);
+        var x0 = mx ? parseFloat(mx[1].split(',')[4]) || 0 : 0;               // where the row is now
+        var vw = m.clientWidth, cr = card.getBoundingClientRect(), left = cr.left - m.getBoundingClientRect().left;
+        var x1 = x0;
+        if (left < 0 || left + cr.width > vw) x1 = Math.max(Math.min(vw - t.offsetWidth, 0), Math.min(16, x0 + (vw - cr.width) / 2 - left));
         t.style.animation = 'none';
         t.style.transform = cur === 'none' ? 'translateX(0)' : cur;
         void t.offsetWidth;
         t.style.transition = 'transform .7s ease';
-        t.style.transform = 'translateX(' + (-(card.offsetLeft - (m.clientWidth - card.offsetWidth) / 2)) + 'px)';
+        t.style.transform = 'translateX(' + x1 + 'px)';
       } catch (e) {}
     }
-    // Play the card's video; when it ends, the next video starts by itself.
-    function play(b, auto, muted) {
+    // Play the card's video. A layer of ours sits above the picture: tap it to pause / play. When the video ends, the card
+    // goes back to its thumbnail and the next video starts by itself. (startAt: seconds, to carry on where a video was.)
+    function play(b, auto, muted, startAt) {
       var card = b.closest('.video-card');
+      var wrap = b.parentNode;
+      var title = b.getAttribute('data-title') || 'Video';
+      var watch = b.getAttribute('data-watch');
+      if (b.getAttribute('data-bad') && watch) { window.open(watch, '_blank', 'noopener'); return; }   // YouTube would not play it here: open it on YouTube
       var u;
       try { u = new URL(b.getAttribute('data-embed'), location.href); } catch (e) { return; }
       u.searchParams.delete('loop'); u.searchParams.delete('playlist');   // a looping video never "ends", so no next video
+      Object.keys(CLEAN).forEach(function (k) { u.searchParams.set(k, CLEAN[k]); });
+      if (startAt > 1) u.searchParams.set('start', String(Math.floor(startAt)));
       u.searchParams.set('autoplay', '1'); u.searchParams.set('mute', muted ? '1' : '0'); u.searchParams.set('enablejsapi', '1'); u.searchParams.set('origin', location.origin);
-      var f = document.createElement('iframe');
+      if (active) active.stop();             // never two videos at once
+      var st = { muted: !!muted, started: false, ready: false, dead: false, last: null, p: null, t: 0, stall: 0, wait: 0, poll: 0, fresh: false, soundFresh: false };
+      active = st;
+
+      var f = mk('iframe', 'kk-vframe');
       f.id = 'homeVid' + (++vidN);
       f.src = u.toString();
-      f.title = b.getAttribute('data-title') || 'Video';
+      f.title = title;
       f.allow = 'autoplay; encrypted-media; picture-in-picture';
-      f.allowFullscreen = true;
+      f.tabIndex = -1;                       // the picture is only looked at; our own button above it does the pausing
       f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-      f.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; border:0;';
-      b.replaceWith(f);
+
+      var shield = mk('div', 'kk-vshield');
+      var tap = mk('button', 'kk-vtap', shield); tap.type = 'button';
+      var cover = mk('div', 'kk-vcover', shield);
+      var thumb = b.querySelector('img');
+      if (thumb && thumb.getAttribute('src')) { var poster = mk('img', null, cover); poster.src = thumb.getAttribute('src'); poster.alt = ''; }
+      mk('span', 'kk-vplay', cover).innerHTML = ICON_PLAY;
+      mk('span', 'kk-vspin', cover);
+      var sound = mk('button', 'kk-vsound', shield); sound.type = 'button';
+      sound.setAttribute('aria-label', 'Turn the sound on');
+      sound.innerHTML = ICON_SOUND + '<span>Tap for sound</span>';
+
+      // 'loading' = poster with a spinner, 'paused' = poster with a play button, 'playing' = poster gone
+      function setMode(mode) {
+        shield.classList.toggle('is-loading', mode === 'loading');
+        shield.classList.toggle('is-paused', mode === 'paused');
+        tap.setAttribute('aria-label', (mode === 'playing' ? 'Pause video: ' : 'Play video: ') + title);
+      }
+      function showSoundHint() { shield.classList.toggle('is-muted', st.muted); }
+      setMode('loading'); showSoundHint();
+      wrap.replaceChild(f, b);
+      wrap.appendChild(shield);
       m.classList.add('playing');
+
+      // Back to the thumbnail (the video ended, failed, or another video was started).
+      st.stop = function () {
+        if (st.dead) return;
+        st.dead = true;
+        clearTimeout(st.t); clearTimeout(st.stall); clearTimeout(st.wait); clearInterval(st.poll);
+        if (active === st) active = null;
+        try { if (st.p && st.p.destroy) st.p.destroy(); } catch (x) {}
+        while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
+        wrap.appendChild(b);
+      };
+      function finish() { var mu = st.muted; st.stop(); b.setAttribute('data-played', '1'); playNext(card, mu); }
+      // A brand new frame, made inside a tap, carrying on where this one was. Some browsers (an iPhone) refuse to restart a paused
+      // video or to turn the sound on from outside the frame; a frame made inside the tap itself is always allowed to.
+      function restart(mu) {
+        var pos = 0;
+        try { pos = st.p.getCurrentTime() || 0; } catch (x) {}
+        st.stop();
+        play(b, false, mu, pos);
+      }
+      function fail() {
+        var mu = st.muted;
+        st.stop();
+        b.setAttribute('data-bad', '1');
+        b.setAttribute('data-watch', 'https://www.youtube.com/watch?v=' + (u.pathname.split('/').pop() || ''));
+        b.setAttribute('aria-label', 'Watch on YouTube: ' + title);
+        mk('span', 'kk-vwatch', b).textContent = 'Watch on YouTube';
+        if (auto) playNext(card, mu);
+      }
+      function muteAndPlay() { try { st.p.mute(); st.p.playVideo(); } catch (x) {} st.muted = true; showSoundHint(); }
+      // If the video does not get going (blocked or slow), show a play button instead of a spinner that never ends.
+      // After a tap on "play" the wait is short: if nothing happened at all, the browser refused, so the next tap makes a new frame.
+      function watchStall(resume) {
+        clearTimeout(st.stall);
+        st.stall = setTimeout(function () {
+          if (st.dead || st.last === 1) return;
+          if (resume && st.last === 3) { watchStall(false); return; }    // it is buffering: give it the usual time
+          if (resume) st.fresh = true;
+          setMode('paused');
+        }, resume ? 1500 : 6000);
+      }
+      watchStall(false);
+      // YouTube's player state: 0 ended, 1 playing, 2 paused, 3 buffering, 5 ready to play
+      function handle(s) {
+        if (st.dead || s === st.last) return;
+        st.last = s;
+        clearTimeout(st.t);
+        if (s === 1) {
+          clearTimeout(st.stall);
+          // let the first picture settle before our poster fades away, so YouTube's own start screen is never seen
+          st.t = setTimeout(function () { if (!st.dead) setMode('playing'); }, st.started ? 250 : 450);
+          st.started = true;
+        } else if (s === 2) {
+          setMode('paused');                 // hide YouTube's paused screen behind our poster
+        } else if (s === 0) {
+          finish();
+        }
+      }
+      tap.addEventListener('click', function () {
+        if (!st.ready) return;
+        var s;
+        try { s = st.p.getPlayerState(); } catch (x) { return; }
+        if (s === 1 || (s === 3 && st.started)) { setMode('paused'); try { st.p.pauseVideo(); } catch (x) {} return; }
+        if (st.fresh) { restart(st.muted); return; }
+        setMode('loading'); watchStall(true);
+        try { st.p.playVideo(); } catch (x) {}
+      });
+      sound.addEventListener('click', function () {
+        if (st.soundFresh) { restart(false); return; }
+        try { st.p.unMute(); st.p.setVolume(100); } catch (x) {}
+        st.muted = false; showSoundHint();
+        setTimeout(function () {         // did the browser allow it? if not, the next tap makes a new frame with sound
+          if (st.dead) return;
+          try { if (st.p.isMuted()) { st.muted = true; st.soundFresh = true; showSoundHint(); } } catch (x) {}
+        }, 900);
+      });
+      // If YouTube's helper never answers (blocked by an ad-blocker or a bad connection), hand the picture back to YouTube
+      // so the video still plays on its own.
+      st.wait = setTimeout(function () {
+        if (st.ready || st.dead) return;
+        if (shield.parentNode) shield.parentNode.removeChild(shield);
+        f.className = 'kk-vframe kk-vfree';
+      }, 5000);
       loadYT(function () {
-        new YT.Player(f.id, { events: {
-          onReady: function (e) {
-            if (!auto) return;
-            try { e.target.playVideo(); } catch (x) {}
-            // If the browser blocks sound-on autoplay (iPhone / Safari), start the next video muted instead of leaving a dead player.
-            setTimeout(function () { try { var st = e.target.getPlayerState(); if (st !== 1 && st !== 3) { e.target.mute(); e.target.playVideo(); } } catch (x) {} }, 3000);
-          },
-          onAutoplayBlocked: function (e) { try { e.target.mute(); e.target.playVideo(); } catch (x) {} },
-          onStateChange: function (e) { if (e.data === 0) playNext(card, muted); }
-        } });
+        if (st.dead) return;
+        try {
+          st.p = new YT.Player(f.id, { events: {
+            onReady: function (e) {
+              st.ready = true; clearTimeout(st.wait);
+              try { handle(e.target.getPlayerState()); } catch (x) {}
+              st.poll = setInterval(function () { try { handle(st.p.getPlayerState()); } catch (x) {} }, 400);   // in case YouTube misses telling us
+              if (!auto) return;
+              try { e.target.playVideo(); } catch (x) {}
+              // If the browser blocks sound-on autoplay (iPhone / Safari), start the next video muted instead of leaving a dead player.
+              setTimeout(function () { try { var ps = e.target.getPlayerState(); if (!st.dead && ps !== 1 && ps !== 3) muteAndPlay(); } catch (x) {} }, 3000);
+            },
+            onAutoplayBlocked: function () { muteAndPlay(); },
+            onStateChange: function (e) { handle(e.data); },
+            onError: function () { fail(); }
+          } });
+        } catch (x) {}
       });
     }
     function playNext(card, muted) {
@@ -112,7 +298,7 @@
       var i = cards.indexOf(card);
       for (var k = 1; k <= cards.length; k++) {
         var c = cards[(i + k) % cards.length];
-        var nb = c.querySelector('.video-thumb-btn');
+        var nb = c.querySelector('.video-thumb-btn:not([data-played]):not([data-bad])');
         if (nb) { center(c); play(nb, true, muted); return; }
       }
     }
