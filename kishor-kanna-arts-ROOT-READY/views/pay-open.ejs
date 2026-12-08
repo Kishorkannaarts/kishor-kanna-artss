@@ -1,0 +1,70 @@
+<% pageTitle = 'Pay with your UPI app' %>
+<%- include('partials/header') %>
+<% var inr = function (m) { return '₹' + ((m || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }; %>
+<style>
+  /* The page a payment email opens when the customer taps "Pay with UPI App". It is built for one job on a phone: open the UPI app. */
+  .po-wrap { max-width: 520px; margin: 0 auto; }
+  .po-card { border: 1px solid var(--border-color, #e8e1d6); border-radius: 14px; padding: 20px 18px; text-align: center; background: var(--bg-primary, #fff); }
+  .po-amount small { display: block; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--text-secondary, #7a7168); }
+  .po-amount b { display: block; font-size: 2.1rem; line-height: 1.15; color: var(--text-primary, #221a16); }
+  .po-meta { margin: 6px 0 0; font-size: .92rem; color: var(--text-secondary, #7a7168); }
+  .po-open { display: block; width: 100%; max-width: 380px; margin: 16px auto 0; padding: 15px 18px; font-size: 1.08rem; }
+  .po-status { margin: 10px 0 0; font-size: .86rem; color: var(--text-secondary, #7a7168); line-height: 1.5; }
+  .po-block { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-color, #e8e1d6); }
+  .po-block h2 { margin: 0 0 10px; font-size: 1rem; }
+  .po-qr { width: 200px; max-width: 100%; margin: 0 auto; background: #fff; border-radius: 8px; line-height: 0; }
+  .po-qr img { display: block; width: 100%; height: auto; border-radius: 8px; }
+  .po-upi { background: var(--paper, #faf6f0); border: 1px dashed var(--gold, #c99a3a); border-radius: 10px; padding: 10px; font-size: 1.05rem; font-weight: 700; word-break: break-all; user-select: all; }
+  .po-note { font-size: .84rem; color: var(--text-secondary, #7a7168); margin: 8px 0 0; line-height: 1.5; }
+  .po-paid { display: block; width: 100%; max-width: 380px; margin: 0 auto; padding: 14px 18px; border-radius: 10px; background: #111; color: #fff; font-weight: 700; font-size: 1rem; text-decoration: none; }
+  .po-paid:hover { color: #fff; opacity: .92; }
+  @media (max-width: 520px) { .po-amount b { font-size: 1.85rem; } .po-card { padding: 18px 14px; } }
+</style>
+<section class="section">
+  <div class="container po-wrap">
+    <h1 class="section-title">Pay with your UPI app</h1>
+    <div class="po-card">
+      <div class="po-amount"><% if (amountMinor > 0) { %><small>Amount to pay</small><b><%= inr(amountMinor) %></b><% } else { %><small>Pay to</small><b><%= payee || upiId %></b><% } %></div>
+      <p class="po-meta"><% if (orderCode) { %>Order <b><%= orderCode %></b> &middot; <% } %>to <b><%= payee || upiId %></b></p>
+
+      <a id="open-app" class="btn btn-gold po-open" href="<%= upiUri %>">Open my UPI app</a>
+      <p id="open-status" class="po-status" aria-live="polite">Tap the button. Google Pay, PhonePe, Paytm or any UPI app on your phone opens with the amount and your order ID already filled in.</p>
+      <%- include('partials/upi-apps', { upiApps: upiApps }) %>
+
+      <div class="po-block">
+        <h2>On a computer, or the app did not open?</h2>
+        <div class="po-qr"><img src="<%= qrSrc %>" alt="UPI QR code to pay <%= amountMinor > 0 ? inr(amountMinor) : '' %> for order <%= orderCode %>" width="200" height="200"></div>
+        <p class="po-note">Scan this with any UPI app on your phone. The amount and your order ID are already filled in.</p>
+        <h2 style="margin-top:16px;">Or pay using UPI ID</h2>
+        <div class="po-upi"><%= upiId %></div>
+        <p class="po-note">Pay to <b><%= payee || upiId %></b><% if (orderCode) { %>. Payment note: <b><%= orderCode %></b><% } %></p>
+      </div>
+
+      <div class="po-block">
+        <h2>After you pay</h2>
+        <a class="po-paid" href="<%= payUrl %>">I Have Paid (Submit UTR)</a>
+        <p class="po-note">Enter your UTR / reference number and upload a screenshot of the payment. We approve your payment only after we see it in our bank.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+  (function () {
+    var link = document.getElementById('open-app'), status = document.getElementById('open-status');
+    if (!link || !status) return;
+    var ua = navigator.userAgent || '';
+    if (!/Android|iPhone|iPad|iPod/i.test(ua)) {
+      status.textContent = 'This button works on a phone with a UPI app. On a computer, scan the QR code below with your phone.';
+      return;
+    }
+    // Android shows its list of UPI apps by itself, so we open it right away (once per visit). On an iPhone the customer taps the button:
+    // an iPhone without a UPI app would show an error box if we opened it without being asked.
+    if (!/Android/i.test(ua)) return;
+    var key = 'kka-open-upi:' + location.pathname, seen = false;
+    try { seen = sessionStorage.getItem(key) === '1'; sessionStorage.setItem(key, '1'); } catch (e) { /* storage blocked: still open once */ }
+    if (seen) return;
+    status.textContent = 'Opening your UPI app... If nothing opens, tap the button above.';
+    setTimeout(function () { window.location.href = link.href; }, 450);
+  })();
+</script>
+<%- include('partials/footer') %>
