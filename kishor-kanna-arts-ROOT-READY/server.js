@@ -10,7 +10,8 @@ const helmet = require('helmet');
 const db = require('./db');
 const siteLayout = require('./layout-config');
 const homeConfig = require('./home-config');
-const { priceForSize, csrfCheck, FACE_LABELS } = require('./services/helpers');
+const { priceForSize, FACE_LABELS } = require('./services/helpers');
+const csrf = require('./services/csrf');
 const pricing = require('./services/pricing');
 const { runAbandonedRecoveryJob, runGiftReminderJob } = require('./services/cron');
 const { processOutbox } = require('./services/outbox');
@@ -224,32 +225,17 @@ app.use(async (req, res, next) => {
 app.use(generalLimiter);
 
 // ---------- CSRF protection ----------
-// Synchronizer token pattern: one random token per logged-in session, echoed
-// back by every form as a hidden "_csrf" field and checked on every
-// state-changing request. res.locals.csrfToken makes it available to every
-// EJS view automatically.
-//
-// Multipart (file-upload) forms are skipped in this global check because
-// multer hasn't parsed req.body yet at this point in the middleware chain —
-// those specific routes call csrfCheck() themselves, right after their
-// multer middleware runs (see the routes below that accept file uploads).
-const CSRF_EXEMPT_PATHS = ['/webhooks/razorpay', '/webhooks/whatsapp', '/api/chat', '/coupon/validate', '/order/save-progress'];
-
-app.use((req, res, next) => {
-  if (!req.session.csrfToken) {
-    req.session.csrfToken = crypto.randomBytes(32).toString('hex');
-  }
-  res.locals.csrfToken = req.session.csrfToken;
-  next();
-});
-
-app.use((req, res, next) => {
-  const isStateChanging = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
-  const isExempt = CSRF_EXEMPT_PATHS.includes(req.path);
-  const isMultipart = (req.headers['content-type'] || '').includes('multipart/form-data');
-  if (!isStateChanging || isExempt || isMultipart) return next();
-  csrfCheck(req, res, next);
-});
+// All of it lives in services/csrf.js (read the top of that file). In short:
+//   - every session gets a token, and every form sends it back as the hidden "_csrf" field;
+//   - every state-changing request is checked before any route runs, and a request that says it came from another
+//     website (Sec-Fetch-Site: cross-site) is refused;
+//   - a file-upload form can only be read by its upload step, which checks the token right after reading it
+//     (memoryUpload in services/helpers.js does this for every upload route);
+//   - a route with no upload step refuses multipart altogether (csrf.protectRoutes below), so a forged "multipart" form
+//     can no longer slip past the check on routes that need no form fields.
+app.use(csrf.ensureToken);
+app.use(csrf.guard);
+csrf.protectRoutes(app);   // must stay BEFORE the routes below: it wraps app.post / put / patch / delete
 app.locals.FACE_LABELS = FACE_LABELS;
 app.locals.COUNTRIES = pricing.COUNTRIES;
 // ---------- Routes (see routes/ and services/) ----------
@@ -339,6 +325,11 @@ initDbWithRetry()
       if (outboxTimer.unref) outboxTimer.unref();
       const notifTimer = setInterval(safeJob('notifications', () => require('./services/notifier').processDue(20)), 60 * 1000);
       if (notifTimer.unref) notifTimer.unref();
+      // Reserved original artworks whose payment time ran out: cancel the unpaid order, put the piece back on sale, tell the customer.
+      // (Correctness does not depend on this timer: a lapsed reservation is already treated as free by the database updates.)
+      const holdTimer = setInterval(safeJob('original-holds', () => require('./services/reservations').expireLapsedHolds()), 10 * 60 * 1000);
+      if (holdTimer.unref) holdTimer.unref();
+      setTimeout(safeJob('original-holds', () => require('./services/reservations').expireLapsedHolds()), 45 * 1000).unref();
       const giftTimer = setInterval(safeJob('gift-reminder', runGiftReminderJob), 6 * 60 * 60 * 1000);
       abandonedTimer.unref();
       giftTimer.unref();
