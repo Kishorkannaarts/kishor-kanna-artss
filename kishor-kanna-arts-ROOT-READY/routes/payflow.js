@@ -57,8 +57,8 @@ module.exports = function registerPayflowCustomerRoutes(app) {
       const due = await orderflow.dueFor(order, stage);
       if (info && due > 0) {
         const text = upi.paymentQrText(info, due, order.order_code);
-        pay = Object.assign({}, info, { stage, dueMinor: due, qrSvg: qrSvgFor(text),
-          upiUri: upi.buildUpiUri({ upiId: info.upi_id, payeeName: info.payee_name, amountMinor: due, orderCode: order.order_code }) });
+        const upiUri = upi.buildUpiUri({ upiId: info.upi_id, payeeName: info.payee_name, amountMinor: due, orderCode: order.order_code });
+        pay = Object.assign({}, info, { stage, dueMinor: due, qrSvg: qrSvgFor(text), upiUri, upiApps: upi.appLinks(upiUri) });
       }
     }
     // Order total, what we have verified so far, and what is still to pay (shown on the payment page).
@@ -86,6 +86,26 @@ module.exports = function registerPayflowCustomerRoutes(app) {
     res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff',
       'Cross-Origin-Resource-Policy': 'cross-origin' });   // email programs on the web show the picture from another address
     res.send(png);
+  });
+
+  // The page behind the "Pay with UPI App" button in the payment emails: one tap on a phone opens the customer's UPI app with the amount and the
+  // order ID already filled in (a computer sees the QR and the UPI ID instead). The address carries the same signature as the QR picture
+  // (services/qrlink.js), so it can only ever open the exact payment that was put in that email and a wrong or edited address finds nothing.
+  // It shows only what that email already shows: the amount, the UPI ID, the order ID. Nothing about the customer.
+  app.get('/pay/open/:token', (req, res) => {
+    const text = qrlink.textFrom(req.params.token);
+    let q = null;
+    try { q = text ? new URLSearchParams(text.slice('upi://pay?'.length)) : null; } catch (e) { q = null; }
+    if (!q || !q.get('pa')) return res.status(404).type('text/plain').send('Not found');
+    const rupees = parseFloat(q.get('am'));
+    const code = String(q.get('tn') || '');
+    res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+    res.render('pay-open', {
+      upiUri: text, upiApps: upi.appLinks(text), upiId: q.get('pa'), payee: q.get('pn') || '', orderCode: code,
+      amountMinor: rupees > 0 ? Math.round(rupees * 100) : 0,
+      qrSrc: qrlink.pathFor(text),
+      payUrl: /^[A-Za-z0-9-]{3,40}$/.test(code) ? '/pay?order_code=' + encodeURIComponent(code) : '/pay'
+    });
   });
 
   app.get('/pay', (req, res) => view(res, null, { presetCode: String(req.query.order_code || '').slice(0, 40) }));
