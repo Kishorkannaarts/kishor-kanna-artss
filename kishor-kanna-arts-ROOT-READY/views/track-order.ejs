@@ -91,7 +91,7 @@
                     <tr><td><strong>Remaining balance</strong></td><td style="text-align:right;"><strong><%= rs(paySum.remaining) %></strong></td></tr>
                   </table>
                   <% if (paySum.remaining > 0 && ['Advance Payment Confirmed','Artwork in Production','Artwork Completed'].indexOf(order.flow_status) !== -1) { %>
-                    <div style="margin-top:6px;font-size:.88rem;">The remaining balance is paid after your artwork is completed. We will message you with the payment link.</div>
+                    <div style="margin-top:6px;font-size:.88rem;">The remaining balance is paid after you approve your finished artwork. We will message you the UPI payment details, with a QR code.</div>
                   <% } %>
                 <% } %>
                 <% if (['Advance Payment Pending','Balance Payment Pending','Payment Rejected'].indexOf(order.flow_status) !== -1) { %>

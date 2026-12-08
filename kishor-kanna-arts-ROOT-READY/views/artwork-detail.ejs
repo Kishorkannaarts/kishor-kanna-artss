@@ -57,7 +57,7 @@
         <% if (isOriginal) { %>
           <div class="pd-price-box">
             <span class="pd-price"><%= _m(String(artwork.price || '').replace(/[^0-9.]/g,'')) %></span>
-            <% if (artwork.sold) { %><span style="margin-left:10px; color:#a2231d; font-weight:600;">● Sold</span><% } else { %><span style="margin-left:10px; color:#2f7a4a; font-weight:600;">● Available original</span><% } %>
+            <% if (artwork.sold) { %><span style="margin-left:10px; color:#a2231d; font-weight:600;">● Sold</span><% } else if (typeof reserved !== 'undefined' && reserved) { %><span style="margin-left:10px; color:#b26a00; font-weight:600;">● Reserved</span><% } else { %><span style="margin-left:10px; color:#2f7a4a; font-weight:600;">● Available original</span><% } %>
           </div>
           <p><strong>Size:</strong> <%= artwork.size || '—' %> · Signed original · one of a kind</p>
         <% } else if (matchedService) { %>
@@ -164,13 +164,20 @@
           })();
         </script>
         <% } %>
-        <% if (isOriginal && !artwork.sold && _waDigits) { %>
+        <% var _isReserved = (typeof reserved !== 'undefined' && reserved); %>
+        <% if (isOriginal && _isReserved) { %>
+          <p class="pd-reserved-note" style="margin:0 0 12px; padding:10px 12px; border:1px solid #e3c98a; background:#fff8e6; color:#6b4a00; border-radius:8px; font-size:.92rem;">This original is <strong>reserved for another customer</strong><% if (typeof reservedUntil !== 'undefined' && reservedUntil) { %> until <%= new Date(reservedUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) %><% } %>. If that order does not go ahead, it comes back on sale. Please check again soon.</p>
+        <% } %>
+        <% if (isOriginal && !artwork.sold && !_isReserved && _waDigits) { %>
           <p style="margin:0 0 12px;"><a class="btn btn-outline" target="_blank" rel="noopener" href="https://wa.me/<%= _waDigits %>?text=<%= encodeURIComponent('Hi, I\'d love a quick live video view of "' + artwork.title + '"') %>">📹 Request a live video view on WhatsApp</a></p>
         <% } %>
 
         <div class="pd-actions">
           <% if (isOriginal && artwork.sold) { %>
             <span class="btn btn-outline" style="pointer-events:none; opacity:.6;">Sold</span>
+            <a class="btn btn-gold" href="/order?art_type=<%= encodeURIComponent(artwork.category) %>">Commission something similar</a>
+          <% } else if (isOriginal && _isReserved) { %>
+            <span class="btn btn-outline" style="pointer-events:none; opacity:.6;">Reserved</span>
             <a class="btn btn-gold" href="/order?art_type=<%= encodeURIComponent(artwork.category) %>">Commission something similar</a>
           <% } else if (isOriginal) { %>
             <a class="btn btn-gold" id="pdOrderBtn" href="/order?artwork_id=<%= artwork.id %>&frame=<%= encodeURIComponent('No Frame') %>">Buy This Original</a>
@@ -315,7 +322,7 @@
 }) %>
 </script>
 
-<% if (!(isOriginal && artwork.sold)) {
+<% if (!(isOriginal && (artwork.sold || (typeof reserved !== 'undefined' && reserved)))) {
   var _sp = isOriginal ? artwork.price : ((typeof _priceFor === 'function' && _priceFor(_selSize)) || artwork.price);
   _sp = String(_sp || '').replace(/[^0-9.]/g, '');
 %>
