@@ -229,8 +229,29 @@ test('a stale second admin tab cannot move an order that has already moved on', 
   await assert.rejects(flow.transition(stale, 'Order Cancelled', { by: 'admin' }), { code: 'STATE_CHANGED' });
 });
 
-test('old orders without flow_status are not gated by the new rules', async () => {
-  assert.equal(await flow.dispatchGate({ id: 'x', status: 'Packing', estimated_price: '1000' }), null);
+test('old orders without flow_status: shipping needs the full payment on record, in whichever way the old flow recorded it', async () => {
+  await reset();
+  const old = { id: 'x', order_code: 'KKA-X', status: 'Packing', estimated_price: '1000' };
+  assert.match(await flow.dispatchGate(old), /full payment has not been received/, 'never paid');
+  assert.match(await flow.dispatchGate(Object.assign({}, old, { advance_paid: true, advance_amount: '500' })), /full payment has not been received/, 'only the advance');
+  assert.equal(await flow.dispatchGate(Object.assign({}, old, { balance_paid: true })), null, 'the balance was marked paid');
+  assert.equal(await flow.dispatchGate(Object.assign({}, old, { advance_paid: true, advance_amount: '1000' })), null, 'the whole price was paid up front');
+  cols.payment_transactions.docs.push({ _id: 'p1', type: 'payment', order_id: 'x', amount_minor: 50000 });
+  assert.match(await flow.dispatchGate(old), /full payment has not been received/, 'half of it in the ledger');
+  cols.payment_transactions.docs.push({ _id: 'p2', type: 'payment', order_id: 'x', amount_minor: 50000 });
+  assert.equal(await flow.dispatchGate(old), null, 'all of it in the ledger');
+  cols.payment_transactions.docs.push({ _id: 'r1', type: 'refund', order_id: 'x', amount_minor: 20000 });
+  assert.match(await flow.dispatchGate(old), /full payment has not been received/, 'part of it was refunded again');
+});
+
+test('orders on the new workflow are gated by the ledger, and a sold-to-someone-else original is refused for every order', async () => {
+  await reset();
+  const o = { id: 'y', order_code: 'KKA-Y', flow_status: 'Artwork Completed', estimated_price: '1000' };
+  assert.match(await flow.dispatchGate(o), /full payment/i);
+  cols.payment_transactions.docs.push({ _id: 'p9', type: 'payment', order_id: 'y', amount_minor: 100000 });
+  assert.equal(await flow.dispatchGate(o), null);
+  assert.match(await flow.dispatchGate(Object.assign({}, o, { original_conflict: true })), /sold to another customer/);
+  assert.match(await flow.dispatchGate({ id: 'z', status: 'Packing', estimated_price: '1', balance_paid: true, original_conflict: true }), /sold to another customer/);
 });
 
 test('every required notification is sent on BOTH channels across the whole journey', async () => {

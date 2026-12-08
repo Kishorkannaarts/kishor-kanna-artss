@@ -46,7 +46,8 @@ test('bank account details are rejected from public text', () => {
 test('public payment info exposes only customer-facing fields and only when ready', () => {
   assert.equal(upi.publicPaymentInfo({ upi_id: '', payee_name: 'X' }), null);
   const info = upi.publicPaymentInfo({ upi_id: 'kk@ybl', payee_name: 'Kishor Kanna Arts', qr_url: 'u', instructions: 'i', advance_percent: 50, secret: 'no' });
-  assert.deepEqual(Object.keys(info).sort(), ['contact_email', 'contact_phone', 'instructions', 'payee_name', 'qr_url', 'upi_id']);
+  assert.deepEqual(Object.keys(info).sort(), ['contact_email', 'contact_phone', 'instructions', 'payee_name', 'qr_mode', 'qr_url', 'upi_id']);
+  assert.equal(info.qr_mode, 'dynamic', 'the amount-filled QR is the default');
 });
 
 test('UPI deep link carries exact amount and order id; masking hides the ID', () => {

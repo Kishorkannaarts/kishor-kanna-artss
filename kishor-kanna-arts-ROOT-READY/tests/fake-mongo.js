@@ -6,6 +6,8 @@
 //  - modifiedCount is 1 only when something really changed (setting a field to the value it already has changes nothing)
 //  - every call lets other callers run first (an `await`), so tests can really make two requests overlap
 //  - faults can be planted (the Nth call to a collection fails) and hooks can run right after a read
+//  - unique(collection, field...) switches on a UNIQUE SPARSE index like the real database's: a second document with the same
+//    value is refused with error code 11000; a repeated _id is always refused
 class OID { constructor(v) { this.v = String(v); } toString() { return this.v; } }
 
 function createFakeMongo() {
@@ -13,6 +15,7 @@ function createFakeMongo() {
   const hooks = { afterFindById: null };
   const faults = [];              // { col, op, left } -> the next `left` calls to col.op throw
   const calls = [];               // every write, in order: { col, op, filter, update }
+  const uniques = {};             // collection -> list of fields with a UNIQUE SPARSE index (like the real database's indexes)
 
   const col = (name) => data[name] || (data[name] = []);
   const idOf = (d) => String(d._id);
@@ -80,7 +83,7 @@ function createFakeMongo() {
 
   function apply(doc, u) {
     const before = JSON.stringify(doc);
-    Object.keys(u).forEach((op) => { if (!['$set', '$inc', '$unset', '$push', '$addToSet', '$pull'].includes(op)) throw new Error('fake mongo: unsupported update ' + op); });
+    Object.keys(u).forEach((op) => { if (!['$set', '$inc', '$unset', '$push', '$addToSet', '$pull', '$setOnInsert'].includes(op)) throw new Error('fake mongo: unsupported update ' + op); });
     Object.entries(u.$set || {}).forEach(([k, v]) => { if (k.includes('.')) setPath(doc, k, v); else doc[k] = v; });
     Object.keys(u.$unset || {}).forEach((k) => { delete doc[k]; });
     Object.entries(u.$inc || {}).forEach(([k, v]) => { doc[k] = (Number(doc[k]) || 0) + v; });
@@ -90,18 +93,49 @@ function createFakeMongo() {
     return JSON.stringify(doc) !== before;
   }
 
+  // Refuses (E11000, like the real database) a document whose value for a unique field already belongs to ANOTHER document.
+  // Documents that do not HAVE the field are ignored (sparse), exactly like the real indexes. A field that is present
+  // but empty counts as a value: the driver saves undefined as null, and a sparse index still lists null, so two orders
+  // saved with `checkout_token: undefined` clash just like they would in the real database.
+  function checkUnique(name, doc, candidate, skipId) {
+    const fields = (uniques[name] || []).concat(skipId ? [] : ['_id']);
+    const key = (d, f) => (d[f] === undefined ? (f in d ? 'null' : undefined) : (d[f] === null ? 'null' : String(d[f])));
+    fields.forEach((f) => {
+      const v = key(candidate, f);
+      if (v === undefined) return;
+      const clash = col(name).find((d) => d !== doc && key(d, f) === v);
+      if (clash) {
+        const e = new Error('E11000 duplicate key error collection: ' + name + ' index: ' + f + '_1 dup key: { ' + f + ': ' + JSON.stringify(v === 'null' ? null : v) + ' }');
+        e.code = 11000; e.keyPattern = { [f]: 1 };
+        throw e;
+      }
+    });
+  }
+
   function maybeFail(name, op) {
     const f = faults.find((x) => x.col === name && x.op === op && x.left > 0);
     if (f) { f.left -= 1; throw new Error('pretend database failure (' + name + '.' + op + ')'); }
   }
 
   const collection = (name) => ({
-    async updateOne(filter, update) {
+    async updateOne(filter, update, options) {
       await null;                                   // let other requests run first
       maybeFail(name, 'updateOne');
       calls.push({ col: name, op: 'updateOne', filter, update });
       const doc = col(name).find((d) => matches(d, filter));
-      if (!doc) return { matchedCount: 0, modifiedCount: 0 };
+      if (!doc) {
+        if (!(options && options.upsert)) return { matchedCount: 0, modifiedCount: 0 };
+        // upsert: nothing matched, so a new document is made from the plain "equals" parts of the filter plus the update
+        const fresh = {};
+        Object.entries(filter || {}).forEach(([k, v]) => { if (!k.startsWith('$') && !(v && typeof v === 'object' && !(v instanceof OID))) fresh[k] = v; });
+        apply(fresh, update);
+        Object.entries(update.$setOnInsert || {}).forEach(([k, v]) => { fresh[k] = v; });
+        if (fresh._id === undefined) fresh._id = name + '-' + (col(name).length + 1);
+        checkUnique(name, null, fresh);
+        col(name).push(fresh);
+        return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: fresh._id };
+      }
+      if (uniques[name]) { const trial = JSON.parse(JSON.stringify(doc)); apply(trial, update); checkUnique(name, doc, trial, true); }
       return { matchedCount: 1, modifiedCount: apply(doc, update) ? 1 : 0 };
     },
     async insertOne(doc) {
@@ -109,6 +143,7 @@ function createFakeMongo() {
       maybeFail(name, 'insertOne');
       calls.push({ col: name, op: 'insertOne', doc });
       const d = Object.assign({ _id: doc._id !== undefined ? doc._id : name + '-' + (col(name).length + 1) }, doc);
+      checkUnique(name, null, d);
       col(name).push(d);
       return { insertedId: d._id };
     },
@@ -119,6 +154,14 @@ function createFakeMongo() {
       let modified = 0;
       docs.forEach((d) => { if (apply(d, update)) modified += 1; });
       return { matchedCount: docs.length, modifiedCount: modified };
+    },
+    async deleteOne(filter) {
+      await null;
+      calls.push({ col: name, op: 'deleteOne', filter });
+      const i = col(name).findIndex((d) => matches(d, filter));
+      if (i === -1) return { deletedCount: 0 };
+      col(name).splice(i, 1);
+      return { deletedCount: 1 };
     },
     async deleteMany(filter) {
       await null;
@@ -209,9 +252,10 @@ function createFakeMongo() {
     seed(name, docs) { data[name] = docs.map((d) => JSON.parse(JSON.stringify(d))); },
     all(name) { return col(name); },
     get(name, id) { return col(name).find((d) => idOf(d) === String(id)); },
+    unique(name, ...fields) { uniques[name] = (uniques[name] || []).concat(fields); },
     failNext(name, op, times = 1) { faults.push({ col: name, op, left: times }); },
     clearFaults() { faults.length = 0; },
-    reset() { Object.keys(data).forEach((k) => { delete data[k]; }); calls.length = 0; faults.length = 0; hooks.afterFindById = null; }
+    reset() { Object.keys(data).forEach((k) => { delete data[k]; }); calls.length = 0; faults.length = 0; hooks.afterFindById = null; Object.keys(uniques).forEach((k) => { delete uniques[k]; }); }
   };
 }
 

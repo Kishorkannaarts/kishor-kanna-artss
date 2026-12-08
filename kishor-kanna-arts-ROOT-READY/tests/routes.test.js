@@ -40,7 +40,7 @@ const makeCol = (uniq) => { const docs = []; return { docs,
   async updateOne(f, u) { const d = docs.find(x => matches(x, f)); if (!d) return { matchedCount: 0, modifiedCount: 0 }; Object.assign(d, u.$set || {}); Object.keys(u.$unset || {}).forEach(k => delete d[k]); Object.keys(u.$push || {}).forEach(k => { (d[k] = d[k] || []).push(u.$push[k]); }); return { matchedCount: 1, modifiedCount: 1 }; },
   async countDocuments(f) { return docs.filter(x => matches(x, f || {})).length; },
   async updateMany() { return {}; } }; };
-const cols = { orders: makeCol([]), payment_transactions: makeCol([]), manual_payments: makeCol(['open_lock', 'utr_lock']), payment_config: makeCol([]), notification_log: makeCol(['dedupe_key']), audit_log: makeCol([]) };
+const cols = { orders: makeCol([]), payment_transactions: makeCol([]), manual_payments: makeCol(['open_lock', 'utr_lock']), payment_config: makeCol([]), notification_log: makeCol(['dedupe_key']), audit_log: makeCol([]), artworks: makeCol([]) };
 const fakeDb = { ObjectId: OID, getDB: async () => ({ collection: (n) => cols[n] || (cols[n] = makeCol([])) }),
   async findById(c, id) { const d = cols[c].docs.find(x => same(x._id, id)); return d ? clone(d) : null; },
   async findOne(c, f) { const d = (cols[c] || makeCol([])).docs.find(x => matches(x, f)); return d ? clone(d) : null; },
@@ -70,7 +70,8 @@ async function call(key, { params = {}, body = {}, query = {}, file = null, admi
   const req = { get: () => 'shop.test', protocol: 'https', params, body, query, file, session: { isAdmin: admin, adminUser: 'kishor', csrfToken: 'tok' }, ip: '1.1.1.1', headers: {} };
   if (!('_csrf' in body)) req.body = Object.assign({ _csrf: 'tok' }, body);
   const out = { rendered: null, redirected: null, status: 200 };
-  const res = { locals: { siteUrl: 'https://shop.test', csrfToken: 'tok', settings: new Proxy({ site_name: 'KKA' }, { get: (t, k) => (k in t ? t[k] : 'Hello {name} {order_code}') }) }, render(v, d) { out.rendered = { view: v, data: d }; }, redirect(u) { out.redirected = u; }, status(s) { out.status = s; return this; }, send(t) { out.sent = t; } };
+  const res = { locals: { siteUrl: 'https://shop.test', csrfToken: 'tok', settings: new Proxy({ site_name: 'KKA' }, { get: (t, k) => (k in t ? t[k] : 'Hello {name} {order_code}') }) }, render(v, d) { out.rendered = { view: v, data: d }; }, redirect(u) { out.redirected = u; }, status(s) { out.status = s; return this; }, send(t) { out.sent = t; },
+    set(h) { out.headers = Object.assign(out.headers || {}, h); return this; }, type(t) { out.type = t; return this; } };
   for (const h of chain) { let called = false; await new Promise((resolve, reject) => { const r = h(req, res, (e) => { called = true; e ? reject(e) : resolve(); }); if (r && r.then) r.then(() => resolve(), reject); else if (!r) setImmediate(() => { if (!called) resolve(); }); }); if (out.rendered || out.redirected || out.sent) break; }
   return out;
 }
@@ -295,10 +296,157 @@ test('the old Razorpay request/mark-paid buttons are blocked for UPI orders', as
   assert.ok(!(await getOrder()).advance_paid);
 });
 
-test('orders created before this workflow keep their old behaviour', async () => {
+test('orders created before this workflow keep their old behaviour once they are paid, and are stopped when they are not', async () => {
   reset();
   Object.assign(cols.orders.docs[0], { status: 'Packing', qc_passed: true }); delete cols.orders.docs[0].flow_status;
+  // Never paid: every way of shipping (quick button, tracking form, status dropdown) is refused and the order stays as it was.
+  let r = await call('POST /admin/orders/:id/shipped', { params: { id: 'o1' } });
+  assert.match(decodeURIComponent(r.redirected), /full payment has not been received/i);
+  r = await call('POST /admin/orders/:id/tracking', { params: { id: 'o1' }, body: { courier_name: 'DTDC', tracking_number: 'D1', tracking_url: '' } });
+  assert.match(r.rendered.data.error, /full payment has not been received/i);
+  r = await call('POST /admin/orders/:id/status', { params: { id: 'o1' }, body: { status: 'Shipped' } });
+  assert.match(decodeURIComponent(r.redirected), /full payment has not been received/i);
+  assert.equal((await getOrder()).status, 'Packing');
+  // Only the advance was paid the old way: still refused.
+  Object.assign(cols.orders.docs[0], { advance_paid: true, advance_amount: '1000' });
+  r = await call('POST /admin/orders/:id/shipped', { params: { id: 'o1' } });
+  assert.match(decodeURIComponent(r.redirected), /full payment has not been received/i);
+  // The balance was marked paid the old way (webhook or the admin's button): ships exactly as before.
+  cols.orders.docs[0].balance_paid = true;
   await call('POST /admin/orders/:id/shipped', { params: { id: 'o1' } });
   assert.equal((await getOrder()).status, 'Shipped');
   assert.equal(cols.notification_log.docs.length, 0);                  // legacy path sends its own email, not the new log
+});
+
+test('an old order whose whole price was paid up front, or is fully in the payment ledger, ships', async () => {
+  reset();
+  Object.assign(cols.orders.docs[0], { status: 'Packing', qc_passed: true, advance_paid: true, advance_amount: '2000' }); delete cols.orders.docs[0].flow_status;
+  await call('POST /admin/orders/:id/shipped', { params: { id: 'o1' } });
+  assert.equal((await getOrder()).status, 'Shipped');
+  reset();
+  Object.assign(cols.orders.docs[0], { status: 'Packing', qc_passed: true }); delete cols.orders.docs[0].flow_status;
+  addLedger(200000);
+  await call('POST /admin/orders/:id/shipped', { params: { id: 'o1' } });
+  assert.equal((await getOrder()).status, 'Shipped');
+});
+
+test('the Production Queue refuses to record work on an order whose advance is not verified', async () => {
+  reset();
+  const prod = {}; const app2 = { get: (p, ...h) => { prod['GET ' + p] = h; }, post: (p, ...h) => { prod['POST ' + p] = h; }, use() {} };
+  require('../routes/admin/production')(app2);
+  const run = async (body) => { const req = { params: { id: 'o1' }, body: Object.assign({ _csrf: 'tok' }, body), session: { isAdmin: true, csrfToken: 'tok' }, headers: {}, get: () => 'x' }; const out = {}; const res = { locals: {}, redirect(u) { out.redirected = u; } };
+    for (const h of prod['POST /admin/orders/:id/production']) { await new Promise((ok, no) => { const r = h(req, res, (e) => (e ? no(e) : ok())); if (r && r.then) r.then(ok, no); else if (out.redirected) ok(); }); if (out.redirected) break; } return out; };
+  let out = await run({ production_stage: 'Painting' });
+  assert.match(decodeURIComponent(out.redirected), /advance payment is verified/);
+  assert.equal((await getOrder()).production_stage, undefined);
+  cols.orders.docs[0].advance_paid = true;                              // the advance was verified
+  out = await run({ production_stage: 'Painting' });
+  assert.equal((await getOrder()).production_stage, 'Painting');
+});
+
+// ---------------------------------------------------------------- QR code on the payment page and the picture route used by emails
+const qrMaker = require('../services/qr');
+const qrlinkMod = require('../services/qrlink');
+process.env.SESSION_SECRET = 'a-test-secret-that-is-long-enough-for-anyone-12345';
+const UPI_LINK = 'upi://pay?pa=kishor%40okhdfcbank&pn=Kishor%20Kanna%20Arts&am=1000.00&cu=INR&tn=KKA-1';
+
+test('GET /pay/qr/:token draws a PNG only for a link this website signed', async () => {
+  reset();
+  const token = qrlinkMod.tokenFor(UPI_LINK);
+  let r = await call('GET /pay/qr/:token', { params: { token: token + '.png' }, admin: false });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers['Content-Type'], 'image/png');
+  assert.equal(r.headers['Cross-Origin-Resource-Policy'], 'cross-origin', 'email programs on the web must be allowed to show it');
+  assert.match(r.headers['Cache-Control'], /immutable/);
+  assert.equal(r.headers['X-Content-Type-Options'], 'nosniff');
+  assert.ok(Buffer.isBuffer(r.sent) && r.sent.equals(qrMaker.toPng(qrMaker.encode(UPI_LINK), { scale: 8 })), 'it is the picture of exactly that payment link');
+  assert.deepEqual([...r.sent.subarray(1, 4)], [0x50, 0x4E, 0x47]);
+  // same without the .png ending
+  r = await call('GET /pay/qr/:token', { params: { token }, admin: false });
+  assert.equal(r.status, 200);
+  // changed amount, bad signature, junk, and a link for something that is not a UPI payment: nothing is drawn
+  const sig = token.split('.')[1];
+  for (const bad of [Buffer.from(UPI_LINK.replace('1000.00', '1.00')).toString('base64url') + '.' + sig, token.slice(0, -3) + 'abc', 'junk', '', 'a.b.c.png', Buffer.from('https://evil.test').toString('base64url') + '.' + sig]) {
+    r = await call('GET /pay/qr/:token', { params: { token: bad }, admin: false });
+    assert.equal(r.status, 404, 'refused: ' + bad.slice(0, 20));
+    assert.equal(r.sent, 'Not found'); assert.equal(r.type, 'text/plain');
+  }
+});
+
+test('the customer payment page draws a QR with the exact amount and the order ID, or shows the admin\'s own image', async () => {
+  reset();
+  await call('POST /admin/orders/:id/flow/confirm', { params: { id: 'o1' } });
+  let r = await call('POST /pay', { body: { order_code: 'KKA-1', phone: '9999999999' }, admin: false });
+  let pay = r.rendered.data.pay;
+  assert.ok(pay.qrSvg.startsWith('<svg ') && pay.qrSvg.includes('<path d="M'), 'a picture is drawn on the page');
+  assert.ok(!pay.qrSvg.includes('<script') && !pay.qrSvg.includes('onload'));
+  assert.deepEqual(r.rendered.data.money, { totalMinor: 200000, receivedMinor: 0, remainingMinor: 200000 });
+  assert.equal(r.rendered.data.original, null);
+  // the admin picks their own image
+  cols.payment_config.docs[0].value.qr_mode = 'static';
+  r = await call('POST /pay', { body: { order_code: 'KKA-1', phone: '9999999999' }, admin: false });
+  pay = r.rendered.data.pay;
+  assert.equal(pay.qrSvg, ''); assert.equal(pay.qr_url, 'https://img/qr.png');
+  // own image chosen but nothing uploaded: still a working QR
+  cols.payment_config.docs[0].value.qr_url = '';
+  r = await call('POST /pay', { body: { order_code: 'KKA-1', phone: '9999999999' }, admin: false });
+  assert.ok(r.rendered.data.pay.qrSvg.startsWith('<svg '));
+});
+
+test('payment page totals: order total, received so far and still to pay once part has been verified', async () => {
+  reset();
+  await call('POST /admin/orders/:id/flow/confirm', { params: { id: 'o1' } });
+  await call('POST /pay/submit', { body: { order_code: 'KKA-1', phone: '9999999999', utr: '412345678901' }, file: shot, admin: false });
+  const pid = cols.manual_payments.docs[0]._id;
+  await call('POST /admin/orders/:id/flow/verify/:pid', { params: { id: 'o1', pid }, body: { verified_amount: '600' } });   // less than the 1,000 due
+  const r = await call('POST /pay', { body: { order_code: 'KKA-1', phone: '9999999999' }, admin: false });
+  assert.deepEqual(r.rendered.data.money, { totalMinor: 200000, receivedMinor: 60000, remainingMinor: 140000 });
+  assert.equal(r.rendered.data.pay.dueMinor, 40000, 'only the rest of the advance is asked for');
+});
+
+const ART = 'a1a1a1a1a1a1a1a1a1a1a1a1';
+function originalWorld(artwork, order) {
+  reset();
+  cols.artworks.docs.push(Object.assign({ _id: ART, artwork_mode: 'original', title: 'Lion', price: '2000' }, artwork || {}));
+  Object.assign(cols.orders.docs[0], { order_type: 'original', artwork_id: ART, artwork_title: 'Lion', flow_status: 'Advance Payment Pending', advance_due_minor: 200000 }, order || {});
+}
+const FUTURE = () => new Date(Date.now() + 5 * 3600000).toISOString();
+
+test('original artwork: the payment page shows the reserved-until time to the customer who holds it', async () => {
+  originalWorld({ reserved_by_order: 'o1', reserved_until: FUTURE() });
+  const r = await call('POST /pay', { body: { order_code: 'KKA-1', phone: '9999999999' }, admin: false });
+  assert.ok(r.rendered.data.pay, 'payment details are shown');
+  assert.match(r.rendered.data.original.until, /IST$/);
+  assert.equal(r.rendered.data.original.blocked, '');
+  assert.equal(r.rendered.data.pay.dueMinor, 200000);
+});
+
+test('original artwork: a customer is NOT shown how to pay when the piece is reserved for or sold to somebody else', async () => {
+  for (const [label, artwork, order] of [
+    ['reserved for another customer', { reserved_by_order: 'o9', reserved_until: FUTURE() }, {}],
+    ['sold to another customer', { sold: true, sold_to_order: 'o9' }, {}],
+    ['removed from the shop', null, { artwork_id: 'b2b2b2b2b2b2b2b2b2b2b2b2' }],
+    ['sold elsewhere and flagged for a refund', { sold: true, sold_to_order: 'o9' }, { original_conflict: true, flow_status: 'Advance Payment Verification' }]
+  ]) {
+    originalWorld(artwork, order); if (artwork === null) cols.artworks.docs.length = 0;
+    const r = await call('POST /pay', { body: { order_code: 'KKA-1', phone: '9999999999' }, admin: false });
+    assert.equal(r.rendered.data.pay, null, label + ': no payment details');
+    assert.ok(r.rendered.data.original.blocked.length > 20, label + ': an explanation is shown');
+    assert.ok(!JSON.stringify(r.rendered.data).includes('kishor@okhdfcbank'), label + ': the UPI ID is not sent to the page');
+  }
+  originalWorld({ reserved_by_order: 'o9', reserved_until: FUTURE() });
+  const r = await call('POST /pay', { body: { order_code: 'KKA-1', phone: '9999999999' }, admin: false });
+  assert.match(r.rendered.data.original.blocked, /reserved for another customer until/);
+  assert.match(r.rendered.data.original.blocked, /do not pay/i);
+  // and the customer cannot sneak a payment in by posting the form anyway
+  const s = await call('POST /pay/submit', { body: { order_code: 'KKA-1', phone: '9999999999', utr: '412345678901' }, file: shot, admin: false });
+  assert.match(s.rendered.data.error, /reserved for another customer/);
+  assert.equal(cols.manual_payments.docs.length, 0);
+  assert.equal((await getOrder()).flow_status, 'Advance Payment Pending');
+});
+
+test('original artwork: a lapsed reservation of another order does not block this customer', async () => {
+  originalWorld({ reserved_by_order: 'o9', reserved_until: new Date(Date.now() - 3600000).toISOString() });
+  const r = await call('POST /pay', { body: { order_code: 'KKA-1', phone: '9999999999' }, admin: false });
+  assert.ok(r.rendered.data.pay && r.rendered.data.original.blocked === '');
 });
