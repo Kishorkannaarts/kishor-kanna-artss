@@ -6,6 +6,7 @@ const orderflow = require('../../services/orderflow');
 const manualpay = require('../../services/manualpay');
 const wf = require('../../services/workflow');
 const ledger = require('../../services/ledger');
+const originals = require('../../services/originals');
 const privateUpload = require('../../services/privateupload');
 const notifier = require('../../services/notifier');
 const { groupMessages } = require('./notifications');
@@ -23,11 +24,13 @@ module.exports = function registerPayflowRoutes(app) {
     if (!order) return res.redirect('/admin/orders');
     try {
       const out = await fn(order, req, { siteUrl: res.locals.siteUrl });
-      audit.log(req, 'flow.' + (out && out.audit || 'action'), 'order', order.id, { to: out && out.to });
+      audit.log(req, 'flow.' + (out && out.audit || 'action'), 'order', order.id, { to: out && out.to, conflict: !!(out && out.conflict) || undefined });
+      // Money arrived for an original somebody else already owns: never shown as a success.
+      if (out && out.conflict) return back(res, order.id, 'err', out.message || 'This original artwork is no longer available. Cancel this order to refund the customer.', req.body && req.body.back);
       return back(res, order.id, 'ok', typeof okText === 'function' ? okText(out) : okText, req.body && req.body.back);
     } catch (e) {
       if (e && e.userMessage) return back(res, order.id, 'err', e.userMessage, req.body && req.body.back);
-      const known = { ALREADY_DECIDED: 'That payment was already decided.', NOT_FOUND: 'Payment record not found.', AMOUNT_REQUIRED: 'Enter the amount you actually received in the bank.', REASON_REQUIRED: 'Please write a reason for the customer.', MISMATCH: 'That payment belongs to a different order.' };
+      const known = { ALREADY_DECIDED: 'That payment was already decided.', NOT_FOUND: 'Payment record not found.', AMOUNT_REQUIRED: 'Enter the amount you actually received in the bank.', REASON_REQUIRED: 'Please write a reason for the customer.', MISMATCH: 'That payment does not belong to this order.' };
       if (e && known[e.code]) return back(res, order.id, 'err', known[e.code], req.body && req.body.back);
       throw e;
     }
@@ -41,9 +44,22 @@ module.exports = function registerPayflowRoutes(app) {
     const received = await orderflow.receivedMinor(order);
     const payments = (await manualpay.listForOrder(order.id)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
       .map(p => Object.assign({}, p, { screenshot_link: privateUpload.signedScreenshotUrl(p.screenshot_url) }));
+    // Payment history: every verified payment and refund on record for this order, oldest first, from the ledger.
+    const history = ledger.historyOf(await ledger.listForOrder(order.id));
     const stage = wf.stageForStatus(flow, order.rejected_stage);
+    // A ready-made original: who has it reserved or sold, so the admin can see it before confirming or verifying.
+    let original = null;
+    if (originals.isOriginalOrder(order)) {
+      const art = db.normalize(await db.findById('artworks', order.artwork_id));
+      const holder = art && art.reserved_by_order ? String(art.reserved_by_order) : '';
+      original = { title: order.artwork_title || (art && art.title) || 'Original artwork', missing: !art, status: art ? originals.statusOf(art) : 'missing',
+        heldByThisOrder: !!holder && holder === order.id, until: art && art.reserved_until || null,
+        soldToThisOrder: !!(art && art.sold && ((art.sold_to_order && String(art.sold_to_order) === order.id) || order.original_lock)),
+        holderOrderCode: '' };
+      if (holder && holder !== order.id) { const other = db.normalize(await db.findById('orders', holder)); original.holderOrderCode = other ? other.order_code : ''; }
+    }
     res.render('admin/order-flow', {
-      order, flow, total, received, balance: Math.max(0, total - received), money,
+      original, history, order, flow, total, received, balance: Math.max(0, total - received), money,
       advanceDue: order.advance_due_minor || 0, payments, messageGroups: groupMessages(await notifier.listForOrder(order.id)), stageDue: stage ? await orderflow.dueFor(order, stage) : 0,
       next: wf.TRANSITIONS[flow] || [], ok: req.query.ok || '', err: req.query.err || '', csrfToken: res.locals.csrfToken
     });

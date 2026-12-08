@@ -45,7 +45,8 @@ module.exports = function registerPaymentSettingsRoutes(app) {
       upi_id: upi.maskUpi(value.upi_id), payee_name: value.payee_name, advance_mode: value.advance_mode,
       advance_percent: value.advance_mode === 'percent' ? value.advance_percent : null,
       advance_fixed_minor: value.advance_mode === 'fixed' ? value.advance_fixed_minor : null,
-      qr_changed: value.qr_url !== (before.qr_url || ''), upi_changed: value.upi_id !== (before.upi_id || '')
+      qr_changed: value.qr_url !== (before.qr_url || ''), upi_changed: value.upi_id !== (before.upi_id || ''),
+      qr_mode: value.qr_mode, original_hold_hours: value.original_hold_hours
     });
     res.redirect('/admin/payment-settings?saved=1' + (uploadFailed ? '&upload=failed' : ''));
   }));

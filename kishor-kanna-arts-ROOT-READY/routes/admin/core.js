@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const db = require('../../db');
 const referral = require('../../referral');
 const refer = require('../../services/refer');
-const { ORDER_STATUSES, ah, csrfCheck, memoryUpload, requireAdmin, safeEqual, uploadImage } = require('../../services/helpers');
+const { ORDER_STATUSES, ah, csrfCheck, memoryUpload, requireAdmin, safeEqual, uploadImage, usesUpload } = require('../../services/helpers');
 const { loginLimiter } = require('../../services/limiters');
 const { cleanNumber } = require('../../services/pure');
 const dashboard = require('../../services/dashboard');
@@ -193,12 +193,12 @@ module.exports = function registerAdminCoreRoutes(app) {
 
   // Small image uploader used by the Homepage Builder (custom sections). Answers
   // with JSON so the page can show the picture without reloading.
-  app.post('/admin/upload-image', requireAdmin, (req, res, next) => {
+  app.post('/admin/upload-image', requireAdmin, usesUpload((req, res, next) => {
     memoryUpload.single('image')(req, res, (err) => {
       if (err) return res.status(400).json({ error: 'Please choose an image file (JPG or PNG, up to 15 MB).' });
       next();
     });
-  }, csrfCheck, ah(async (req, res) => {
+  }), csrfCheck, ah(async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'No image was selected.' });
     if (!process.env.CLOUDINARY_CLOUD_NAME) return res.status(400).json({ error: 'Image uploads are not set up yet (Cloudinary). You can paste an image link instead.' });
     const url = await uploadImage(req.file, 'homepage');
@@ -337,12 +337,12 @@ module.exports = function registerAdminCoreRoutes(app) {
 
   // The picture on the Refer & Earn card (the place where the two friends are in the design). Upload a new one,
   // choose which part stays visible, or remove it to go back to the card's own drawing.
-  app.post('/admin/referrals/picture', requireAdmin, (req, res, next) => {
+  app.post('/admin/referrals/picture', requireAdmin, usesUpload((req, res, next) => {
     memoryUpload.single('refer_image')(req, res, (err) => {
       if (err) return res.redirect('/admin/referrals?picture=badfile'); // not an image, or larger than 15 MB
       next();
     });
-  }, csrfCheck, ah(async (req, res) => {
+  }), csrfCheck, ah(async (req, res) => {
     const b = req.body || {};
     await db.setSetting('refer_image_focus', ['top', 'center', 'bottom'].includes(b.refer_image_focus) ? b.refer_image_focus : 'top');
     let flag = 'saved';

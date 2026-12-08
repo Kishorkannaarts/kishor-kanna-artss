@@ -5,6 +5,7 @@ const ledger = require('../../services/ledger');
 const outbox = require('../../services/outbox');
 const originals = require('../../services/originals');
 const orderflow = require('../../services/orderflow');
+const reservations = require('../../services/reservations');
 const referral = require('../../referral');
 const { computeRefund } = require('../../services/pure');
 const { ah, csrfCheck, escapeHtml, requireAdmin } = require('../../services/helpers');
@@ -17,17 +18,9 @@ const when = (i) => i ? new Date(i).toLocaleString('en-IN') : '';
 
 module.exports = function registerFulfilmentRoutes(app) {
 
-  // Release an original back to the shelf ONLY when it is safe: nothing paid, or every refund due has been processed.
-  async function releaseOriginalIfSafe(order) {
-    const mdb = await db.getDB();
-    const { paid, refunded } = await ledger.totalsForOrder(order.id);
-    const pending = await mdb.collection('refund_requests').countDocuments({ order_id: order.id, status: { $in: ['requested', 'approved'] } });
-    if (pending > 0) return false;
-    if (paid > 0 && refunded === 0) return false; // money held and no refund recorded: keep reserved
-    if (order.original_conflict) return true;      // this buyer lost the race: the artwork belongs to the first payer, never relist it
-    await originals.relistIfHolder(order);
-    return true;
-  }
+  // The reservation is always given back when an order is cancelled. The piece goes back on sale ONLY when that is safe: nothing paid,
+  // or every refund due has been processed (see services/reservations.js).
+  const releaseOriginalIfSafe = (order) => reservations.releaseOnCancel(order);
 
   app.get('/admin/fulfilment', requireAdmin, ah(async (req, res) => {
     const mdb = await db.getDB();

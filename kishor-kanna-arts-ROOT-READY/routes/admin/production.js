@@ -31,6 +31,8 @@ module.exports = function registerProductionRoutes(app) {
   app.post('/admin/orders/:id/production', requireAdmin, csrfCheck, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/production');
+    // Work is only recorded on an order whose advance payment has been verified (the queue lists no other orders; this stops a hand-made request too).
+    if (!order.advance_paid) return res.redirect('/admin/production?msg=' + encodeURIComponent(order.order_code + ': production can start only after the advance payment is verified.'));
     const stage = STAGES.includes(req.body.production_stage) ? req.body.production_stage : (order.production_stage || 'Not started');
     const checks = {};
     QC_ITEMS.forEach(([k]) => { checks[k] = req.body['qc_' + k] === '1'; });

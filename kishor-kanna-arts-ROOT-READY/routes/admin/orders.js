@@ -11,6 +11,7 @@ const audit = require('../../services/audit');
 const orderflow = require('../../services/orderflow');
 const ledger = require('../../services/ledger');
 const originals = require('../../services/originals');
+const reservations = require('../../services/reservations');
 const { dispatchBlocked } = require('../../services/pure');
 const dashboard = require('../../services/dashboard');
 const invoiceSvc = require('../../services/invoice');
@@ -125,6 +126,8 @@ module.exports = function registerAdminOrdersRoutes(app) {
       const o = db.normalize(await db.findById('orders', req.params.id));
       const why = dispatchBlocked(o);
       if (why) return res.redirect('/admin/production?msg=' + encodeURIComponent(`${o.order_code} cannot be shipped yet: ${why}. Complete QC, or record an authorised override.`));
+      // Older orders (no workflow status) are checked for full payment here; workflow orders are checked by orderflow.transition below.
+      if (o && !o.flow_status) { const pay = await orderflow.dispatchGate(o); if (pay) return res.redirect('/admin/production?msg=' + encodeURIComponent(`${o.order_code} cannot be shipped yet: ${pay}.`)); }
     }
     {
       // Orders on the UPI workflow may only change status through the checked workflow (full payment before dispatch, etc.).
@@ -147,8 +150,9 @@ module.exports = function registerAdminOrdersRoutes(app) {
     let noticeWarn = false;
     // [P0] Cancelling frees the one-of-a-kind artwork for sale again (releases the unique lock).
     if (req.body.status === 'Cancelled') {
-      const mdb = await db.getDB();
-      await mdb.collection('orders').updateOne({ _id: new db.ObjectId(req.params.id) }, { $unset: { original_lock: '' } });
+      // The reservation is given back at once; the piece itself goes back on sale only when no money is being held for the order.
+      try { await reservations.releaseOnCancel(db.normalize(await db.findById('orders', req.params.id))); }
+      catch (e) { console.error('[order] could not release the original of order', req.params.id + ':', e.message); }
       // The wallet credit and the coupon use this order had taken go back (once, however many times Cancelled is pressed).
       try {
         const back = await referral.releaseOrderCredits(db.normalize(await db.findById('orders', req.params.id)));
@@ -381,6 +385,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
     { const why = dispatchBlocked(order); if (why) return res.redirect('/admin/production?msg=' + encodeURIComponent(`${order.order_code} cannot be shipped yet: ${why}. Complete QC, or record an authorised override.`)); }
+    if (!order.flow_status) { const pay = await orderflow.dispatchGate(order); if (pay) return res.redirect('/admin/production?msg=' + encodeURIComponent(`${order.order_code} cannot be shipped yet: ${pay}.`)); }
     if (order.flow_status) { try { await orderflow.transition(order, 'Shipped', { by: 'admin' }); } catch (e) { if (e.userMessage) return res.redirect('/admin/orders/' + order.id + '/flow?err=' + encodeURIComponent(e.userMessage)); throw e; } }
     await db.updateById('orders', req.params.id, { status: 'Shipped' });
     audit.log(req, 'order.shipped', 'order', req.params.id);
@@ -413,6 +418,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
       return res.render('admin/tracking', { order, error: 'Enter a tracking number or a tracking link.' });
     }
     { const why = dispatchBlocked(order); if (why) return res.render('admin/tracking', { order, error: `Cannot dispatch yet: ${why}. Complete QC on the Production Queue, or record an authorised override there.` }); }
+    if (!order.flow_status) { const pay = await orderflow.dispatchGate(order); if (pay) return res.render('admin/tracking', { order, error: `Cannot dispatch yet: ${pay}.` }); }
     if (order.flow_status) { try { await orderflow.transition(order, 'Shipped', { by: 'admin' }); } catch (e) { if (e.userMessage) return res.render('admin/tracking', { order, error: e.userMessage }); throw e; } }
     await db.updateById('orders', req.params.id, { status: 'Shipped', courier_name, tracking_number, tracking_url, dispatched_at: new Date().toISOString() });
     audit.log(req, 'order.dispatched', 'order', req.params.id, { courier_name, tracking_number });
