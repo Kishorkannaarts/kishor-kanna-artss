@@ -1,6 +1,15 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Payment workflow <%= order.order_code %> | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
+<title>Payment workflow <%= order.order_code %> | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script><style>
+  .ph-row{display:flex;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;border-top:1px solid var(--border,#eee);padding:10px 0;}
+  .ph-main{flex:1 1 260px;min-width:0;overflow-wrap:anywhere;}
+  .ph-amt{flex:0 0 auto;text-align:right;margin-left:auto;}
+  .ph-main .le-help,.ph-amt .le-help{margin:2px 0 0;}
+  .le-grid2 p{margin:4px 0;}
+  .le-card > :last-child{margin-bottom:0;}   /* no extra empty space under the last line of a card */
+  @media(max-width:640px){.ph-amt{text-align:left;margin-left:0;flex-basis:100%;}}
+</style>
+</head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'orders' %>
@@ -8,9 +17,23 @@
   <div class="admin-main">
     <div class="admin-topbar"><h1>Order <%= order.order_code %></h1><span style="display:flex; gap:8px; flex-wrap:wrap;"><a class="btn btn-ghost btn-sm" href="/admin/orders/<%= order.id %>/invoice">🧾 Invoice</a><a class="btn btn-ghost btn-sm" href="/admin/orders">← Orders</a></span></div>
     <p class="le-intro"><%= order.name %> · <%= order.phone %> · <%= order.email || 'no email' %> · <%= order.art_type %> / <%= order.size %></p>
+    <% var deliverTo = [order.address_line, order.city, order.state, order.pincode, order.country].filter(Boolean).join(', '); %>
+    <p class="le-intro le-deliver" id="deliver-to" style="margin-top:-4px;"><b>📍 Deliver to:</b> <%= deliverTo || 'No address on this order. Ask the customer before you pack it.' %></p>
 
     <% if (ok) { %><div class="le-flash ok">✔ <%= ok %></div><% } %>
     <% if (err) { %><div class="le-flash warn">⚠ <%= err %></div><% } %>
+    <% if (order.original_conflict) { %><div class="le-flash warn"><b>Refund needed.</b> This customer's payment is recorded, but this original artwork was sold to another customer first. This order cannot go forward. Cancel it below and the refund request is created for you.</div><% } %>
+    <% if (original) { %>
+      <section class="le-card">
+        <h2>Original artwork: <%= original.title %></h2>
+        <% if (original.missing) { %><p class="le-help">⚠ This artwork was removed from the shop.</p>
+        <% } else if (original.soldToThisOrder) { %><p>✔ <b>Sold to this order.</b> It is off sale.</p>
+        <% } else if (original.status === 'sold') { %><p class="le-help">⚠ This artwork is already <b>sold to another customer</b>. You cannot confirm this order.</p>
+        <% } else if (original.heldByThisOrder) { %><p>🔒 <b>Reserved for this order</b><%= original.until ? ' until ' + new Date(original.until).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ' while its payment is being checked' %>. Nobody else can order or pay for it.</p>
+        <% } else if (original.status === 'reserved') { %><p class="le-help">⚠ Reserved for <b>another order<%= original.holderOrderCode ? ' (' + original.holderOrderCode + ')' : '' %></b>. You can confirm this order only after that one is paid, cancelled, or its time runs out.</p>
+        <% } else { %><p class="le-help">Not reserved. When you confirm this order the piece is reserved for this customer, who pays the full price in one payment.</p><% } %>
+      </section>
+    <% } %>
 
     <section class="le-card">
       <h2>Status: <%= flow %></h2>
@@ -24,7 +47,7 @@
 
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
         <% if (flow === 'Order Placed' || flow === 'Awaiting Admin Confirmation') { %>
-          <form method="POST" action="/admin/orders/<%= order.id %>/flow/confirm"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary">Confirm order and ask for advance</button></form>
+          <form method="POST" action="/admin/orders/<%= order.id %>/flow/confirm"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary"><%= original ? 'Confirm order, reserve the original and ask for payment' : 'Confirm order and ask for advance' %></button></form>
         <% } %>
         <% if (flow === 'Advance Payment Confirmed') { %>
           <form method="POST" action="/admin/orders/<%= order.id %>/flow/start-production"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary">Start artwork production</button></form>
@@ -81,6 +104,25 @@
           <% } %>
         </div>
       <% }) %>
+    </section>
+
+    <section class="le-card" id="payment-history">
+      <h2>Payment history</h2>
+      <% if (!history.lines.length) { %><p class="le-help">No money has been recorded for this order yet. A payment appears here only after you approve it above.</p>
+      <% } else { %>
+        <% history.lines.forEach(function (l, i) { %>
+          <div class="ph-row"<%- i === 0 ? ' style="border-top:0;"' : '' %>>
+            <div class="ph-main">
+              <b><%= l.kind === 'refund' ? 'Refund' : (l.stage === 'advance' ? 'Advance payment' : (l.stage === 'balance' ? 'Balance payment' : 'Payment')) %></b>
+              <span class="le-help"> · <%= l.at ? new Date(l.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '' %></span>
+              <div class="le-help"><%= l.providerLabel %><%= l.ref ? ' · UTR ' + l.ref : '' %><%= l.kind === 'refund' && l.reason ? ' · ' + l.reason : '' %><%= l.kind === 'refund' && l.by ? ' · by ' + l.by : '' %></div>
+              <% if (l.mismatch) { %><div class="le-help">⚠ Differs from the amount asked<%= l.expectedMinor != null ? ' (' + money(l.expectedMinor) + ')' : '' %></div><% } %>
+            </div>
+            <div class="ph-amt"><b><%= l.kind === 'refund' ? '− ' : '' %><%= money(l.amountMinor) %></b><div class="le-help">Received so far <%= money(l.runningMinor) %></div></div>
+          </div>
+        <% }) %>
+        <p class="le-help" style="margin-top:8px;"><b>Received:</b> <%= money(history.paidMinor) %><%= history.refundedMinor ? ' · Refunded: ' + money(history.refundedMinor) : '' %> · <b>Net:</b> <%= money(history.netMinor) %> of <%= money(total) %></p>
+      <% } %>
     </section>
 
     <section class="le-card">
