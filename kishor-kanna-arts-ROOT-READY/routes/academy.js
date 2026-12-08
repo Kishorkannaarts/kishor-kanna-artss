@@ -7,7 +7,7 @@ const razorpay = require('../razorpay');
 const { loginLimiter } = require('../services/limiters');
 const courseAccess = require('../services/courses');
 const { inr } = require('../services/money');   // one money style on every page: ₹2,999
-const { COURSE_TRACKS, ah, checkCoupon, csrfCheck, escapeHtml, isSpamBot, memoryUpload, requireAdmin, requireCustomer, uploadImage } = require('../services/helpers');
+const { COURSE_TRACKS, ah, checkCoupon, csrfCheck, escapeHtml, isSpamBot, memoryUpload, requireAdmin, requireCustomer, uploadImage, usesUpload } = require('../services/helpers');
 
 const { decorate, attachFacts, loadBatches, progressFor, parseResources, parseAmount, lessonEmbedUrl, priceAfterCoupon, cleanDate, istToday, decorateBatch, summarizeEnrollments, uniqueSlug } = courseAccess;
 
@@ -30,10 +30,10 @@ async function tryUpload(file, folder) {
 // The upload step itself (multer) can refuse a file too: not a picture, or bigger than the limit.
 function takeFile(field, onProblem) {
   const receive = memoryUpload.single(field);
-  return (req, res, next) => receive(req, res, err => {
+  return usesUpload((req, res, next) => receive(req, res, err => {
     if (!err) return next();
     return onProblem(req, res, err.message === 'INVALID_FILE_TYPE' ? 'type' : 'failed');
-  });
+  }));
 }
 const PICTURE_TYPE_TEXT = 'That file is not a picture. Please use a JPG, PNG or WebP photo.';
 const PICTURE_FAIL_TEXT = 'The picture did not upload. Try a smaller photo.';

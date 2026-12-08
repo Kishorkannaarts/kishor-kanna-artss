@@ -1,15 +1,16 @@
 // Order checkout, order tracking, revisions, coupons and abandoned-cart progress saving
 const db = require('../db');
 const express = require('express');
+const crypto = require('crypto');
 const mailer = require('../mailer');
 const notify = require('../notify');
-const razorpay = require('../razorpay');
 const referral = require('../referral');
-const { FACE_LABELS, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, genOrderCode, getAllServices, getBuyableOriginal, getPricedCommission, commissionOverridePrice, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
+const { FACE_LABELS, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, findOrderByCodeAndPhone, genOrderCode, getAllServices, usesUpload, getBuyableOriginal, originalAvailability, originalUnavailableText, getPricedCommission, commissionOverridePrice, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
 const { loginLimiter, trackLimiter, uploadLimiter } = require('../services/limiters');
 const pricing = require('../services/pricing');
 const invoiceSvc = require('../services/invoice');
 const trackauth = require('../services/trackauth');
+const { orderCodeOf } = require('../services/pure');
 const { canonicalCountry } = require('../services/countries');
 const { inr } = require('../services/money');   // the notes saved on an order write money the same way as the website: ₹1,200
 
@@ -72,6 +73,7 @@ module.exports = function registerOrdersRoutes(app) {
       }
     }
     let presetPrice = '';
+    let unavailableNotice = null;
     // Direct purchase of a ready-made original: lock identity + price from the DB.
     const original = await getBuyableOriginal(req.query.artwork_id);
     if (original) {
@@ -81,6 +83,9 @@ module.exports = function registerOrdersRoutes(app) {
       old.artwork_id = original.id;
       presetPrice = String(original.price || '').replace(/[^0-9.]/g, '');
     } else if (req.query.artwork_id) {
+      // A ready-made original that is reserved for another customer (or already sold) cannot be ordered: say so, kindly.
+      const gone = await originalAvailability(req.query.artwork_id);
+      if (gone.state === 'reserved' || gone.state === 'sold') unavailableNotice = await originalUnavailableText(req.query.artwork_id);
       // A commission artwork: pre-fill its art type + size (unless the customer already switched size
       // via the link) and carry its own price. They can still change size, frame or number of faces.
       const ref = await getPricedCommission(req.query.artwork_id);
@@ -92,10 +97,10 @@ module.exports = function registerOrdersRoutes(app) {
       }
     }
     Object.assign(res.locals, await referralFormInfo(req, loggedInRecord));
-    res.render('order', { success: null, error: null, blockedDates: blocked.map(r => r.date), old, services, offerDiscount, presetPrice });
+    res.render('order', { success: null, error: unavailableNotice, blockedDates: blocked.map(r => r.date), old, services, offerDiscount, presetPrice });
   }));
 
-   app.post('/order', uploadLimiter, (req, res, next) => {
+   app.post('/order', uploadLimiter, usesUpload((req, res, next) => {
     memoryUpload.single('reference_image')(req, res, (err) => {
       if (!err) return next();
       // Upload-specific failures (bad file type, too large) get a friendly,
@@ -115,7 +120,7 @@ module.exports = function registerOrdersRoutes(app) {
         res.render('order', { success: null, error: message, blockedDates: blocked.map(r => r.date), old: req.body, services, offerDiscount, presetPrice: req.body.preset_price || '' });
       })().catch(next);
     });
-  }, csrfCheck, ah(async (req, res) => {
+  }), csrfCheck, ah(async (req, res) => {
     let { name, phone, email, art_type, size, delivery_date, estimated_price, address_line, city, state, pincode, coupon_code, frame, occasion } = req.body;
     const pcfg = res.locals.pricingCfg;
     phone = cleanPhone(phone);
@@ -126,7 +131,7 @@ module.exports = function registerOrdersRoutes(app) {
       originalArtwork = await getBuyableOriginal(req.body.artwork_id);
       if (!originalArtwork) {
         Object.assign(res.locals, await referralFormInfo(req));
-        return res.status(400).render('order', { success: null, error: 'Sorry, that original artwork is no longer available.', blockedDates: [], old: {}, services: await getAllServices(), offerDiscount: 0, presetPrice: '' });
+        return res.status(400).render('order', { success: null, error: await originalUnavailableText(req.body.artwork_id), blockedDates: [], old: {}, services: await getAllServices(), offerDiscount: 0, presetPrice: '' });
       }
       // [P0] Originals are locked only when payment completes (services/originals.js); an unpaid order never blocks the artwork.
       art_type = originalArtwork.category;
@@ -225,11 +230,22 @@ module.exports = function registerOrdersRoutes(app) {
     const walletUsed = quote.priceKnown ? referral.calcWalletRedemption(loggedInCustomer, quote.itemsAfterDiscount, req.body.use_wallet === '1') : 0;
     const finalPrice = priceAfterDiscount !== null ? (priceAfterDiscount - walletUsed) : null;
 
-    // [P0] Idempotency: if this exact form was already submitted, show the existing order instead of creating another.
-    const checkoutToken = String(req.body.checkout_token || '').slice(0, 64) || null;
+    // [P0] Idempotency: if this exact form was already submitted (a double tap, a retry), show the existing order instead of creating another.
+    // The fingerprint says WHAT was submitted (choices + reference photo). The same token with the same content is the same order; the
+    // same token with a different photo, size or notes (a form that was still open after the first order) is a NEW order and is never swallowed.
+    // Commission orders are unlimited: any number of customers can order the same size, with any number of different photos.
+    const photoKey = req.body.compressed_image_data ? String(req.body.compressed_image_data) : (req.file && req.file.buffer ? req.file.buffer : '');
+    const fingerprint = crypto.createHash('sha256')
+      .update(JSON.stringify([art_type, size, frame, facesKey, wantsExpress, wantsCustom, delivery_date || '', req.body.notes || '', occasion || '',
+        originalArtwork ? originalArtwork.id : (commissionRef ? commissionRef.id : ''), name, email, phone, address_line, city, state, pincode, country, coupon_code || '', req.body.use_wallet || '']))
+      .update(photoKey).digest('hex').slice(0, 40);
+    let checkoutToken = String(req.body.checkout_token || '').slice(0, 64) || null;
     if (checkoutToken) {
       const dup = await db.findOne('orders', { checkout_token: checkoutToken });
-      if (dup) return res.render('order', { success: dup.order_code, error: null, blockedDates, old: {}, services, offerDiscount, presetPrice: '' });
+      if (dup) {
+        if (!dup.checkout_fingerprint || dup.checkout_fingerprint === fingerprint) return res.render('order', { success: dup.order_code, error: null, blockedDates, old: {}, services, offerDiscount, presetPrice: '' });
+        checkoutToken = crypto.randomUUID();
+      }
     }
 
     const order_code = genOrderCode();
@@ -267,7 +283,9 @@ module.exports = function registerOrdersRoutes(app) {
     };
     let newOrder;
     try {
-    newOrder = await db.insertOne('orders', { checkout_token: checkoutToken || undefined, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null });
+    // The token field is only written when there is one: the database saves an empty field as null, and its unique index
+    // would then refuse every later order that also has no token. Commission orders are unlimited.
+    newOrder = await db.insertOne('orders', { ...(checkoutToken ? { checkout_token: checkoutToken } : {}), checkout_fingerprint: fingerprint, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null });
     } catch (e) {
       await undoClaims();
       if (e && e.code === 11000 && originalArtwork && /original_lock/.test(String(e.message))) {
@@ -276,7 +294,8 @@ module.exports = function registerOrdersRoutes(app) {
       }
       if (e && e.code === 11000 && /checkout_token/.test(String(e.message))) {
         const dup2 = await db.findOne('orders', { checkout_token: checkoutToken });
-        if (dup2) return res.render('order', { success: dup2.order_code, error: null, blockedDates, old: {}, services, offerDiscount, presetPrice: '' });
+        if (dup2 && (!dup2.checkout_fingerprint || dup2.checkout_fingerprint === fingerprint)) return res.render('order', { success: dup2.order_code, error: null, blockedDates, old: {}, services, offerDiscount, presetPrice: '' });
+        if (dup2) return fail('We could not save your order just now. Please press "Place order" once more.');
       }
       throw e;
     }
@@ -302,36 +321,9 @@ module.exports = function registerOrdersRoutes(app) {
     }
     notify.notifyOrder('order_received', { phone, order_code, customer_id: (req.session && req.session.customerId) || null }, data);
 
-    // Online payment at checkout: only for orders with a real, server-verified
-    // price (never a guessed/custom price) and only if the customer didn't
-    // click "Pay Later". A Razorpay hiccup here must never lose the order that
-    // was already saved above — fall through to the normal success screen.
-    // One-of-a-kind originals must be paid in full up front (no Pay Later) so a
-    // piece is never held indefinitely by an unpaid order.
-    const skippedPayment = !originalArtwork && req.body.pay_now === '0';
-    const checkoutPercent = parseFloat(s.checkout_advance_percent);
-    const effectivePercent = originalArtwork ? 100 : (isNaN(checkoutPercent) ? 100 : checkoutPercent);
-    // Active checkout is manual UPI now (admin confirms the order, then the customer pays on /pay). The online gateway
-    // redirect is switched off here; razorpay.js and the webhook stay so historical payments keep working.
-    const ONLINE_GATEWAY_CHECKOUT = false;
-    if (ONLINE_GATEWAY_CHECKOUT && finalPrice && !skippedPayment && effectivePercent > 0 && razorpay.isConfigured()) {
-      try {
-        const payAmount = (finalPrice * effectivePercent / 100).toFixed(0);
-        const link = await razorpay.createPaymentLink({
-          amount: payAmount,
-          description: `${effectivePercent >= 100 ? 'Payment' : 'Advance payment'} - ${order_code}`,
-          name, phone, email,
-          referenceId: `${order_code}-checkout-${Date.now()}`,
-          callbackUrl: `${trackUrl}?order_code=${encodeURIComponent(order_code)}`
-        });
-        if (link) {
-          await db.updateById('orders', newOrder.id, { status: 'Confirmed', payment_status: 'pending', advance_amount: payAmount, advance_payment_link: link.short_url, advance_payment_link_id: link.id, advance_paid: false });
-          return res.redirect(link.short_url);
-        }
-      } catch (err) {
-        console.error('[order] checkout payment link failed, falling back to pay-later:', err.message);
-      }
-    }
+    // Payment is manual UPI ONLY. There is no online payment page at checkout: the order is saved, the admin confirms it
+    // (an original is reserved for the customer at that moment), and the customer is then sent the UPI payment details
+    // by email and WhatsApp and pays on /pay. Razorpay is not called for new orders.
 
     res.render('order', { success: order_code, error: null, blockedDates, old: {}, services, offerDiscount, presetPrice: '' });
   }));
@@ -394,8 +386,8 @@ module.exports = function registerOrdersRoutes(app) {
   const otpGate = (req, order) => !(order && order.email) || trackauth.isVerified(req, order.order_code);
 
   app.post('/track-order/otp/send', trackLimiter, ah(async (req, res) => {
-    const { order_code } = req.body;
-    const order = db.normalize(await db.findOne('orders', { order_code, phone: cleanPhone(req.body.phone) }));
+    const order_code = orderCodeOf(req.body.order_code);
+    const order = await findOrderByCodeAndPhone(order_code, req.body.phone);
     let otpMessage = null;
     if (order && order.email) {
       const r = await trackauth.sendOtp(order, res.locals.settings.site_name);
@@ -405,8 +397,8 @@ module.exports = function registerOrdersRoutes(app) {
   }));
 
   app.post('/track-order/otp/verify', trackLimiter, ah(async (req, res) => {
-    const { order_code } = req.body;
-    const order = db.normalize(await db.findOne('orders', { order_code, phone: cleanPhone(req.body.phone) }));
+    const order_code = orderCodeOf(req.body.order_code);
+    const order = await findOrderByCodeAndPhone(order_code, req.body.phone);
     let otpMessage = null;
     if (order && order.email) {
       const r = await trackauth.verifyOtp(req, order, req.body.otp);
@@ -417,16 +409,14 @@ module.exports = function registerOrdersRoutes(app) {
 
 
   app.post('/track-order', trackLimiter, ah(async (req, res) => {
-    const { order_code } = req.body;
-    const phone = cleanPhone(req.body.phone);
-    const order = db.normalize(await db.findOne('orders', { order_code, phone }));
+    const order_code = orderCodeOf(req.body.order_code);
+    const order = await findOrderByCodeAndPhone(order_code, req.body.phone);
     await renderTrack(req, res, order, order_code);
   }));
 
   app.post('/track-order/confirm', trackLimiter, ah(async (req, res) => {
-    const { order_code } = req.body;
-    const phone = cleanPhone(req.body.phone);
-    const order = db.normalize(await db.findOne('orders', { order_code, phone }));
+    const order_code = orderCodeOf(req.body.order_code);
+    const order = await findOrderByCodeAndPhone(order_code, req.body.phone);
     if (order && order.final_artwork_image && !order.customer_confirmed && otpGate(req, order)) {
       await db.updateById('orders', order.id, {
         customer_confirmed: true,
@@ -439,17 +429,16 @@ module.exports = function registerOrdersRoutes(app) {
         mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: renderTemplate(s.tmpl_customer_confirmed_subject, data), html: renderTemplate(s.tmpl_customer_confirmed_body, data).replace(/\n/g, '<br>') });
       }
     }
-    const refreshed = db.normalize(await db.findOne('orders', { order_code, phone }));
+    const refreshed = await findOrderByCodeAndPhone(order_code, req.body.phone);
     await renderTrack(req, res, refreshed, order_code);
   }));
 
   // Customer asks for a small tweak instead of approving. Capped at 3 requests
   // per order so it stays a polish step, not an open-ended redo.
   app.post('/track-order/revision', trackLimiter, ah(async (req, res) => {
-    const { order_code } = req.body;
-    const phone = cleanPhone(req.body.phone);
+    const order_code = orderCodeOf(req.body.order_code);
     const message = String(req.body.revision_message || '').trim().slice(0, 1000);
-    const order = db.normalize(await db.findOne('orders', { order_code, phone }));
+    const order = await findOrderByCodeAndPhone(order_code, req.body.phone);
     let revisionError = null;
     if (order && order.final_artwork_image && !order.customer_confirmed && otpGate(req, order)) {
       const history = Array.isArray(order.revision_requests) ? order.revision_requests : [];
@@ -469,7 +458,7 @@ module.exports = function registerOrdersRoutes(app) {
         }
       }
     }
-    const refreshed = db.normalize(await db.findOne('orders', { order_code, phone }));
+    const refreshed = await findOrderByCodeAndPhone(order_code, req.body.phone);
     await renderTrack(req, res, refreshed, order_code, { revisionError });
   }));
 

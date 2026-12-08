@@ -1,6 +1,7 @@
 // Public pages: home, portfolio, about, contact, chat, newsletter, reviews, gallery, blog, policies
 const chatbot = require('../chatbot');
 const db = require('../db');
+const originalsService = require('../services/originals');
 const pricing = require('../services/pricing');
 const mailer = require('../mailer');
 const referral = require('../referral');
@@ -308,7 +309,13 @@ module.exports = function registerPublicRoutes(app) {
       .map(t => ({ ...t, embed_url: videoEmbedUrl(t.video_url) }));
 
     related = withGridPrices(related, allServices);
-    res.render('artwork-detail', { artwork: withGridPrices(artwork, allServices), related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40) });
+    // A ready-made original that was reserved for a customer's order shows as "Reserved" (and can't be ordered by someone else).
+    // The reservation's internal details (which order holds it) are never sent to the page.
+    const pub = withGridPrices(artwork, allServices);
+    const reserved = pub.artwork_mode === 'original' && originalsService.statusOf(pub) === 'reserved';
+    const reservedUntil = reserved ? (pub.reserved_until || null) : null;
+    delete pub.reserved_by_order; delete pub.reserved_until; delete pub.reserved_at; delete pub.sold_to_order;
+    res.render('artwork-detail', { artwork: pub, reserved, reservedUntil, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40) });
   }));
 
   // Retired as a separate page — Services and the Shop/Portfolio catalog were

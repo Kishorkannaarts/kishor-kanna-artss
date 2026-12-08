@@ -8,8 +8,12 @@ const wf = require('../services/workflow');
 const upi = require('../services/upi');
 const paymentConfig = require('../services/paymentconfig');
 const privateUpload = require('../services/privateupload');
+const originals = require('../services/originals');
+const qr = require('../services/qr');
+const qrlink = require('../services/qrlink');
+const { istStamp } = require('../services/messages');
 const audit = require('../services/audit');
-const { ah, cleanPhone, csrfCheck, memoryUpload } = require('../services/helpers');
+const { ah, cleanPhone, csrfCheck, findOrderByCodeAndPhone, memoryUpload, usesUpload } = require('../services/helpers');
 const { trackLimiter, uploadLimiter } = require('../services/limiters');
 
 const CUSTOMER_STATUS_TEXT = {
@@ -24,23 +28,65 @@ const CUSTOMER_STATUS_TEXT = {
 };
 
 module.exports = function registerPayflowCustomerRoutes(app) {
-  const find = async (code, phone) => db.normalize(await db.findOne('orders', { order_code: String(code || '').trim(), phone: cleanPhone(phone) }));
+  const find = (code, phone) => findOrderByCodeAndPhone(code, phone);   // code + phone together; the phone matches however it is written
+
+  // The QR picture for the payment page: drawn here as a sharp SVG that already holds the amount and the order ID. '' if it cannot be drawn.
+  const qrSvgFor = (text) => { try { return text ? qr.toSvg(qr.encode(text, { level: 'M' }), { label: 'UPI QR code' }) : ''; } catch (e) { return ''; } };
 
   async function view(res, order, extra) {
-    const base = { order: null, flow: '', statusText: '', pay: null, error: null, success: null, form: {}, csrfToken: res.locals.csrfToken, presetCode: '', legacy: false, rejectNote: '', waiting: false };
+    const base = { order: null, flow: '', statusText: '', pay: null, error: null, success: null, form: {}, csrfToken: res.locals.csrfToken, presetCode: '', legacy: false, rejectNote: '', waiting: false, original: null, money: null };
     if (!order) return res.render('pay', Object.assign(base, extra || {}));
     if (!order.flow_status) return res.render('pay', Object.assign(base, { order, legacy: true }, extra || {}));
     const flow = wf.deriveFlowStatus(order);
     const stage = wf.stageForStatus(flow, order.rejected_stage);
     let pay = null;
-    if (stage && wf.canSubmitPayment(flow, stage, order.rejected_stage)) {
+    // A ready-made original is one of a kind: if it was sold or reserved for somebody else, the customer must NOT be shown how to pay for it.
+    let original = null;
+    if (originals.isOriginalOrder(order)) {
+      original = { title: order.artwork_title || 'this original artwork', blocked: '', until: '' };
+      const unpaid = ['Advance Payment Pending', 'Payment Rejected', 'Advance Payment Verification'].includes(flow);
+      if (order.original_conflict) original.blocked = 'Sorry, this original artwork was sold to another customer, so we cannot go ahead with this order. We will contact you about a full refund of anything you paid.';
+      else if (unpaid) {
+        const a = await originals.availability(order);
+        if (!a.ok) original.blocked = `${originals.messageFor(a)} Please do not pay for this order. Contact us if you have already paid.`;
+        else { const h = await originals.holdOf(order); if (h.held && h.until) original.until = istStamp(h.until); }
+      }
+    }
+    if (stage && wf.canSubmitPayment(flow, stage, order.rejected_stage) && !(original && original.blocked)) {
       const info = upi.publicPaymentInfo(await paymentConfig.getConfig());
       const due = await orderflow.dueFor(order, stage);
-      if (info && due > 0) pay = Object.assign({}, info, { stage, dueMinor: due, upiUri: upi.buildUpiUri({ upiId: info.upi_id, payeeName: info.payee_name, amountMinor: due, orderCode: order.order_code }) });
+      if (info && due > 0) {
+        const text = upi.paymentQrText(info, due, order.order_code);
+        pay = Object.assign({}, info, { stage, dueMinor: due, qrSvg: qrSvgFor(text),
+          upiUri: upi.buildUpiUri({ upiId: info.upi_id, payeeName: info.payee_name, amountMinor: due, orderCode: order.order_code }) });
+      }
     }
-    res.render('pay', Object.assign(base, { order, flow, statusText: CUSTOMER_STATUS_TEXT[flow] || '', pay, rejectNote: flow === 'Payment Rejected' ? (order.last_reject_note || '') : '',
+    // Order total, what we have verified so far, and what is still to pay (shown on the payment page).
+    const totalMinor = orderflow.totalMinorOf(order);
+    const money = totalMinor > 0 ? { totalMinor, receivedMinor: await orderflow.receivedMinor(order) } : null;
+    if (money) money.remainingMinor = Math.max(0, money.totalMinor - money.receivedMinor);
+    // What the status line tells the customer. A ready-made original is paid in full, and a piece they must not pay for gets no "please pay" line.
+    let statusText = CUSTOMER_STATUS_TEXT[flow] || '';
+    if (original) {
+      if (original.blocked) statusText = '';
+      else if (flow === 'Advance Payment Pending') statusText = 'Please pay the full amount to make this original artwork yours.';
+      else if (flow === 'Advance Payment Verification') statusText = 'We received your payment details and are checking our bank. Your original artwork stays reserved for you meanwhile.';
+    }
+    res.render('pay', Object.assign(base, { order, flow, statusText, pay, original, money, rejectNote: flow === 'Payment Rejected' ? (order.last_reject_note || '') : '',
       waiting: wf.stageForStatus(flow) && (flow.indexOf('Verification') !== -1) }, extra || {}));
   }
+
+  // The QR picture used in payment emails. The address carries a signature that only this website can make (services/qrlink.js), so it can
+  // only ever draw the exact UPI payment link we put in that email. A wrong or edited address finds nothing.
+  app.get('/pay/qr/:token', (req, res) => {
+    const text = qrlink.textFrom(req.params.token);
+    let png = null;
+    if (text) { try { png = qr.toPng(qr.encode(text, { level: 'M' }), { scale: 8 }); } catch (e) { png = null; } }
+    if (!png) return res.status(404).type('text/plain').send('Not found');
+    res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Resource-Policy': 'cross-origin' });   // email programs on the web show the picture from another address
+    res.send(png);
+  });
 
   app.get('/pay', (req, res) => view(res, null, { presetCode: String(req.query.order_code || '').slice(0, 40) }));
 
@@ -50,12 +96,12 @@ module.exports = function registerPayflowCustomerRoutes(app) {
     await view(res, order, { form: { phone: cleanPhone(req.body.phone) } });
   }));
 
-  app.post('/pay/submit', uploadLimiter, (req, res, next) => {
+  app.post('/pay/submit', uploadLimiter, usesUpload((req, res, next) => {
     memoryUpload.single('screenshot')(req, res, (err) => {
       if (err) return view(res, null, { error: err.message === 'INVALID_FILE_TYPE' ? 'The screenshot must be a JPG, PNG or WebP image.' : 'We could not read that file. Please try a smaller image.' });
       next();
     });
-  }, csrfCheck, ah(async (req, res) => {
+  }), csrfCheck, ah(async (req, res) => {
     const order = await find(req.body.order_code, req.body.phone);
     if (!order) return view(res, null, { error: 'We could not find an order with that Order ID and phone number.' });
     const form = { phone: cleanPhone(req.body.phone), utr: String(req.body.utr || '').slice(0, 40) };
@@ -79,7 +125,8 @@ module.exports = function registerPayflowCustomerRoutes(app) {
       await privateUpload.deletePaymentScreenshot(screenshotId);   // do not keep a private image that is not attached to any payment
       const msg = { DUPLICATE_UTR: 'This UTR / reference number has already been used. Please check it and try again, or contact us.',
         INVALID_UTR: 'Please enter a valid UTR / reference number.', ALREADY_SUBMITTED: 'You have already submitted this payment. We are checking it.',
-        NOT_ACCEPTING: e.userMessage, NOTHING_DUE: e.userMessage, STATE_CHANGED: e.userMessage, BAD_TRANSITION: e.userMessage }[e.code];
+        NOT_ACCEPTING: e.userMessage, NOTHING_DUE: e.userMessage, STATE_CHANGED: e.userMessage, BAD_TRANSITION: e.userMessage,
+        ORIGINAL_UNAVAILABLE: e.userMessage, ORIGINAL_CONFLICT: e.userMessage }[e.code];
       if (msg) return view(res, order, { form, error: msg });
       throw e;
     }
