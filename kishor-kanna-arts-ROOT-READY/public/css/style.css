@@ -164,7 +164,9 @@ a:hover { color: var(--color-gold); }
   border: none;
   position: relative; overflow: hidden;
 }
-.btn-gold:hover, .nav-cta:hover { box-shadow: var(--shadow-gold); transform: translateY(-2px); color: #221a10; }
+/* A gold button stays gold when hovered, or after a tap on a phone (the tapped button keeps its "hover" look there). Without the
+   background line, `.btn:hover` above turned it black while the dark text stayed dark, so the label disappeared. */
+.btn-gold:hover, .nav-cta:hover { background: linear-gradient(135deg, var(--color-gold), var(--color-gold-light)); box-shadow: var(--shadow-gold); transform: translateY(-2px); color: #221a10; }
 
 /* Subtle light sweep on hover — small premium touch, cheap to run */
 .btn-gold::before, .nav-cta::before, .cta-final .btn::before {
