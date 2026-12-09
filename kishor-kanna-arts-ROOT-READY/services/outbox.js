@@ -1,8 +1,12 @@
 // [P1] Notification outbox. Emails are written to the database first, then sent by a worker
 // with retry/backoff - so a provider hiccup never loses a message or blocks a webhook.
 const db = require('../db');
-const mailer = require('../mailer');
 const MAX_ATTEMPTS = 5;
+
+// The mail library is needed only to SEND (processOutbox). Queueing an email just writes a row in the database, so it must
+// never depend on that library: loading it at the top of this file made every "queue this email" call fail wherever the
+// library could not be loaded (for example a machine where `npm ci` has not been run), and the customer was never told.
+const mailer = () => require('../mailer');
 
 async function enqueueMail({ to, subject, html, dedupeKey, kind }) {
   if (!to) return null;
@@ -16,6 +20,7 @@ async function enqueueMail({ to, subject, html, dedupeKey, kind }) {
 }
 
 async function processOutbox(limit) {
+  const sender = mailer();   // loaded before any row is claimed, so a load problem can never leave a row stuck in 'sending'
   const mdb = await db.getDB();
   const col = mdb.collection('outbox');
   for (let i = 0; i < (limit || 20); i++) {
@@ -25,7 +30,7 @@ async function processOutbox(limit) {
       { sort: { next_attempt_at: 1 }, returnDocument: 'after' });
     const m = claimed && (claimed.value !== undefined ? claimed.value : claimed);
     if (!m || !m._id) break;
-    const r = await mailer.sendMail({ to: m.to, subject: m.subject, html: m.html });
+    const r = await sender.sendMail({ to: m.to, subject: m.subject, html: m.html });
     if (r && r.error) {
       const attempts = (m.attempts || 0) + 1;
       const backoffMin = Math.min(60, Math.pow(2, attempts)); // 2,4,8,16,32 min

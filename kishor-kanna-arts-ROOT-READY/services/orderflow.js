@@ -65,6 +65,33 @@ async function transition(order, to, opts) {
 
 async function reload(order) { return db.normalize(await db.findById('orders', order.id)); }
 
+// Orders in these states are not waiting for, and have not received, the customer's payment, so they may not hold an original.
+const NOT_CONFIRMED = ['Order Placed', 'Awaiting Admin Confirmation', 'Order Cancelled', 'Refund Initiated', 'Refund Completed'];
+
+// A confirm that failed must not leave the piece reserved for an order that did not move on. The one exception: the failure is only
+// a SECOND click (a double-click, or two admins) that lost the race while the first click already confirmed the order. The
+// reservation then belongs to that first click and must stay, or the customer is told "reserved for you" about a piece nobody holds.
+async function releaseUnlessConfirmed(order) {
+  let fresh = null;
+  try { fresh = await reload(order); } catch (e) { fresh = null; }
+  if (fresh && !NOT_CONFIRMED.includes(wf.deriveFlowStatus(fresh))) return;
+  await originals.release(order).catch(() => {});
+}
+
+// A payment submission that did not go through must leave the piece the way the order's REAL state needs it. The order may have
+// changed at that very moment: another submission won (it owns the open-ended hold), or the time ran out and the order was cancelled
+// (it must not keep, or take back, the piece).
+async function settleHoldAfterFailedSubmit(order) {
+  const fresh = await reload(order).catch(() => null);
+  const s = fresh ? wf.deriveFlowStatus(fresh) : '';
+  if (s === 'Advance Payment Pending' || s === 'Payment Rejected') {
+    // Still waiting for the customer: a normal time window again instead of an open-ended hold.
+    await originals.extend(order, { hours: originals.holdHours(await paymentConfig.getConfig()) });
+  } else if (!fresh || NOT_CONFIRMED.includes(s)) {
+    await originals.release(order);
+  }
+}
+
 // Admin accepts the order: freezes the advance amount from the CURRENT admin rule and asks for the advance.
 // A ready-made ORIGINAL is reserved for this order FIRST (before anything is sent), and is paid in full: it is a finished,
 // one-of-a-kind piece, so there is no production to wait for and no advance to split.
@@ -90,8 +117,8 @@ async function confirmOrder(order, by, ctx) {
     if (from === 'Order Placed') { await transition(order, 'Awaiting Admin Confirmation', { by }); cur = await reload(order); }
     result = await transition(cur, 'Advance Payment Pending', { by, set: { advance_due_minor: advance, advance_rule: rule } });
   } catch (e) {
-    // The order did not move on, so the piece must not stay reserved for it.
-    if (held) await originals.release(order).catch(() => {});
+    // The order did not move on, so the piece must not stay reserved for it (unless a first click already confirmed it).
+    if (held) await releaseUnlessConfirmed(order);
     throw e;
   }
   await notify(order, 'advance_instructions', { stage: 'advance', amountMinor: advance, totalMinor: total, original, holdUntil: held && held.until, artworkTitle: order.artwork_title }, `${order.id}:advance_instructions`, ctx);
@@ -126,8 +153,8 @@ async function submitPayment(order, stage, { utr, screenshotId, note }, ctx) {
     await transition(order, stage === 'advance' ? 'Advance Payment Verification' : 'Balance Payment Verification', { by: 'customer', note: 'UTR submitted' });
   } catch (e) {
     await manualpay.rejectPayment({ paymentId: rec._id, note: 'System: order state changed before this submission was recorded', admin: 'system' }).catch(() => {});
-    // The order did not move on: give the customer a normal time window again instead of an open-ended hold.
-    if (original) await originals.extend(order, { hours: originals.holdHours(await paymentConfig.getConfig()) }).catch(() => {});
+    // The order did not move on: put the hold back the way the order's real state needs it (see settleHoldAfterFailedSubmit).
+    if (original) await settleHoldAfterFailedSubmit(order).catch(() => {});
     throw e;
   }
   await notify(order, 'payment_submitted', { stage, amountMinor: due }, `pay_sub:${rec._id}`, ctx);
