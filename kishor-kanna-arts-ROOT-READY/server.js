@@ -174,7 +174,7 @@ app.use(async (req, res, next) => {
     // show up on the next page somebody opened (for example a link preview showing another artwork's photo). Declaring
     // them here keeps each value inside its own page. tests/audit-fixes.test.js checks this list against every template.
     PAGE_VARS.forEach((k) => { res.locals[k] = undefined; });
-    res.locals.settings = await db.getAllSettings();
+    res.locals.settings = siteLayout.applyTheme(await db.getAllSettings());   // old default colours -> the Black & Gold brand colours
     // Admin-editable header menu + fonts (Admin > Site Layout).
     res.locals.navItems = siteLayout.getNav(res.locals.settings);
     res.locals.fontCfg = siteLayout.getFonts(res.locals.settings);

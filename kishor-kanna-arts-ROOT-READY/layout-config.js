@@ -158,6 +158,21 @@ function sanitizePromises(list) {
   return out;
 }
 
+// ---------- Brand colours (Black & Gold) ----------
+// The website colours are saved in Admin > Settings. A site that saved the Settings page once also saved the OLD
+// default colours, which would hide the new brand colours forever. So a saved value that is still one of the old
+// defaults (or empty) is shown as the new default; any colour the owner really chose is kept as it is.
+const THEME_DEFAULTS = { theme_accent: '#8F6A14', theme_accent_dark: '#6E500E', theme_gold: '#C99A3A', theme_paper: '#F8F7F4', theme_ink: '#0B0B0B' };
+const THEME_OLD_DEFAULTS = { theme_accent: '#b5451b', theme_accent_dark: '#8c3413', theme_gold: '#c99a3a', theme_paper: '#faf6f0', theme_ink: '#221a16' };
+function applyTheme(settings) {
+  if (!settings || typeof settings !== 'object') return settings;
+  Object.keys(THEME_DEFAULTS).forEach(k => {
+    const v = String(settings[k] == null ? '' : settings[k]).trim().toLowerCase();
+    if (!v || v === THEME_OLD_DEFAULTS[k]) settings[k] = THEME_DEFAULTS[k];
+  });
+  return settings;
+}
+
 // A stored JSON value (even "[]") wins; missing or corrupt falls back to defaults.
 function readList(settings, key, sanitize, fallback) {
   const raw = settings && settings[key];
@@ -210,7 +225,7 @@ function parseCountable(value) {
 
 module.exports = {
   ICONS, iconSvg, DISPLAY_FONTS, BODY_FONTS, FONT_SCALES, getFonts,
-  defaultNav, recommendedNav, defaultStats, defaultPromises,
+  THEME_DEFAULTS, THEME_OLD_DEFAULTS, applyTheme, defaultNav, recommendedNav, defaultStats, defaultPromises,
   cleanText, cleanUrl, cleanIcon,
   sanitizeNav, sanitizeStats, sanitizePromises,
   getNav, getStats, getPromises, parseCountable
