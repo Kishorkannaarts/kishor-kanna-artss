@@ -267,6 +267,7 @@ module.exports = function registerAdminContentRoutes(app) {
       reset: req.query.reset === '1',
       cfg: {
         nav: res.locals.navItems,
+        recommendedNav: siteLayout.recommendedNav(),
         stats: siteLayout.getStats(res.locals.settings),
         promises: siteLayout.getPromises(res.locals.settings),
         footer: homeConfig.getFooter(res.locals.settings),
