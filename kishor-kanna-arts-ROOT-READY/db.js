@@ -54,7 +54,8 @@ async function getAllSettings() {
 }
 
 // ---------- Art Types & Sizes (admin-managed taxonomy) ----------
-const DEFAULT_ART_TYPES = ['Pencil Art', 'Pen Art', 'Colour Art', 'Canvas Art'];
+// Only used on a brand-new site; once art types are saved in Admin > Shop Categories & Sizes, that list is used instead.
+const DEFAULT_ART_TYPES = ['Graphite Pencil Art', 'Charcoal Art', 'Watercolour Art', 'Canvas Art', 'Blood Art'];
 const DEFAULT_SIZES = ['A5', 'A4', 'A3', 'A2', 'Custom'];
 
 async function getArtTypes() {
@@ -92,7 +93,7 @@ const DEFAULT_OCCASIONS = [
   { name: 'Wedding',         emoji: '💍' },
   { name: 'Family',          emoji: '👨‍👩‍👧‍👦' },
   { name: 'Baby',            emoji: '👶' },
-  { name: 'Pet',             emoji: '🐾' },
+  { name: 'Memorial',        emoji: '🕊️' },
   { name: 'Graduation',      emoji: '🎓' },
   { name: 'Corporate Gifts', emoji: '🎁' }
 ];

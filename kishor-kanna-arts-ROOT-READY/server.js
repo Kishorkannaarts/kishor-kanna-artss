@@ -12,6 +12,7 @@ const siteLayout = require('./layout-config');
 const homeConfig = require('./home-config');
 const { priceForSize, FACE_LABELS } = require('./services/helpers');
 const csrf = require('./services/csrf');
+const traffic = require('./services/traffic');
 const pricing = require('./services/pricing');
 const { runAbandonedRecoveryJob, runGiftReminderJob } = require('./services/cron');
 const { processOutbox } = require('./services/outbox');
@@ -235,6 +236,7 @@ app.use(generalLimiter);
 //     can no longer slip past the check on routes that need no form fields.
 app.use(csrf.ensureToken);
 app.use(csrf.guard);
+app.use(traffic.middleware);   // remembers where a visitor came from (Instagram, Google, a friend's link...) so an order can show it
 csrf.protectRoutes(app);   // must stay BEFORE the routes below: it wraps app.post / put / patch / delete
 app.locals.FACE_LABELS = FACE_LABELS;
 app.locals.COUNTRIES = pricing.COUNTRIES;
@@ -334,6 +336,11 @@ initDbWithRetry()
       const giftTimer = setInterval(safeJob('gift-reminder', runGiftReminderJob), 6 * 60 * 60 * 1000);
       abandonedTimer.unref();
       giftTimer.unref();
+      // Automatic payment reminder (a day after the customer was asked to pay) and review request (a week after delivery). Email only, once
+      // per order, and never for orders from before this was switched on (see services/reminders.js). Two switches in Admin > Settings.
+      const reminderTimer = setInterval(safeJob('reminders', () => require('./services/reminders').run()), 30 * 60 * 1000);
+      reminderTimer.unref();
+      setTimeout(safeJob('reminders', () => require('./services/reminders').run()), 120 * 1000).unref();
       // First run shortly after boot instead of waiting a full interval.
       setTimeout(safeJob('abandoned-recovery', runAbandonedRecoveryJob), 60 * 1000).unref();
       setTimeout(safeJob('gift-reminder', runGiftReminderJob), 90 * 1000).unref();

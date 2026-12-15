@@ -55,7 +55,7 @@ function defaultText(key, s) {
   const pick = (k, d) => (s[k] && String(s[k]).trim()) || d;
   switch (key) {
     case 'portfolio':  return { heading: 'Our Portfolio', sub: 'Every piece is hand-drawn, never printed. Tap any photo to see the artwork and order.' };
-    case 'styles':     return { heading: 'Choose Your Perfect Art Style', sub: 'Pencil Portraits, Color Portraits, Pen Sketches, Digital Portraits, Canvas Paintings & Blood Portraits' };
+    case 'styles':     return { heading: 'Choose Your Perfect Art Style', sub: 'Graphite Portraits, Charcoal Portraits, Watercolour Portraits, Canvas Paintings & Blood Art' };
     case 'featured':   return { heading: pick('featured_heading', 'Our Most Loved Portraits'), sub: pick('featured_sub', 'A glimpse of recent handcrafted pieces') };
     case 'occasions':  return { heading: 'Find the Perfect Gift for Every Occasion', sub: 'A handcrafted portrait makes every moment unforgettable' };
     case 'beforeafter':return { heading: 'Before & After', sub: 'Drag the slider to see the photo become the artwork' };
