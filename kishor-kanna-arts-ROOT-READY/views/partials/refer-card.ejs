@@ -20,9 +20,9 @@
 <style>
 .rf {
   --rf-gold: var(--gold, #c99a3a); --rf-gold-2: var(--color-gold-light, #E4C878);
-  --rf-accent: var(--accent, #b5451b); --rf-accent-dark: var(--accent-dark, #8c3413);
-  --rf-ink: var(--text-primary, #221a16); --rf-mute: var(--text-secondary, #7A7168);
-  --rf-bg: var(--bg-primary, #fff); --rf-bg2: var(--bg-secondary, #faf6f0); --rf-line: var(--border-color, #E8E1D6);
+  --rf-accent: var(--accent, #8F6A14); --rf-accent-dark: var(--accent-dark, #6E500E);
+  --rf-ink: var(--text-primary, #0B0B0B); --rf-mute: var(--text-secondary, #6F6B64);
+  --rf-bg: var(--bg-primary, #fff); --rf-bg2: var(--bg-secondary, #F8F7F4); --rf-line: var(--border-color, #E6E3DC);
   --rf-on-gold: var(--ink, #221a10);
   --rf-soft: #f3e7c8; --rf-glow: rgba(201, 154, 58, .22);
   max-width: 1040px; margin: 0 auto; color: var(--rf-ink); text-align: left;
@@ -36,7 +36,7 @@
 .rf *, .rf *::before, .rf *::after { box-sizing: border-box; }
 .rf-card {
   position: relative; overflow: hidden; display: grid; gap: 22px; padding: 26px 18px 32px;
-  border: 1px solid var(--rf-line); border-radius: var(--radius-lg, 24px); box-shadow: var(--shadow-medium, 0 12px 40px rgba(34, 26, 22, .10));
+  border: 1px solid var(--rf-line); border-radius: var(--radius-lg, 24px); box-shadow: var(--shadow-medium, 0 12px 40px rgba(11, 11, 11, .10));
   background: radial-gradient(110% 70% at 100% 0%, var(--rf-glow), transparent 62%), radial-gradient(90% 60% at 0% 100%, var(--rf-glow), transparent 60%), linear-gradient(180deg, var(--rf-bg), var(--rf-bg2));
 }
 .rf-copy, .rf-media { position: relative; z-index: 1; min-width: 0; }
@@ -69,7 +69,7 @@ div.rf .rf-title::after { content: ''; display: block; width: 48px; height: 3px;
 
 .rf-pic {
   position: relative; z-index: 1; margin: 0; aspect-ratio: 3 / 2; overflow: hidden; border: 4px solid var(--rf-bg); border-radius: 22px;
-  background: var(--rf-soft); box-shadow: 0 16px 36px rgba(34, 26, 22, .16);
+  background: var(--rf-soft); box-shadow: 0 16px 36px rgba(11, 11, 11, .16);
 }
 .rf-pic img, .rf-pic svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .rf-pic img { object-fit: cover; object-position: center var(--rf-pos, 18%); }

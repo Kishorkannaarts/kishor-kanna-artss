@@ -50,15 +50,15 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <% const _fonts = locals.fontCfg || (typeof siteLayout !== 'undefined' ? siteLayout.getFonts(locals.settings || {}) : null); %>
 <link href="<%= _fonts ? _fonts.href : 'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap' %>" rel="stylesheet">
-<meta name="theme-color" content="<%= settings.theme_paper || '#faf6f0' %>">
+<meta name="theme-color" content="<%= settings.theme_paper || '#F8F7F4' %>">
 <% if (settings.logo_url) { %><link rel="icon" href="<%= settings.logo_url %>"><% } %>
 <script>
   // Apply saved dark/light theme before first paint (prevents a white flash).
   try { var t = localStorage.getItem('kka-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}
 </script>
-<link rel="stylesheet" href="/public/css/style.css?v=26">
+<link rel="stylesheet" href="/public/css/style.css?v=29">
 <link rel="stylesheet" href="/public/css/upgrade.css?v=3">
-<link rel="stylesheet" href="/public/css/reference-layout.css?v=6">
+<link rel="stylesheet" href="/public/css/reference-layout.css?v=9">
 <% if (_fonts) { %><style>:root{--font-display:<%- _fonts.displayStack %>;--font-body:<%- _fonts.bodyStack %>}html{font-size:<%= _fonts.scalePct %>%}body{font-size:1rem}</style><% } %>
 
 <% if (!_isAdminPath && settings.ga_measurement_id) { %>
@@ -85,11 +85,11 @@
 
 <style>
   :root {
-    --accent: <%= settings.theme_accent || '#b5451b' %>;
-    --accent-dark: <%= settings.theme_accent_dark || '#8c3413' %>;
-    --gold: <%= settings.theme_gold || '#c99a3a' %>;
-    --paper: <%= settings.theme_paper || '#faf6f0' %>;
-    --ink: <%= settings.theme_ink || '#221a16' %>;
+    --accent: <%= settings.theme_accent || '#8F6A14' %>;
+    --accent-dark: <%= settings.theme_accent_dark || '#6E500E' %>;
+    --gold: <%= settings.theme_gold || '#C99A3A' %>;
+    --paper: <%= settings.theme_paper || '#F8F7F4' %>;
+    --ink: <%= settings.theme_ink || '#0B0B0B' %>;
   }
 </style>
 </head>
