@@ -223,12 +223,12 @@ test('the website runs the job every 30 minutes, and Settings has both switches'
   const v = read('views/admin/settings.ejs');
   assert.match(v, /name="auto_remind_payment"/);
   assert.match(v, /name="auto_remind_review"/);
-  assert.match(v, /name="auto_remind_form" value="1"/);
+  assert.match(v, /name="auto_remind_form" value="2"/);
 });
 
 test('saving Settings: unticking a switch turns it off; a page without the switches cannot turn them off by accident', async () => {
   reset({ auto_remind_payment: 'on', auto_remind_review: 'on' });
-  await call('POST /admin/settings/save', { session: ADMIN, body: { site_name: 'X', auto_remind_form: '1', auto_remind_payment: 'on' } });
+  await call('POST /admin/settings/save', { session: ADMIN, body: { site_name: 'X', auto_remind_form: '2', auto_remind_payment: 'on' } });
   const db = require('../db');
   assert.equal(await db.getSetting('auto_remind_payment'), 'on');
   assert.equal(await db.getSetting('auto_remind_review'), 'off', 'unticked');
@@ -239,7 +239,7 @@ test('saving Settings: unticking a switch turns it off; a page without the switc
 
 test('the Settings page markup for the two switches is well-formed (each box is one real checkbox with its own words and a tick when on)', () => {
   const v = read('views/admin/settings.ejs');
-  ['auto_remind_payment', 'auto_remind_review'].forEach((n) => {
+  ['auto_remind_payment', 'auto_remind_review', 'auto_remind_quote'].forEach((n) => {
     const re = new RegExp('<input type="checkbox"[^\\n]*name="' + n + '" <%= settings\\.' + n + " !== 'off' \\? 'checked' : '' %>><span>[^<]+</span></label>");
     assert.match(v, re, n);
   });

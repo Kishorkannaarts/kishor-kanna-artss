@@ -50,7 +50,7 @@ function createFakeMongo() {
       if (k === '$or') return want.some((f) => matches(doc, f));
       if (k === '$and') return want.every((f) => matches(doc, f));
       if (k === '$expr') return truthy(evalExpr(doc, want));
-      const have = doc[k];
+      const have = k.includes('.') ? k.split('.').reduce((o, part) => (o == null ? undefined : o[part]), doc) : doc[k];   // a dotted place such as 'quote.reminded_at'
       if (want && typeof want === 'object' && !(want instanceof OID) && !Array.isArray(want)) {
         return Object.keys(want).every((op) => {
           const v = want[op];
