@@ -19,7 +19,7 @@
     <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
     <div class="occasion-grid">
       <% occasions.forEach(function (o) { %>
-        <a class="occasion-card reveal" href="/order">
+        <a class="occasion-card reveal" href="/gifts/<%= String(o.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') %>">
           <span class="ic"><%= o.emoji %></span>
           <p><%= o.name %></p>
         </a>
