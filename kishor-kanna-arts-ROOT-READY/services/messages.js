@@ -190,6 +190,30 @@ function buildMessage(event, ctx) {
         (c.contact ? `<p style="color:#555;">Questions? ${esc(c.contact)}</p>` : ''), site);
       return { email: { subject: `Your reservation for order ${code} has ended`, html }, whatsapp: null };
     }
+    // Automatic reminders (services/reminders.js). Email only, because a WhatsApp reminder would need its own template approved by Meta.
+    // Like the invoice, they are NOT in EVENTS: they have their own two switches in Admin > Settings (Automatic reminders).
+    // payment_reminder: the payment the customer was already asked for (advance or balance) has not arrived after a day. Sent once.
+    case 'payment_reminder': {
+      const adv = c.stage !== 'balance';
+      const p = c.pay || {};
+      const what = adv ? 'advance payment' : 'remaining balance';
+      const then = adv ? 'We start your artwork only after the advance is verified.' : 'We pack and dispatch your artwork only after the balance is verified.';
+      const contact = [p.contact_phone, p.contact_email].filter(Boolean).join(' · ');
+      const html = layout('A friendly payment reminder', hello +
+        `<p>Your ${what} of <b>${esc(inr(c.amountMinor))}</b> for order <b>${esc(code)}</b> has not reached us yet.</p>` +
+        `<p>${esc(then)}</p>` +
+        (c.appUrl ? button(c.appUrl, 'Pay with UPI App') : '') + (c.payUrl ? button(c.payUrl, 'Open my payment page') : '') +
+        (p.upi_id ? `<p style="color:#555;font-size:13px;">UPI ID: <b>${esc(p.upi_id)}</b>${p.payee_name ? ' (' + esc(p.payee_name) + ')' : ''}. Payment note: <b>${esc(code)}</b></p>` : '') +
+        `<p style="color:#555;font-size:13px;">Already paid? Please enter your UTR / reference number and a screenshot on the payment page so we can confirm it.${contact ? ' Questions? ' + esc(contact) : ''}</p>`, site);
+      return { email: { subject: `Reminder: ${adv ? 'advance payment' : 'balance payment'} for order ${code}`, html }, whatsapp: null };
+    }
+    // review_invite: one request for a review, a week after delivery. The words are the owner's own "review request" email template
+    // (Admin > Email Templates), already filled in by the reminder job (c.subject, c.bodyHtml), plus a button to the review form.
+    case 'review_invite': {
+      const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#222;line-height:1.5;">${c.bodyHtml || ''}` +
+        (c.reviewUrl ? button(c.reviewUrl, 'Leave a review') : '') + `</div>`;
+      return { email: { subject: c.subject || 'How did we do?', html }, whatsapp: null };
+    }
     // The invoice the artist sends from Admin > Orders > Invoice. Email only: WhatsApp has no template for it, because the
     // artist sends it from their own WhatsApp with a ready-written chat link (see services/invoice.js whatsappLink).
     // It is deliberately NOT in EVENTS, so it never shows up among the automatic messages that can be switched on or off.

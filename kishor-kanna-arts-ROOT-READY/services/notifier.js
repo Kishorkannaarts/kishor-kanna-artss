@@ -86,14 +86,14 @@ async function sendEvent(order, event, ctx, opts) {
     const mdb = await db.getDB();
     const col = mdb.collection('notification_log');
     const full = Object.assign({ orderCode: order.order_code, name: order.name }, ctx || {});
-    if (messages.PAY_EVENTS.indexOf(event) !== -1 && !full.pay) {
+    if ((messages.PAY_EVENTS.indexOf(event) !== -1 || event === 'payment_reminder') && !full.pay) {
       const info = require('./upi').publicPaymentInfo(await require('./paymentconfig').getConfig());
       full.pay = info || {};
     }
     // The payment emails carry a QR picture that already holds the amount and the order ID (signed link, see services/qrlink.js).
     if ((event === 'advance_instructions' || event === 'balance_request') && !full.qrUrl) full.qrUrl = qrUrlFor(full);
     // ... and a "Pay with UPI App" button that opens the customer's UPI app on a phone.
-    if ((event === 'advance_instructions' || event === 'balance_request') && !full.appUrl) full.appUrl = appUrlFor(full);
+    if ((event === 'advance_instructions' || event === 'balance_request' || event === 'payment_reminder') && !full.appUrl) full.appUrl = appUrlFor(full);
     // Admin can switch individual messages off so customers only get the important ones.
     let notifyCfg = {};
     try { notifyCfg = await require('./paymentconfig').getConfig(); } catch (e) { /* unreadable settings: fall back to the built-in defaults */ }
