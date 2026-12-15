@@ -1,0 +1,104 @@
+<%
+  var _from = fromPrice > 0 ? '₹' + Number(fromPrice).toLocaleString('en-IN') : '';
+  pageTitle = occasion.label + ': Custom Hand-Made Art from Your Photo';
+  pageDescription = occasion.line + ' Choose your art style, ' + (_from ? 'prices start at ' + _from + ', ' : '') + 'and order online with worldwide delivery.';
+%>
+<%- include('partials/header') %>
+
+<div class="container" style="padding-top:18px;">
+  <% crumbs = [{ name: 'Home', url: '/' }, { name: occasion.label }]; %>
+  <%- include('partials/breadcrumbs') %>
+</div>
+
+<section class="go-hero">
+  <div class="container">
+    <span class="go-emoji" aria-hidden="true"><%= occasion.emoji %></span>
+    <h1 class="section-title go-h1"><%= occasion.label %></h1>
+    <p class="go-line"><%= occasion.line %></p>
+    <% if (_from) { %><p class="go-from">Prices start at <b><%= _from %></b></p><% } %>
+    <div class="go-actions"><a class="btn btn-primary" href="<%= orderHref %>">Order a <%= occasion.label %></a></div>
+  </div>
+</section>
+
+<% if (styles.length) { %>
+<section class="go-block">
+  <div class="container">
+    <h2 class="go-h2">Choose an art style</h2>
+    <ul class="go-styles">
+      <% styles.forEach(function (st) { %>
+        <li>
+          <span class="go-info">
+            <b><%= st.name %></b>
+            <span class="go-price"><%= st.from > 0 ? 'from ₹' + Number(st.from).toLocaleString('en-IN') : 'ask for a price' %> · <a href="/art/<%= st.slug %>">See examples</a></span>
+          </span>
+          <a class="go-order" href="<%= orderHref %>&amp;art_type=<%= encodeURIComponent(st.name) %>">Order</a>
+        </li>
+      <% }) %>
+    </ul>
+  </div>
+</section>
+<% } %>
+
+<section class="go-block">
+  <div class="container">
+    <h2 class="go-h2">Make it extra special</h2>
+    <ul class="go-extras">
+      <li><b>A message card</b><span>Write your message at checkout. We write it on a small card and send it with the artwork.</span></li>
+      <li><b>Straight to your loved one</b><span>Put their address in the delivery step. We ship worldwide.</span></li>
+      <li><b>Your date</b><span><%= settings.delivery_note || 'Tell us your deadline while ordering — we confirm if it is possible before you pay.' %></span></li>
+    </ul>
+  </div>
+</section>
+
+<% if (cards.length) { %>
+<section class="go-block pfg">
+  <div class="container">
+    <h2 class="go-h2">Our work</h2>
+    <%- include('partials/portfolio-grid', { cards: cards }) %>
+    <p class="go-more"><a href="/portfolio">See everything in the Shop</a></p>
+  </div>
+</section>
+<% } %>
+
+<% if (others && others.length) { %>
+<section class="go-block go-last">
+  <div class="container">
+    <h2 class="go-h2">Other occasions</h2>
+    <p class="go-chips">
+      <% others.forEach(function (o) { %><a href="/gifts/<%= o.slug %>"><span aria-hidden="true"><%= o.emoji %></span> <%= o.name %></a><% }) %>
+    </p>
+  </div>
+</section>
+<% } %>
+
+<style>
+  .go-hero { padding: 4px 0 22px; text-align: center; }
+  .go-emoji { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; font-size: 1.9rem; background: var(--bg-secondary, #f7f2ea); border: 1px solid var(--border-color); }
+  h1.go-h1 { margin: 10px 0 6px; }
+  .go-line { margin: 0 auto 10px; max-width: 56ch; color: var(--text-secondary); line-height: 1.55; }
+  .go-from { margin: 0 0 14px; }
+  .go-actions .btn { min-width: 220px; text-align: center; }
+  .go-block { padding: 0 0 26px; }
+  .go-h2 { margin: 0 0 12px; font-size: 1.25rem; }
+  .go-styles, .go-extras { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+  .go-styles li, .go-extras li { flex: 1 1 340px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-secondary, #f7f2ea); }
+  .go-styles li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .go-extras li { display: flex; flex-direction: column; gap: 4px; }
+  .go-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .go-price, .go-extras span { color: var(--text-secondary); font-size: .9rem; line-height: 1.45; }
+  .go-price a { color: inherit; text-decoration: underline; white-space: nowrap; }
+  .go-order { flex: none; padding: 8px 20px; border-radius: 999px; background: var(--accent); color: var(--on-accent, #fff); text-decoration: none; font-weight: 600; }
+  /* a phone shows 4 photos (2 rows of 2) and a tablet 6 (3 rows of 2), so the last row is never half empty */
+  .pfg .pfg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (max-width: 719px) { .pfg .pfg-grid li:nth-child(n+5) { display: none; } }
+  @media (min-width: 720px) and (max-width: 1039px) { .pfg .pfg-grid li:nth-child(n+7) { display: none; } }
+  @media (min-width: 1040px) { .pfg .pfg-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .go-more { margin: 14px 0 0; text-align: center; }
+  .go-more a { text-decoration: underline; }
+  .go-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+  .go-chips a { padding: 8px 14px; border: 1px solid var(--border-color); border-radius: 999px; color: inherit; text-decoration: none; background: var(--bg-secondary, #f7f2ea); }
+  .go-chips a:hover, .go-chips a:focus-visible { border-color: var(--accent); outline: none; }
+  .go-last { padding-bottom: 36px; }
+</style>
+
+<%- include('partials/footer') %>
