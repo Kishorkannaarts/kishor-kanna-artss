@@ -911,4 +911,17 @@
   }
 </script>
 
+<% if (success && typeof lead !== 'undefined' && lead) { %>
+<script>
+// Tells Google Analytics and Meta Pixel (only if you have added their IDs in Settings) that an order or a price request was just placed.
+// Nothing personal is sent: no name, phone, email or order ID. It fires once per order, even if the page is reloaded.
+(function () {
+  var L = <%- safeJson({ type: lead.type, code: lead.code, value: lead.value }) %>;
+  try { if (sessionStorage.getItem('kka_lead_' + L.code)) return; sessionStorage.setItem('kka_lead_' + L.code, '1'); } catch (e) {}
+  try { if (typeof gtag === 'function') gtag('event', 'generate_lead', { currency: 'INR', value: L.value || 0, lead_type: L.type }); } catch (e) {}
+  try { if (typeof fbq === 'function') fbq('track', 'Lead', { currency: 'INR', value: L.value || 0, content_category: L.type }); } catch (e) {}
+})();
+</script>
+<% } %>
+
 <%- include('partials/footer') %>

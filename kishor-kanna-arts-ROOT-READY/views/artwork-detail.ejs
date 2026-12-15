@@ -318,7 +318,9 @@
     "priceCurrency": "INR",
     "price": String(artwork.price).replace(/[^0-9.]/g, ''),
     "availability": (artwork.artwork_mode === 'original' && artwork.sold) ? "https://schema.org/SoldOut" : "https://schema.org/InStock",
-    "url": siteUrl + currentPath
+    "url": siteUrl + currentPath,
+    "shippingDetails": (typeof merchant !== 'undefined' && merchant && merchant.shipping && merchant.shipping.length) ? merchant.shipping : undefined,
+    "hasMerchantReturnPolicy": (typeof merchant !== 'undefined' && merchant) ? merchant.returns : undefined
   } : undefined
 }) %>
 </script>

@@ -1,0 +1,122 @@
+<%
+  var _name = style.name;
+  var _fromTxt = fromPrice > 0 ? '₹' + Number(fromPrice).toLocaleString('en-IN') : '';
+  var _plain = function (t) { return String(t || '').replace(/\s+/g, ' ').trim(); };
+  var _intro = _plain(style.description) || ('Every ' + _name + ' piece is hand-made to order from the photo you send, then shipped to you anywhere in the world.');
+  pageTitle = 'Custom ' + _name + ' from Your Photo';
+  pageDescription = (_plain(style.description) ? _plain(style.description).slice(0, 120).replace(/[.,;:\s]+$/, '') : ('Order custom ' + _name + ' hand-made from your photo by ' + settings.site_name)) +
+    (_fromTxt ? '. Prices start at ' + _fromTxt : '') + '. Worldwide delivery and online order tracking.';
+  if (style.image) pageImage = style.image;
+%>
+<%- include('partials/header') %>
+
+<div class="container" style="padding-top:18px;">
+  <% crumbs = [{ name: 'Home', url: '/' }, { name: 'Shop', url: '/portfolio' }, { name: _name }]; %>
+  <%- include('partials/breadcrumbs') %>
+</div>
+
+<section class="as-hero">
+  <div class="container as-hero-in">
+    <div class="as-copy">
+      <h1 class="section-title as-h1"><%= _name %></h1>
+      <p class="as-intro"><%= _intro %></p>
+      <% if (_fromTxt) { %><p class="as-from">Prices start at <b><%= _fromTxt %></b></p><% } %>
+      <div class="as-actions">
+        <a class="btn btn-primary" href="<%= orderHref %>">Order <%= _name %></a>
+        <a class="btn as-ghost" href="/portfolio?category=<%= encodeURIComponent(_name) %>">See in the Shop</a>
+      </div>
+    </div>
+    <% if (style.image) { %>
+    <div class="as-pic"><img src="<%= cld(style.image, 'c_limit,w_900') %>" alt="<%= _name %> made by <%= settings.site_name %>" fetchpriority="high" decoding="async"></div>
+    <% } %>
+  </div>
+</section>
+
+<% if (priced.length) { %>
+<section class="as-block">
+  <div class="container">
+    <h2 class="as-h2">Sizes and prices</h2>
+    <ul class="as-sizes">
+      <% priced.forEach(function (p) { %>
+        <li><a href="<%= orderHref %>&amp;size=<%= encodeURIComponent(p.size) %>"><span><%= p.size %></span><b>₹<%= Number(p.price).toLocaleString('en-IN') %></b></a></li>
+      <% }) %>
+    </ul>
+    <p class="as-note">Frame, extra people and delivery are added at the order step, and you see the full total before you pay. Delivery to your country is shown there too.</p>
+  </div>
+</section>
+<% } %>
+
+<% if (cards.length) { %>
+<section class="as-block pfg">
+  <div class="container">
+    <h2 class="as-h2"><%= _name %> we have made</h2>
+    <%- include('partials/portfolio-grid', { cards: cards }) %>
+    <% if (totalCards > cards.length) { %><p class="as-more"><a href="/portfolio?category=<%= encodeURIComponent(_name) %>">See all <%= totalCards %> in the Shop</a></p><% } %>
+  </div>
+</section>
+<% } %>
+
+<% if (steps && steps.length) { %>
+<section class="as-block">
+  <div class="container">
+    <h2 class="as-h2">How ordering works</h2>
+    <ol class="as-steps">
+      <% steps.forEach(function (st, i) { %>
+        <li><span class="as-n"><%= i + 1 %></span><div><b><%= st.title %></b><p><%= st.text %></p></div></li>
+      <% }) %>
+    </ol>
+    <div class="as-actions as-end"><a class="btn btn-primary" href="<%= orderHref %>">Order <%= _name %></a></div>
+  </div>
+</section>
+<% } %>
+
+<%- include('partials/learn-card') %>
+
+<% if (others && others.length) { %>
+<section class="as-block as-last">
+  <div class="container">
+    <h2 class="as-h2">Other styles</h2>
+    <p class="as-chips">
+      <% others.forEach(function (o) { %><a href="/art/<%= o.slug %>"><%= o.name %></a><% }) %>
+    </p>
+  </div>
+</section>
+<% } %>
+
+<style>
+  .as-hero { padding: 6px 0 22px; }
+  .as-hero-in { display: grid; gap: 18px; align-items: center; }
+  .as-h1 { text-align: left; margin: 0 0 8px; }
+  .as-intro { margin: 0 0 10px; color: var(--text-secondary); line-height: 1.55; max-width: 60ch; }
+  .as-from { margin: 0 0 14px; }
+  .as-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .as-actions .btn { text-align: center; }
+  .as-ghost { background: transparent; color: var(--text-primary, inherit); border: 1px solid var(--border-color); }
+  .as-pic { border-radius: 18px; overflow: hidden; border: 1px solid var(--border-color); background: var(--bg-secondary, #f7f2ea); }
+  .as-pic img { display: block; width: 100%; max-height: 380px; object-fit: contain; }
+  .as-block { padding: 0 0 26px; }
+  .as-h2 { margin: 0 0 12px; font-size: 1.25rem; }
+  .as-sizes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .as-sizes a { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-secondary, #f7f2ea); color: inherit; text-decoration: none; }
+  .as-sizes a:hover, .as-sizes a:focus-visible { border-color: var(--accent); outline: none; }
+  .as-note { margin: 10px 0 0; font-size: .85rem; color: var(--text-secondary); }
+  .as-more { margin: 14px 0 0; text-align: center; }
+  .as-more a { text-decoration: underline; }
+  .as-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .as-steps li { display: flex; gap: 12px; align-items: flex-start; }
+  .as-steps p { margin: 2px 0 0; color: var(--text-secondary); font-size: .92rem; line-height: 1.45; }
+  .as-n { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+  .as-end { margin-top: 16px; }
+  .as-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+  .as-chips a { padding: 8px 14px; border: 1px solid var(--border-color); border-radius: 999px; color: inherit; text-decoration: none; background: var(--bg-secondary, #f7f2ea); }
+  .as-chips a:hover, .as-chips a:focus-visible { border-color: var(--accent); outline: none; }
+  .as-last { padding-bottom: 36px; }
+  @media (min-width: 720px) {
+    .as-hero-in { grid-template-columns: 1.1fr .9fr; gap: 30px; }
+    .as-sizes { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .as-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; }
+  }
+  @media (min-width: 1040px) { .as-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+</style>
+
+<%- include('partials/footer') %>
