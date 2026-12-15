@@ -150,12 +150,14 @@ const isImageUrl = url => /\.(png|jpe?g|gif|webp|avif)(\?.*)?$/i.test(String(url
 
 // The numbers the admin Courses page shows, from every enrolment: students, income, finished, sketches waiting for a reply.
 function summarizeEnrollments(enrols) {
-  const out = {};
+  const out = {}, seen = new Set();
   (enrols || []).forEach(e => {
     const k = String(e.course_id);
     const s = out[k] || (out[k] = { students: 0, income: 0, completed: 0, to_review: 0, pending: 0 });
     if (e.status === 'paid') {
-      s.students += 1;
+      const who = e.customer_id ? k + ':' + e.customer_id : '';
+      if (!who || !seen.has(who)) s.students += 1;      // a student who renewed after their access ended counts once
+      if (who) seen.add(who);
       s.income += Number(e.amount) || 0;
       if (e.completed_at) s.completed += 1;
       (e.submissions || []).forEach(sb => { if (!(sb && sb.feedback && sb.feedback.text)) s.to_review += 1; });
@@ -176,6 +178,11 @@ function decorate(c) {
     : (/^\d[\d,]*$/.test(String(c.price || '').trim()) ? inr(c.price) : (c.price || ''));
   c.points = String(c.learn_points || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 12);
   c.trailer_embed = lessonEmbedUrl(c.trailer_url);
+  c.category = COURSE_CATEGORIES.includes(c.category) ? c.category : '';
+  c.materials_list = parseLines(c.materials, 15, 120);
+  c.faqs = parseFaqs(c.faqs_text);
+  c.access_text = accessLabel(c.access_days);
+  c.lifetime = !(Number(c.access_days) > 0);
   return c;
 }
 
@@ -217,8 +224,7 @@ async function attachFacts(courses, today = istToday()) {
 }
 
 async function isEnrolled(customerId, courseId) {
-  if (!customerId) return false;
-  return !!(await db.findOne('course_enrollments', { customer_id: String(customerId), course_id: String(courseId), status: 'paid' }));
+  return !!(await activeEnrollment(customerId, courseId));
 }
 
 // Takes one use of a coupon, only if it still has room (same check the art orders use). True when a use was taken.
@@ -255,15 +261,33 @@ async function markEnrollmentPaid(enrollment, { siteName, siteUrl }) {
   if (!enrollment || enrollment.status === 'paid') return false;
   const mdb = await db.getDB();
   const oid = new db.ObjectId(String(enrollment._id || enrollment.id));
-  const flip = await mdb.collection('course_enrollments').updateOne({ _id: oid, status: { $ne: 'paid' } }, { $set: { status: 'paid', paid_at: new Date().toISOString() } });
+  const course = await db.findById('courses', enrollment.course_id);
+  const stamp = { status: 'paid', paid_at: new Date().toISOString() };
+  if (course && Number(course.access_days) > 0) stamp.access_until = accessUntil(course.access_days);   // limited access: counted from the day of payment
+  const flip = await mdb.collection('course_enrollments').updateOne({ _id: oid, status: { $ne: 'paid' } }, { $set: stamp });
   if (flip.modifiedCount !== 1) return false;   // someone else already unlocked it
+
+  // A student coming back after their access ended keeps their progress, sketches and finish date.
+  const olds = (await db.find('course_enrollments', { customer_id: String(enrollment.customer_id), course_id: String(enrollment.course_id), status: 'paid' }))
+    .filter(r => String(r._id) !== String(oid));
+  if (olds.length) {
+    const done = [...new Set(olds.flatMap(r => (r.completed || []).map(String)))];
+    const subs = olds.flatMap(r => r.submissions || []).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    const last = olds.map(r => r.last_lesson_id).filter(Boolean).pop();
+    const finished = olds.map(r => r.completed_at).filter(Boolean).sort()[0];
+    const keep = {};
+    if (done.length) keep.completed = done;
+    if (subs.length) keep.submissions = subs;
+    if (last) keep.last_lesson_id = last;
+    if (finished) keep.completed_at = finished;
+    if (Object.keys(keep).length) await mdb.collection('course_enrollments').updateOne({ _id: oid }, { $set: keep });
+  }
 
   // The coupon counts as used once the student has really paid (a link nobody pays does not burn a use).
   if (enrollment.coupon_code && !enrollment.coupon_counted) {
     await mdb.collection('coupons').updateOne({ code: enrollment.coupon_code }, { $inc: { used_count: 1 } });
   }
 
-  const course = await db.findById('courses', enrollment.course_id);
   const customer = await db.findById('customers', enrollment.customer_id);
   if (!course || !customer) return true;
   const batch = enrollment.batch_id ? await db.findById('course_batches', enrollment.batch_id) : null;
@@ -300,6 +324,176 @@ function notifySketchFeedback({ customer, course, text, siteName, siteUrl }) {
   notifyCustomer(customer._id || customer.id, `New feedback on your sketch in ${course.title}.`, link);
 }
 
+// ============================ Course details added for the academy upgrade ============================
+
+// The art style a course teaches (the admin picks one). Used to link artwork pages and course pages.
+const COURSE_CATEGORIES = ['Graphite', 'Charcoal', 'Watercolour', 'Canvas', 'Other'];
+
+// One item per line (materials needed): trimmed, blank lines dropped.
+function parseLines(text, max, maxLen) {
+  return String(text || '').split(/\r?\n/).map(x => x.trim().slice(0, maxLen || 160)).filter(Boolean).slice(0, max || 15);
+}
+
+// FAQs are typed one per line as:  Question | Answer   (at most 12)
+function parseFaqs(text) {
+  const out = [];
+  String(text || '').split(/\r?\n/).forEach(raw => {
+    const line = raw.trim(), bar = line.indexOf('|');
+    if (bar < 1 || out.length >= 12) return;
+    const q = line.slice(0, bar).trim().slice(0, 200), a = line.slice(bar + 1).trim().slice(0, 800);
+    if (q && a) out.push({ q, a });
+  });
+  return out;
+}
+
+// Access period in days: blank or 0 = lifetime.
+function parseAccessDays(v) { const n = parseAmount(v); return n && n > 0 ? Math.min(n, 3650) : null; }
+function accessLabel(days) {
+  const n = Number(days) > 0 ? Math.round(Number(days)) : 0;
+  if (!n) return 'Lifetime access';
+  if (n % 365 === 0) { const y = n / 365; return `${y} year${y === 1 ? '' : 's'} of access`; }
+  if (n % 30 === 0) { const m = n / 30; return `${m} month${m === 1 ? '' : 's'} of access`; }
+  return `${n} day${n === 1 ? '' : 's'} of access`;
+}
+function addDays(ymd, days) { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
+// The last day a student can still open the course (null = lifetime), counted from the day they paid.
+const accessUntil = (days, from) => (Number(days) > 0 ? addDays(from || istToday(), Math.round(Number(days))) : null);
+// A paid enrolment is open through the end of its last day.
+const isOpen = (e, today) => !!e && e.status === 'paid' && !(e.access_until && e.access_until < (today || istToday()));
+// Of one student's paid enrolments for a course: the open one that lasts longest (lifetime first), or null.
+function pickOpen(rows, today) {
+  const open = (rows || []).filter(e => isOpen(e, today));
+  const key = e => e.access_until || '9999-12-31';
+  return open.length ? open.sort((a, b) => key(b).localeCompare(key(a)))[0] : null;
+}
+// The student's open enrolment for a course, or null (never enrolled, not paid yet, or the access period has ended).
+async function activeEnrollment(customerId, courseId, today) {
+  if (!customerId) return null;
+  return pickOpen(await db.find('course_enrollments', { customer_id: String(customerId), course_id: String(courseId), status: 'paid' }), today);
+}
+
+// Which course an artwork belongs to, from its art type name ('Charcoal Pencil Art' -> Charcoal). '' when unsure.
+function categoryFromArtText(text) {
+  const t = String(text || '').toLowerCase();
+  if (/charcoal/.test(t)) return 'Charcoal';
+  if (/water\s*-?\s*colou?r/.test(t)) return 'Watercolour';
+  if (/canvas|acrylic|oil/.test(t)) return 'Canvas';
+  if (/graphite|pencil|sketch|pen\b/.test(t)) return 'Graphite';
+  return '';
+}
+
+// ---- genuine student reviews: only enrolled students write them, the owner approves each one
+const REVIEW_NAME = (full) => { const p = String(full || 'Student').trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0].toUpperCase()}.` : p[0]; };
+function reviewSummary(rows) {
+  const list = rows || [];
+  const n = list.length;
+  const avg = n ? Math.round(list.reduce((a, r) => a + (Number(r.rating) || 0), 0) / n * 10) / 10 : 0;
+  return { count: n, average: avg };
+}
+async function loadApprovedReviews(courseId) {
+  return db.normalize(await db.find('course_reviews', { course_id: String(courseId), status: 'approved' }, { created_at: -1 })).slice(0, 500);
+}
+
+// ---- certificates: every certificate gets a stored record, so it can be checked on a public page
+const certNumber = (enrollmentId) => 'KKA-' + String(enrollmentId).slice(-8).toUpperCase();
+async function issueCertificate({ enrollment, course, customer }) {
+  const number = certNumber(enrollment._id);
+  const fields = { student_name: (customer && customer.name) || 'Student', course_title: course.title, course_id: String(course._id || course.id), completed_at: enrollment.completed_at || new Date().toISOString() };
+  const rec = await db.findOne('course_certificates', { number });
+  if (rec) {
+    if (rec.student_name !== fields.student_name || rec.course_title !== fields.course_title) await db.updateById('course_certificates', String(rec._id), fields);
+    return { ...rec, ...fields, number };
+  }
+  try {
+    const made = await db.insertOne('course_certificates', { number, enrollment_id: String(enrollment._id), customer_id: String(enrollment.customer_id), ...fields, issued_at: new Date().toISOString() });
+    return { ...made, number };
+  } catch (e) {
+    // Two page loads at the same moment: the other one saved it first. Use that record.
+    const again = await db.findOne('course_certificates', { number });
+    if (again) return { ...again, ...fields, number };
+    throw e;
+  }
+}
+// Looks a certificate number up. Certificates printed before this page existed are found through the finished enrolment.
+async function findCertificate(input) {
+  const number = String(input || '').trim().toUpperCase();
+  if (!/^KKA-[0-9A-F]{8}$/.test(number)) return null;
+  const rec = await db.findOne('course_certificates', { number });
+  if (rec) return rec;
+  const rows = await db.find('course_enrollments', { status: 'paid', completed_at: { $exists: true } }, { created_at: -1 }, 5000);
+  const e = rows.find(r => certNumber(r._id) === number);
+  if (!e) return null;
+  const course = await db.findById('courses', e.course_id);
+  const customer = await db.findById('customers', e.customer_id);
+  if (!course) return null;
+  return issueCertificate({ enrollment: e, course, customer });
+}
+
+// ---- linking artwork and courses
+// The artist's finished work in one art style (Our Portfolio photos first, then shop artworks), shown on a course page.
+async function showcaseFor(category, limit) {
+  const max = limit || 6;
+  if (!category || category === 'Other') return [];
+  const out = [];
+  const take = (rows, hrefOf, imgOf) => rows.forEach(r => {
+    if (out.length < max && categoryFromArtText(r.category) === category && imgOf(r)) out.push({ title: r.title || r.category || 'Artwork', image: imgOf(r), href: hrefOf(r) });
+  });
+  take(db.normalize(await db.find('portfolio_items', {}, { created_at: -1 }, 150)), r => `/our-portfolio/${r.id}`, r => r.image_url);
+  if (out.length < max) take(db.normalize(await db.find('artworks', {}, { created_at: -1 }, 150)), r => `/portfolio/${r.id}`, r => r.image);
+  return out;
+}
+
+// The course an artwork page points to: a published course teaching the same art style (one that can be bought now comes first).
+async function courseForArt(artText) {
+  const category = categoryFromArtText(artText);
+  if (!category) return null;
+  const rows = db.normalize(await db.find('courses', { status: 'published', category }, { created_at: -1 })).map(decorate);
+  if (!rows.length) return null;
+  await attachFacts(rows);
+  const pick = rows.find(c => c.sellable) || rows[0];
+  return { category, count: rows.length, title: pick.title, slug: pick.slug, price: pick.display_price || '', level: pick.level || '' };
+}
+
+// ---- attendance and reports
+const istMonth = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t + 330 * 60 * 1000).toISOString().slice(0, 7) : ''; };
+// { held, present } for one student in one batch. `sessions` are the saved attendance days of that batch.
+function attendanceSummary(sessions, customerId) {
+  const list = sessions || [];
+  return { held: list.length, present: list.filter(x => (x.present || []).map(String).includes(String(customerId))).length };
+}
+// The numbers on the admin Course Reports page. Pure: give it the rows, get the table.
+//   students = different people who have paid (a renewal is not a second student); income = every paid rupee.
+function buildCourseReport({ courses, enrollments, reviews, months, now }) {
+  const nowIso = now || new Date().toISOString();
+  const rows = (courses || []).map(c => {
+    const mine = (enrollments || []).filter(e => String(e.course_id) === String(c.id || c._id));
+    const paid = mine.filter(e => e.status === 'paid');
+    const people = new Set(paid.map(e => String(e.customer_id)));
+    const finished = new Set(paid.filter(e => e.completed_at).map(e => String(e.customer_id)));
+    const rv = reviewSummary((reviews || []).filter(r => String(r.course_id) === String(c.id || c._id) && r.status === 'approved'));
+    return {
+      id: String(c.id || c._id), title: c.title, status: c.status,
+      students: people.size, income: paid.reduce((a, e) => a + (Number(e.amount) || 0), 0), pending: mine.length - paid.length,
+      completed: finished.size, completionPct: people.size ? Math.round(finished.size / people.size * 100) : 0,
+      reviews: rv.count, rating: rv.average
+    };
+  });
+  const n = Math.max(1, Math.min(24, months || 12));
+  const nowMonth = istMonth(nowIso);
+  const monthly = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(nowMonth + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - i);
+    const key = d.toISOString().slice(0, 7);
+    monthly.push({ month: key, label: `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`, income: 0, enrolments: 0 });
+  }
+  (enrollments || []).filter(e => e.status === 'paid').forEach(e => {
+    const m = monthly.find(x => x.month === istMonth(e.paid_at || e.created_at));
+    if (m) { m.income += Number(e.amount) || 0; m.enrolments += 1; }
+  });
+  const totals = { students: new Set((enrollments || []).filter(e => e.status === 'paid').map(e => String(e.customer_id))).size, income: rows.reduce((a, r) => a + r.income, 0), pending: rows.reduce((a, r) => a + r.pending, 0) };
+  return { rows, monthly, totals };
+}
+
 // A slug that no other course uses (course-name, course-name-2, ...).
 async function uniqueSlug(title, ignoreId) {
   const base = slugify(title);
@@ -317,5 +511,9 @@ module.exports = {
   decorateBatch, sellState, progressFor, parseResources, resourcesToText, isImageUrl, summarizeEnrollments, decorate, MAX_RESOURCES,
   // database helpers
   loadBatchesFor, loadBatches, attachFacts, isEnrolled, claimCouponUse, releaseCouponUse, notifyCustomer,
-  markEnrollmentPaid, notifySketchFeedback, uniqueSlug
+  markEnrollmentPaid, notifySketchFeedback, uniqueSlug,
+  // course details, access period, reviews, certificates (academy upgrade)
+  COURSE_CATEGORIES, parseLines, parseFaqs, parseAccessDays, accessLabel, accessUntil, isOpen, pickOpen, activeEnrollment,
+  categoryFromArtText, REVIEW_NAME, reviewSummary, loadApprovedReviews, certNumber, issueCertificate, findCertificate,
+  showcaseFor, courseForArt, attendanceSummary, buildCourseReport, istMonth
 };

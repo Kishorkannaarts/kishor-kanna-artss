@@ -272,7 +272,7 @@ function ah(fn) {
   return (req, res, next) => fn(req, res, next).catch(next);
 }
 
-const COURSE_TRACKS = ['Self-Paced Foundations', 'Live Portrait Intensive', 'Hyderabad In-Person Studio', '1-on-1 Mentorship'];
+const COURSE_TRACKS = ['Self-Paced Foundations', 'Live Portrait Intensive', 'Hyderabad In-Person Studio', '1-on-1 Mentorship', 'Group Workshop', 'Masterclass', 'Complete Art Programme'];
 
 // ---------- Customer Gallery ----------
 // Distinct from Reviews above: this is a pure photo wall of buyers' framed
