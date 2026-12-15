@@ -21,10 +21,44 @@
     <% if (!_cards.length) { %>
       <p class="sub" style="text-align:center; margin-top:8px;">Our portfolio photos are coming soon. In the meantime, you can <a href="/portfolio" style="text-decoration:underline;">browse the Shop</a> or <a href="/order" style="text-decoration:underline;">order a custom portrait</a>.</p>
     <% } else { %>
-      <p style="text-align:center; margin:0; color:var(--text-secondary); font-size:.85rem;"><%= _cards.length %> <%= _cards.length === 1 ? 'photo' : 'photos' %></p>
-      <%- include('partials/portfolio-grid', { cards: _cards }) %>
+      <% var _f = (typeof filters !== 'undefined' && filters) ? filters : null; var _total = (typeof totalAll !== 'undefined') ? totalAll : _cards.length; %>
+      <% if (_f && (_f.styles.length > 1 || _f.occasions.length)) { %>
+      <nav class="pf-filters" aria-label="Filter the portfolio">
+        <% if (_f.styles.length > 1) { %>
+        <div class="pf-row"><span class="pf-lab">Art style</span><div class="pf-chips">
+          <a class="pf-chip<%= !_f.style ? ' on' : '' %>" href="<%= _f.clearStyleHref %>"<%- !_f.style ? ' aria-current="true"' : '' %>>All</a>
+          <% _f.styles.forEach(function (c) { %><a class="pf-chip<%= c.on ? ' on' : '' %>" href="<%= c.href %>"<%- c.on ? ' aria-current="true"' : '' %>><%= c.name %></a><% }) %>
+        </div></div>
+        <% } %>
+        <% if (_f.occasions.length) { %>
+        <div class="pf-row"><span class="pf-lab">Occasion</span><div class="pf-chips">
+          <a class="pf-chip<%= !_f.occasion ? ' on' : '' %>" href="<%= _f.clearOccasionHref %>"<%- !_f.occasion ? ' aria-current="true"' : '' %>>All</a>
+          <% _f.occasions.forEach(function (c) { %><a class="pf-chip<%= c.on ? ' on' : '' %>" href="<%= c.href %>"<%- c.on ? ' aria-current="true"' : '' %>><%= c.emoji %> <%= c.name %></a><% }) %>
+        </div></div>
+        <% } %>
+      </nav>
+      <% } %>
+      <% if (_cards.length) { %>
+        <p style="text-align:center; margin:0; color:var(--text-secondary); font-size:.85rem;"><%= _cards.length %> <%= _cards.length === 1 ? 'photo' : 'photos' %><%= _cards.length < _total ? ' of ' + _total : '' %></p>
+        <%- include('partials/portfolio-grid', { cards: _cards }) %>
+      <% } else { %>
+        <p class="sub" style="text-align:center; margin-top:14px;">No photos match that choice yet. <a href="<%= _f ? _f.allHref : '/our-portfolio' %>" style="text-decoration:underline;">Show all <%= _total %> photos</a>.</p>
+      <% } %>
     <% } %>
   </div>
 </section>
+
+<style>
+  .pf-filters { margin: 14px 0 6px; display: grid; gap: 8px; }
+  .pf-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .pf-lab { flex: none; width: 74px; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+  .pf-chips { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; min-width: 0; padding: 2px 0 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .pf-chips::-webkit-scrollbar { display: none; }
+  .pf-chip { flex: none; padding: 7px 14px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--bg-secondary, #f7f2ea); color: var(--text-primary); text-decoration: none; font-size: .9rem; white-space: nowrap; }
+  .pf-chip:hover, .pf-chip:focus-visible { border-color: var(--accent); outline: none; }
+  .pf-chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
+  @media (min-width: 900px) { .pf-chips { flex-wrap: wrap; overflow: visible; } }
+  @media (max-width: 480px) { .pf-lab { width: 62px; font-size: .72rem; } }
+</style>
 
 <%- include('partials/footer') %>

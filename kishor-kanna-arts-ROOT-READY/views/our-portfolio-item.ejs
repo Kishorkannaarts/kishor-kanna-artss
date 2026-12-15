@@ -3,7 +3,8 @@
   var _title = item.title || ((item.category || 'Artwork') + (item.size ? ' · ' + item.size : ''));
   var _priceNum = parseFloat(String(item.price == null ? '' : item.price).replace(/[^0-9.]/g, ''));
   pageTitle = _title + ' – Portfolio';
-  pageDescription = ('A hand-drawn ' + (item.category || 'custom') + ' portrait' + (item.size ? ' in ' + item.size : '') + ' by ' + settings.site_name + '. Order the same style from your own photo.').slice(0, 160);
+  var _occNames = (typeof occasionLinks !== 'undefined' ? occasionLinks : []).map(function (o) { return String(o.name).toLowerCase(); });
+  pageDescription = ('A hand-drawn ' + (item.category || 'custom') + ' portrait' + (item.size ? ' in ' + item.size : '') + ' by ' + settings.site_name + (_occNames.length ? ', a lovely ' + _occNames.slice(0, 2).join(' or ') + ' gift' : '') + '. Create one like this from your own photo.').slice(0, 160);
   pageImage = item.image_url;
 %>
 <%- include('partials/header') %>
@@ -20,7 +21,7 @@
         <img src="<%= cld(item.image_url, 'c_limit,w_1200') %>" alt="<%= _title %><%= item.category && item.title ? ' — ' + item.category : '' %>" fetchpriority="high" decoding="async">
       </div>
       <div class="pfi-info">
-        <% if (item.category) { %><p class="pfi-type"><%= item.category %></p><% } %>
+        <% if (item.category) { %><p class="pfi-type"><% if (styleHref) { %><a href="<%= styleHref %>"><%= item.category %></a><% } else { %><%= item.category %><% } %></p><% } %>
         <h1><%= _title %></h1>
         <% if (item.size) { %><p class="pfi-size">Size <strong><%= item.size %></strong></p><% } %>
         <% if (_priceNum > 0) { %>
@@ -29,8 +30,11 @@
         <% } else { %>
           <p class="pfi-note">The price is shown when you order.</p>
         <% } %>
-        <a class="btn btn-gold pfi-order" href="<%= orderHref %>">Order Now</a>
-        <p class="pfi-how">You add your own photo on the next step &mdash; we draw it by hand in this style.</p>
+        <a class="btn btn-gold pfi-order" href="<%= orderHref %>">Create Artwork Like This</a>
+        <p class="pfi-how">You add your own photo on the next step &mdash; we draw it by hand in this style<%= item.size ? ' and size' : '' %>.</p>
+        <% if (occasionLinks && occasionLinks.length) { %>
+          <p class="pfi-suits">Gift idea for: <% occasionLinks.forEach(function (o) { %><a class="pfi-chip" href="<%= o.href %>"><%= o.emoji %> <%= o.name %></a><% }) %></p>
+        <% } %>
         <ul class="pfi-points">
           <li><strong>100% handmade.</strong> Drawn or painted by hand from your photo, never printed.</li>
           <li><strong>Approve before you pay.</strong> See the finished artwork before the balance payment.</li>
@@ -42,7 +46,7 @@
     </div>
 
     <% if (more && more.length) { %>
-      <h2 class="pfi-more">More from our portfolio</h2>
+      <h2 class="pfi-more"><%= similarFound ? 'Similar work' : 'More from our portfolio' %></h2>
       <%- include('partials/portfolio-grid', { cards: more.map(function (p) { return { href: p.href, image: p.image_url, title: p.title || p.category, category: p.category, size: p.size, price: p.price }; }) }) %>
     <% } %>
   </div>
@@ -63,8 +67,13 @@
   .pfi-how { margin: 12px 0 0; color: var(--text-secondary); font-size: .9rem; }
   .pfi-points { list-style: none; margin: 18px 0 0; padding: 14px 16px; border: 1px solid var(--border-color); border-radius: 12px; display: grid; gap: 8px; font-size: .92rem; color: var(--text-secondary); }
   .pfi-points strong { color: var(--text-primary); }
+  .pfi-type a { color: inherit; text-decoration: none; border-bottom: 1px solid currentColor; }
+  .pfi-suits { margin: 12px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: .9rem; color: var(--text-secondary); }
+  .pfi-chip { padding: 5px 12px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--bg-secondary, #f7f2ea); color: var(--text-primary); text-decoration: none; white-space: nowrap; }
+  .pfi-chip:hover, .pfi-chip:focus-visible { border-color: var(--accent); outline: none; }
   .pfi-more { margin: 34px 0 0; font-family: var(--font-display); font-size: 1.5rem; text-align: center; }
-  @media (max-width: 859px) { .pfi-order { display: block; width: 100%; box-sizing: border-box; } }
+  /* on a phone the photo is a little shorter, so the price and the Create Artwork Like This button come up without a long scroll */
+  @media (max-width: 859px) { .pfi-order { display: block; width: 100%; box-sizing: border-box; } .pfi-pic img { max-height: 58vh; } }
 </style>
 
 <%- include('partials/footer') %>
