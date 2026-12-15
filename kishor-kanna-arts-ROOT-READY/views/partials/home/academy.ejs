@@ -1,0 +1,10 @@
+<% if (typeof academy !== 'undefined' && academy && academy.journey && academy.journey.length) { %>
+<section class="section" id="academy">
+  <div class="container">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <%- include('../journey-cards', { journey: academy.journey }) %>
+    <p style="text-align:center;margin:22px 0 0;"><a class="btn btn-gold" href="/courses">Explore Art Courses</a></p>
+  </div>
+</section>
+<% } %>
