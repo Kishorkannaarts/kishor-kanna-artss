@@ -104,7 +104,7 @@ async function getOccasions() {
     const i = idx + 1;
     const name = (settings['occ' + i + '_name'] || '').trim();
     const emoji = (settings['occ' + i + '_emoji'] || '').trim();
-    return { name: name || def.name, emoji: emoji || def.emoji };
+    return { name: name || def.name, emoji: emoji || def.emoji, line: (settings['occ' + i + '_line'] || '').trim().slice(0, 200) };
   });
 }
 
