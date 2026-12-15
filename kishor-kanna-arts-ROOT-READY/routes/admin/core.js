@@ -7,6 +7,7 @@ const { ORDER_STATUSES, ah, csrfCheck, memoryUpload, requireAdmin, safeEqual, up
 const { loginLimiter } = require('../../services/limiters');
 const { cleanNumber } = require('../../services/pure');
 const dashboard = require('../../services/dashboard');
+const traffic = require('../../services/traffic');
 
 module.exports = function registerAdminCoreRoutes(app) {
 
@@ -167,6 +168,7 @@ module.exports = function registerAdminCoreRoutes(app) {
       revenueByMonth, maxMonthRevenue,
       customersByMonth, maxMonthCustomers,
       topArtTypes, maxTypeCount,
+      sources: traffic.summarize(allOrders, 8),
       avgOrderValue,
       totalOrders: nonCancelled.length,
       totalCustomers: allCustomers.length
@@ -216,6 +218,12 @@ module.exports = function registerAdminCoreRoutes(app) {
     // Checkboxes are absent from req.body entirely when unchecked, so the generic
     // loop above can turn this ON but can never turn it back OFF. Handle it explicitly.
     await db.setSetting('courses_enabled', req.body.courses_enabled === 'on' ? 'on' : 'off');
+    // The two reminder switches are checkboxes too. The hidden marker says "this page had them", so an old page that is still open in a
+    // browser tab can never switch them off by accident. (Reminders are on until the owner unticks them.)
+    if (req.body.auto_remind_form === '1') {
+      await db.setSetting('auto_remind_payment', req.body.auto_remind_payment === 'on' ? 'on' : 'off');
+      await db.setSetting('auto_remind_review', req.body.auto_remind_review === 'on' ? 'on' : 'off');
+    }
     const logoFile = req.files && req.files.logo && req.files.logo[0];
     const heroFile = req.files && req.files.hero_image && req.files.hero_image[0];
     const uploadedLogo = await uploadImage(logoFile, 'logo');
