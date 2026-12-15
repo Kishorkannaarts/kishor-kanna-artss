@@ -4,10 +4,11 @@ const db = require('../db');
 const originalsService = require('../services/originals');
 const courseAccess = require('../services/courses');
 const pricing = require('../services/pricing');
+const seoData = require('../services/seo-data');
 const mailer = require('../mailer');
 const referral = require('../referral');
 const refer = require('../services/refer');
-const { GALLERY_PAGE_SIZE, ah, csrfCheck, getAllServices, withGridPrices, isSpamBot, memoryUpload, renderTemplate, uploadImage, videoEmbedUrl } = require('../services/helpers');
+const { GALLERY_PAGE_SIZE, ah, csrfCheck, slugify, getAllServices, withGridPrices, isSpamBot, memoryUpload, renderTemplate, uploadImage, videoEmbedUrl } = require('../services/helpers');
 const { chatLimiter, contactLimiter } = require('../services/limiters');
 
 module.exports = function registerPublicRoutes(app) {
@@ -69,6 +70,8 @@ module.exports = function registerPublicRoutes(app) {
       { loc: '/cancellation-policy', priority: '0.3', changefreq: 'yearly' },
       { loc: '/terms', priority: '0.3', changefreq: 'yearly' }
     ];
+    // One page per art style (see /art/:slug).
+    try { (await db.getArtTypes()).forEach(t => staticUrls.push({ loc: '/art/' + slugify(t), priority: '0.8', changefreq: 'weekly' })); } catch (e) { /* the sitemap still works without them */ }
     if (res.locals.settings.courses_enabled) staticUrls.push({ loc: '/courses', priority: '0.6', changefreq: 'weekly' });
     // Art-style pages and the workshops page: listed only while a published course fits them.
     if (res.locals.settings.courses_enabled) {
@@ -336,7 +339,10 @@ module.exports = function registerPublicRoutes(app) {
     const reserved = pub.artwork_mode === 'original' && originalsService.statusOf(pub) === 'reserved';
     const reservedUntil = reserved ? (pub.reserved_until || null) : null;
     delete pub.reserved_by_order; delete pub.reserved_until; delete pub.reserved_at; delete pub.sold_to_order;
-    res.render('artwork-detail', { artwork: pub, reserved, reservedUntil, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40), courseHint: await courseHintFor(res, pub.category) });
+    // What Google may show next to the price: the delivery charge for each country (from Delivery & Extra Charges) and the returns rule.
+    let merchant = null;
+    try { merchant = { shipping: seoData.shippingDetails(await pricing.getConfig()), returns: seoData.returnPolicy(res.locals.siteUrl) }; } catch (e) { merchant = null; }
+    res.render('artwork-detail', { merchant, artwork: pub, reserved, reservedUntil, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40), courseHint: await courseHintFor(res, pub.category) });
   }));
 
   // Retired as a separate page — Services and the Shop/Portfolio catalog were
@@ -345,6 +351,47 @@ module.exports = function registerPublicRoutes(app) {
   // never showed actual, buyable pieces. Shop is now the single catalog.
   // 301 keeps old bookmarks/search-engine links alive.
   app.get('/services', (req, res) => res.redirect(301, '/portfolio'));
+
+  // One page per art style (Graphite, Charcoal, Watercolour, Canvas, Blood ...): its own search title, real photos, the price of each size,
+  // and an Order button that already has the style chosen. The list of styles is Admin > Shop Categories & Sizes, so a new style
+  // gets its own page by itself. The address is the style name in lower case with dashes, e.g. /art/graphite-pencil-art.
+  app.get('/art/:slug', ah(async (req, res) => {
+    const want = String(req.params.slug || '').toLowerCase();
+    const artTypes = await db.getArtTypes();
+    const name = artTypes.find(t => slugify(t) === want);
+    if (!name) return res.status(404).render('404');
+    const key = String(name).trim().toLowerCase();
+    const same = (c) => String(c || '').trim().toLowerCase() === key;
+
+    const [services, sizes, allArtworks, allPhotos, steps] = await Promise.all([
+      getAllServices(), db.getSizes(), db.find('artworks', {}, { created_at: -1 }), db.find('portfolio_items', {}, { created_at: -1 }), db.getHowItWorks()
+    ]);
+    const service = pricing.core.findService(services, name);
+    const priced = [];
+    (sizes || []).forEach(sz => {
+      const n = pricing.core.servicePrice(service, sz);
+      if (n > 0) priced.push({ size: sz, price: n });
+    });
+    const fromPrice = priced.length ? Math.min.apply(null, priced.map(p => p.price)) : 0;
+
+    // Finished-work photos first (Admin > Portfolio Photos), then Shop artworks of this style. Twelve at most keeps the page short.
+    const photos = withGridPrices(db.normalize(allPhotos), services).filter(p => p && p.image_url && same(p.category))
+      .map(p => ({ href: portfolioItemHref(p.id), image: p.image_url, title: p.title || p.category, category: p.category, size: p.size, price: p.price }));
+    const shopPieces = withGridPrices(db.normalize(allArtworks), services).filter(a => a && a.image && same(a.category));
+    const cards = photos.concat(shopPieces.map(a => ({ href: '/portfolio/' + a.id, image: a.image, title: a.title || a.category, category: a.category, size: a.size, price: a.price, artwork_mode: a.artwork_mode, sold: !!a.sold })));
+
+    // Photos come in rows of 4 on a laptop and 2 on a phone, so show a whole number of rows (never one lonely photo on the last row), 12 at most.
+    // With fewer than 4 photos they all show.
+    const shown = cards.length < 4 ? cards.length : Math.min(12, cards.length - (cards.length % 4));
+
+    res.render('art-style', {
+      style: { name, slug: slugify(name), description: service && service.description ? String(service.description).trim() : '', image: (service && service.image) || (cards[0] && cards[0].image) || '' },
+      priced, fromPrice, cards: cards.slice(0, shown), totalCards: cards.length,
+      others: artTypes.filter(t => t !== name).slice(0, 8).map(t => ({ name: t, slug: slugify(t) })),
+      steps: (steps || []).slice(0, 4), orderHref: '/order?art_type=' + encodeURIComponent(name),
+      courseHint: await courseHintFor(res, name)
+    });
+  }));
 
   app.get('/about', ah(async (req, res) => {
     let testimonials = db.normalize(await db.find('testimonials', { approved: true }, { created_at: -1 }))

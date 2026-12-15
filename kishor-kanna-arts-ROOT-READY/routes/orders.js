@@ -10,6 +10,7 @@ const { loginLimiter, trackLimiter, uploadLimiter } = require('../services/limit
 const pricing = require('../services/pricing');
 const invoiceSvc = require('../services/invoice');
 const trackauth = require('../services/trackauth');
+const traffic = require('../services/traffic');
 const { orderCodeOf } = require('../services/pure');
 const { canonicalCountry } = require('../services/countries');
 const { inr } = require('../services/money');   // the notes saved on an order write money the same way as the website: ₹1,200
@@ -285,7 +286,7 @@ module.exports = function registerOrdersRoutes(app) {
     try {
     // The token field is only written when there is one: the database saves an empty field as null, and its unique index
     // would then refuse every later order that also has no token. Commission orders are unlimited.
-    const orderDoc = { ...(checkoutToken ? { checkout_token: checkoutToken } : {}), checkout_fingerprint: fingerprint, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null };
+    const orderDoc = { ...(checkoutToken ? { checkout_token: checkoutToken } : {}), checkout_fingerprint: fingerprint, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null, traffic_source: traffic.snapshot(req) };
     try {
       newOrder = await db.insertOne('orders', orderDoc);
     } catch (first) {
@@ -338,7 +339,9 @@ module.exports = function registerOrdersRoutes(app) {
     // (an original is reserved for the customer at that moment), and the customer is then sent the UPI payment details
     // by email and WhatsApp and pays on /pay. Razorpay is not called for new orders.
 
-    res.render('order', { success: order_code, error: null, blockedDates, old: {}, services, offerDiscount, presetPrice: '' });
+    // `lead` lets the success page tell Google Analytics / Meta that a new order (or a price request) was placed.
+    const lead = { type: (finalPrice || originalArtwork) ? 'order' : 'quote_request', code: order_code, value: finalPrice ? Math.round(finalPrice) : 0 };
+    res.render('order', { success: order_code, error: null, blockedDates, old: {}, services, offerDiscount, presetPrice: '', lead });
   }));
 
   app.get('/track-order', (req, res) => res.render('track-order', { order: null, searched: false, presetOrderCode: req.query.order_code || '', otpNeeded: false, maskedEmail: '' }));

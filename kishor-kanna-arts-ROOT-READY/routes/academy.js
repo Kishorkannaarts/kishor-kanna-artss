@@ -7,6 +7,7 @@ const razorpay = require('../razorpay');
 const qr = require('../services/qr');
 const { loginLimiter } = require('../services/limiters');
 const courseAccess = require('../services/courses');
+const traffic = require('../services/traffic');
 const { inr } = require('../services/money');   // one money style on every page: ₹2,999
 const { COURSE_TRACKS, ah, checkCoupon, csrfCheck, escapeHtml, isSpamBot, memoryUpload, requireAdmin, requireCustomer, uploadImage, usesUpload } = require('../services/helpers');
 
@@ -244,7 +245,7 @@ module.exports = function registerAcademyRoutes(app) {
       const row = { amount: 0, method: 'free', ...terms, coupon_counted: !!coupon };
       let e;
       if (pending) { await db.updateById('course_enrollments', String(pending._id), row); e = { ...pending, ...row }; }
-      else e = await db.insertOne('course_enrollments', { customer_id: customerId, course_id: course.id, status: 'pending', ...row });
+      else e = await db.insertOne('course_enrollments', { customer_id: customerId, course_id: course.id, status: 'pending', traffic_source: traffic.snapshot(req), ...row });
       await courseAccess.markEnrollmentPaid(e, mail);
       return res.redirect(`/learn/${course.slug}?welcome=1`);
     }
@@ -261,7 +262,7 @@ module.exports = function registerAcademyRoutes(app) {
     const row = { amount: price.final, method: 'razorpay', ...terms, coupon_counted: false };
     let pendingId;
     if (pending) { pendingId = String(pending._id); await db.updateById('course_enrollments', pendingId, row); }
-    else pendingId = (await db.insertOne('course_enrollments', { customer_id: customerId, course_id: course.id, status: 'pending', ...row })).id;
+    else pendingId = (await db.insertOne('course_enrollments', { customer_id: customerId, course_id: course.id, status: 'pending', traffic_source: traffic.snapshot(req), ...row })).id;
     try {
       // Every link made for this enrolment is remembered, so a payment on an older link still unlocks the course.
       const oldIds = [...new Set([pending && pending.payment_link_id, ...((pending && pending.payment_link_ids) || [])].filter(Boolean))];
