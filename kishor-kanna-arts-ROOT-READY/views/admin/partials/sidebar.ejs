@@ -1,37 +1,59 @@
 <%
   var B = (typeof adminBadges !== 'undefined' && adminBadges) ? adminBadges : {};
-  // Menu is grouped by the job you are doing, not by technical name.
+  // Menu is grouped by department: each part of the business has one place (artwork sales, orders, payments, academy, students ...).
   // badge: key in adminBadges -> shows a small number when something needs you.
   var NAV = [
-    { title: 'Daily Work', open: true, items: [
-      { key: 'dashboard', href: '/admin/dashboard', icon: '🏠', label: 'Dashboard', hint: 'Your day at a glance' },
+    { title: 'Dashboard', items: [
+      { key: 'dashboard', href: '/admin/dashboard', icon: '🏠', label: 'Dashboard', hint: 'Your day at a glance' }
+    ]},
+    { title: 'Order management', open: true, items: [
       { key: 'orders', href: '/admin/orders', icon: '📦', label: 'Orders', hint: 'Confirm, paint, send, deliver', badge: 'newOrders' },
       { key: 'production', href: '/admin/production', icon: '🎨', label: 'Production Queue', hint: 'What to paint next, overdue, QC' },
-      { key: 'messages', href: '/admin/messages', icon: '✉️', label: 'Contact Messages', hint: 'Questions from visitors', badge: 'unreadMessages' },
-      { key: 'customers', href: '/admin/customers', icon: '👥', label: 'Customers', hint: 'People with accounts' },
       { key: 'calendar', href: '/admin/calendar', icon: '📅', label: 'Calendar / Availability', hint: 'Block dates you are busy' },
       { key: 'abandoned-orders', href: '/admin/abandoned-orders', icon: '🛒', label: 'Abandoned Orders', hint: 'People who left midway' },
-      { key: 'gift-reminders', href: '/admin/gift-reminders', icon: '🎁', label: 'Gift Reminders', hint: 'Birthdays and occasions' },
-      { key: 'quotes', href: '/admin/quotes', icon: '💬', label: 'Custom Quotes', hint: 'Price requests to answer' },
-      { key: 'payments', href: '/admin/payments', icon: '💳', label: 'Payments & Refunds', hint: 'Money received and returned' },
-      { key: 'payment-verification', href: '/admin/payment-verification', icon: '✅', label: 'Payment Verification', hint: 'Check UPI payments against your bank', badge: 'pendingPayments' },
-      { key: 'payment-settings', href: '/admin/payment-settings', icon: '🏦', label: 'Payment Settings (UPI)', hint: 'UPI ID, QR code, advance rule' },
-      { key: 'notifications', href: '/admin/notifications', icon: '📲', label: 'Message Delivery', hint: 'Email and WhatsApp status, retry' },
-      { key: 'outbox', href: '/admin/outbox', icon: '📨', label: 'Email Queue', hint: 'Sent, retrying, failed' },
-      { key: 'fulfilment', href: '/admin/fulfilment', icon: '↩️', label: 'Cancellations & Refunds', hint: 'Refund requests, parcel claims' },
-      { key: 'leads', href: '/admin/leads', icon: '📇', label: 'Leads', hint: 'Enquiries and follow-ups' },
-      { key: 'audit', href: '/admin/audit', icon: '🧾', label: 'Activity Log', hint: 'Who changed what' }
+      { key: 'fulfilment', href: '/admin/fulfilment', icon: '↩️', label: 'Cancellations & Refunds', hint: 'Refund requests, parcel claims' }
     ]},
-    { title: 'Shop & Prices', items: [
+    { title: 'Artwork sales', items: [
       { key: 'artworks', href: '/admin/artworks', icon: '🖼️', label: 'Shop / Artworks', hint: 'Add, edit, delete artworks' },
       { key: 'taxonomy', href: '/admin/taxonomy', icon: '🏷️', label: 'Categories & Sizes', hint: 'Art types and sizes' },
-      { key: 'services', href: '/admin/services', icon: '💰', label: 'Pricing', hint: 'Price for each art type' },
-      { key: 'extra-charges', href: '/admin/extra-charges', icon: '🌍', label: 'Delivery & Extra Charges', hint: 'Frame, worldwide shipping, add-ons' },
-      { key: 'coupons', href: '/admin/coupons', icon: '🎟️', label: 'Coupon Codes', hint: 'Discount codes' },
-      { key: 'offers', href: '/admin/offers', icon: '📣', label: 'Offers / Updates', hint: 'Pop-up offers and news' },
-      { key: 'referrals', href: '/admin/referrals', icon: '🤝', label: 'Referrals & Wallet', hint: 'Refer-a-friend rewards' }
+      { key: 'services', href: '/admin/services', icon: '💰', label: 'Pricing', hint: 'Price for each art type' }
     ]},
-    { title: 'Website Content', items: [
+    { title: 'Custom artwork', items: [
+      { key: 'quotes', href: '/admin/quotes', icon: '💬', label: 'Custom Quotes', hint: 'Price requests to answer' }
+    ]},
+    { title: 'Payments', items: [
+      { key: 'payments', href: '/admin/payments', icon: '💳', label: 'Payments & Refunds', hint: 'Money received and returned' },
+      { key: 'payment-verification', href: '/admin/payment-verification', icon: '✅', label: 'Payment Verification', hint: 'Check UPI payments against your bank', badge: 'pendingPayments' },
+      { key: 'payment-settings', href: '/admin/payment-settings', icon: '🏦', label: 'Payment Settings (UPI)', hint: 'UPI ID, QR code, advance rule' }
+    ]},
+    { title: 'Shipping', items: [
+      { key: 'extra-charges', href: '/admin/extra-charges', icon: '🌍', label: 'Delivery & Extra Charges', hint: 'Frame, worldwide shipping, add-ons' }
+    ]},
+    { title: 'Art academy', items: [
+      { key: 'courses', href: '/admin/courses', icon: '📚', label: 'Courses & Lessons', hint: 'Add courses and video lessons' },
+      { key: 'course-waitlist', href: '/admin/course-waitlist', icon: '🎓', label: 'Course Waitlist', hint: 'People waiting for courses', badge: 'waitlist', soft: true }
+    ]},
+    { title: 'Student management', items: [
+      { key: 'course-students', href: '/admin/course-students', icon: '🧑‍🎓', label: 'Course Students', hint: 'Who bought which course' },
+      { key: 'course-reviews', href: '/admin/course-reviews', icon: '💬', label: 'Course Reviews', hint: 'Approve student reviews' }
+    ]},
+    { title: 'Marketing', items: [
+      { key: 'newsletter', href: '/admin/newsletter', icon: '📰', label: 'Newsletter', hint: 'Subscribers and sending' },
+      { key: 'offers', href: '/admin/offers', icon: '📣', label: 'Offers / Updates', hint: 'Pop-up offers and news' },
+      { key: 'coupons', href: '/admin/coupons', icon: '🎟️', label: 'Coupon Codes', hint: 'Discount codes' },
+      { key: 'referrals', href: '/admin/referrals', icon: '🤝', label: 'Referrals & Wallet', hint: 'Refer-a-friend rewards' },
+      { key: 'gift-reminders', href: '/admin/gift-reminders', icon: '🎁', label: 'Gift Reminders', hint: 'Birthdays and occasions' },
+      { key: 'email-templates', href: '/admin/email-templates', icon: '📧', label: 'Email Templates', hint: 'Emails sent to customers' }
+    ]},
+    { title: 'CRM', items: [
+      { key: 'customers', href: '/admin/customers', icon: '👥', label: 'Customers', hint: 'People with accounts' },
+      { key: 'leads', href: '/admin/leads', icon: '📇', label: 'Leads', hint: 'Enquiries and follow-ups' },
+      { key: 'messages', href: '/admin/messages', icon: '✉️', label: 'Contact Messages', hint: 'Questions from visitors', badge: 'unreadMessages' }
+    ]},
+    { title: 'SEO', items: [
+      { key: 'seo', href: '/admin/seo', icon: '🔎', label: 'Page SEO', hint: 'Google titles and descriptions' }
+    ]},
+    { title: 'Content', items: [
       { key: 'homepage-builder', href: '/admin/homepage-builder', icon: '🧩', label: 'Homepage Builder', hint: 'Order, show or hide sections' },
       { key: 'homepage-content', href: '/admin/homepage-content', icon: '📝', label: 'Homepage Content', hint: 'Edit homepage text' },
       { key: 'site-layout', href: '/admin/site-layout', icon: '🧭', label: 'Menu, Bars, Footer & Fonts', hint: 'Site layout' },
@@ -41,26 +63,20 @@
       { key: 'videos', href: '/admin/videos', icon: '🎬', label: 'Videos', hint: 'Homepage videos' },
       { key: 'blocks', href: '/admin/blocks', icon: '🧱', label: 'Custom Content Blocks', hint: 'Extra homepage blocks' },
       { key: 'faqs', href: '/admin/faqs', icon: '❓', label: 'FAQs', hint: 'Common questions' },
-      { key: 'blog', href: '/admin/blog', icon: '✍️', label: 'Blog', hint: 'Write articles' }
-    ]},
-    { title: 'Proof & Community', items: [
+      { key: 'blog', href: '/admin/blog', icon: '✍️', label: 'Blog', hint: 'Write articles' },
       { key: 'testimonials', href: '/admin/testimonials', icon: '⭐', label: 'Reviews / Comments', hint: 'Approve customer reviews', badge: 'pendingReviews' },
       { key: 'customer-gallery', href: '/admin/customer-gallery', icon: '📸', label: 'Customer Gallery', hint: 'Approve customer photos', badge: 'pendingGallery' },
       { key: 'instagram-gallery', href: '/admin/instagram-gallery', icon: '📷', label: 'Instagram Gallery', hint: 'Show Instagram posts' }
     ]},
-    { title: 'Marketing', items: [
-      { key: 'newsletter', href: '/admin/newsletter', icon: '📰', label: 'Newsletter', hint: 'Subscribers and sending' },
-      { key: 'courses', href: '/admin/courses', icon: '📚', label: 'Courses & Lessons', hint: 'Add courses and video lessons' },
-      { key: 'course-students', href: '/admin/course-students', icon: '🧑‍🎓', label: 'Course Students', hint: 'Who bought which course' },
-      { key: 'course-reviews', href: '/admin/course-reviews', icon: '💬', label: 'Course Reviews', hint: 'Approve student reviews' },
-      { key: 'course-reports', href: '/admin/course-reports', icon: '📊', label: 'Course Reports', hint: 'Students, income, finishing' },
-      { key: 'course-waitlist', href: '/admin/course-waitlist', icon: '🎓', label: 'Course Waitlist', hint: 'People waiting for courses', badge: 'waitlist', soft: true },
-      { key: 'email-templates', href: '/admin/email-templates', icon: '📧', label: 'Email Templates', hint: 'Emails sent to customers' },
-      { key: 'seo', href: '/admin/seo', icon: '🔎', label: 'Page SEO', hint: 'Google titles and descriptions' },
-      { key: 'analytics', href: '/admin/analytics', icon: '📈', label: 'Analytics', hint: 'Sales and growth trends' }
+    { title: 'Analytics', items: [
+      { key: 'analytics', href: '/admin/analytics', icon: '📈', label: 'Analytics', hint: 'Sales and growth trends' },
+      { key: 'course-reports', href: '/admin/course-reports', icon: '📊', label: 'Course Reports', hint: 'Students, income, finishing' }
     ]},
     { title: 'Settings & Help', items: [
       { key: 'settings', href: '/admin/settings', icon: '⚙️', label: 'Site Settings', hint: 'Name, contact, payment, logo' },
+      { key: 'notifications', href: '/admin/notifications', icon: '📲', label: 'Message Delivery', hint: 'Email and WhatsApp status, retry' },
+      { key: 'outbox', href: '/admin/outbox', icon: '📨', label: 'Email Queue', hint: 'Sent, retrying, failed' },
+      { key: 'audit', href: '/admin/audit', icon: '🧾', label: 'Activity Log', hint: 'Who changed what' },
       { key: 'help', href: '/admin/help', icon: '🛟', label: 'Help & Guide', hint: 'How to do common tasks' },
       { key: 'backup', href: '/admin/backup', icon: '💾', label: 'Download Backup', hint: 'Save all your data', download: true }
     ]}
