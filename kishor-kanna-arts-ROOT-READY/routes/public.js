@@ -62,6 +62,7 @@ module.exports = function registerPublicRoutes(app) {
       { loc: '/portfolio', priority: '0.9', changefreq: 'daily' },
       { loc: '/our-portfolio', priority: '0.8', changefreq: 'weekly' },
       { loc: '/order', priority: '0.8', changefreq: 'monthly' },
+      { loc: '/custom-artwork', priority: '0.6', changefreq: 'monthly' },
       { loc: '/about', priority: '0.7', changefreq: 'monthly' },
       { loc: '/blog', priority: '0.7', changefreq: 'weekly' },
       { loc: '/contact', priority: '0.6', changefreq: 'monthly' },

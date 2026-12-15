@@ -2,18 +2,158 @@
 // Acceptance locks the approved price and scope as a snapshot; nothing is guessed automatically.
 const crypto = require('crypto');
 const db = require('../db');
+const mailer = require('../mailer');
+const notify = require('../notify');
+const pricing = require('../services/pricing');
+const traffic = require('../services/traffic');
+const { canonicalCountry } = require('../services/countries');
 const razorpay = require('../razorpay');
 const audit = require('../services/audit');
 const outbox = require('../services/outbox');
-const { trackLimiter } = require('../services/limiters');
-const { ah, csrfCheck, escapeHtml, requireAdmin } = require('../services/helpers');
+const { trackLimiter, uploadLimiter } = require('../services/limiters');
+const { ah, cleanPhone, csrfCheck, escapeHtml, genOrderCode, getAllServices, memoryUpload, requireAdmin, uploadImage, uploadImageDataUri, usesUpload } = require('../services/helpers');
 
 const quoteLink = require('../services/quote-link');
 const hashToken = quoteLink.hashToken;
 const inr = (rupees) => '₹' + Number(rupees).toLocaleString('en-IN');
 const OPEN = ['quote_requested', 'quote_sent', 'quote_accepted', 'payment_pending'];
 
+// ---- Custom Artwork enquiry (/custom-artwork) ----
+// For something that is not on the price list. It saves the same kind of order the order form saves when a price cannot be worked out
+// (quote_status 'quote_requested'), so it shows up in Admin > Custom Quotes and in the Dashboard card "Price requests to answer"; you send the
+// price there, the customer accepts it online, and from then on it is a normal order. Standard portraits keep using /order and the shown prices.
+const ENQUIRY_IDEA_MIN = 20;
+const ENQUIRY_IDEA_MAX = 1500;
+// One plain line of text: no control characters, no double spaces, at most n characters.
+const oneLine = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+const validDate = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(Date.parse(v)) ? String(v) : '');
+
 module.exports = function registerQuoteRoutes(app) {
+
+  // ---------- Custom Artwork enquiry ----------
+  async function enquiryView(res, fields) {
+    let artTypes = [];
+    try { artTypes = await db.getArtTypes(); } catch (e) { artTypes = []; }
+    return Object.assign({ success: null, error: null, old: {}, artTypes: Array.isArray(artTypes) ? artTypes : [], lead: null }, fields || {});
+  }
+  const pickStyle = (raw, list) => {
+    const want = String(typeof raw === 'string' ? raw : '').trim().toLowerCase();
+    return (list || []).find(t => String(t).trim().toLowerCase() === want) || '';
+  };
+
+  app.get('/custom-artwork', ah(async (req, res) => {
+    const view = await enquiryView(res);
+    const old = { country: canonicalCountry(req.query.country) || 'India', checkout_token: crypto.randomUUID() };
+    const style = pickStyle(req.query.art_type, view.artTypes);
+    if (style) old.art_type = style;
+    res.render('custom-artwork', Object.assign(view, { old }));
+  }));
+
+  app.post('/custom-artwork', uploadLimiter, usesUpload((req, res, next) => {
+    memoryUpload.single('reference_image')(req, res, (err) => {
+      if (!err) return next();
+      // A bad file or a too-large photo gets a friendly message on the same page, and what was typed stays.
+      (async () => {
+        const message = err.message === 'INVALID_FILE_TYPE'
+          ? 'That file does not look like a photo. Please choose a JPG or PNG image.'
+          : 'That photo is too large to upload. Please choose a smaller photo (under 15MB).';
+        res.render('custom-artwork', await enquiryView(res, { error: message, old: req.body || {} }));
+      })().catch(next);
+    });
+  }), csrfCheck, ah(async (req, res) => {
+    const b = req.body || {};
+    const fail = async (message) => res.status(400).render('custom-artwork', await enquiryView(res, { error: message, old: b }));
+    // A hidden field that only a robot fills in: act as if it worked, save nothing.
+    if (oneLine(b.website, 100)) return res.render('custom-artwork', await enquiryView(res, { success: genOrderCode() }));
+
+    const view = await enquiryView(res);
+    const name = oneLine(b.name, 80);
+    const phone = cleanPhone(b.phone);
+    const email = String(b.email || '').trim();
+    const country = canonicalCountry(b.country);
+    const city = oneLine(b.city, 60);
+    const idea = oneLine(b.idea, ENQUIRY_IDEA_MAX);
+    const style = pickStyle(b.art_type, view.artTypes);
+    const sizeWanted = oneLine(b.size_wanted, 60);
+    const people = oneLine(b.people, 20);
+    const budget = oneLine(b.budget, 40);
+    const neededBy = validDate(b.needed_by);
+
+    if (!name) return fail('Please enter your name.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) return fail('Please enter a valid email address - we send your price and tracking code there.');
+    if (!/^\+?\d{7,15}$/.test(phone)) return fail('Please enter a valid phone number (7-15 digits, with country code if outside India).');
+    if (!country) return fail('Please choose the country we should deliver to.');
+    if (idea.length < ENQUIRY_IDEA_MIN) return fail('Please tell us a little more about what you would like (at least ' + ENQUIRY_IDEA_MIN + ' characters) so we can give you a proper price.');
+
+    // The same form opened once is one request: a double tap or a retry shows the request that was already saved.
+    const checkoutToken = String(b.checkout_token || '').slice(0, 64) || null;
+    if (checkoutToken) {
+      const dup = await db.findOne('orders', { checkout_token: checkoutToken });
+      if (dup) return res.render('custom-artwork', await enquiryView(res, { success: dup.order_code }));
+    }
+
+    const order_code = genOrderCode();
+    let refImage = null;
+    try { refImage = b.compressed_image_data ? await uploadImageDataUri(b.compressed_image_data, 'orders') : await uploadImage(req.file, 'orders'); } catch (e) { refImage = null; }
+
+    const art_type = style || 'Custom Art';
+    const parts = ['CUSTOM ARTWORK ENQUIRY — needs your price'];
+    parts.push(style ? 'Style wanted: ' + style : 'Style: not sure, please advise');
+    if (sizeWanted) parts.push('Size wanted: ' + sizeWanted);
+    if (people) parts.push('People: ' + people);
+    if (budget) parts.push('Budget: ' + budget);
+    if (neededBy) parts.push('Needed by: ' + neededBy);
+    parts.push('Delivery to ' + [city, country].filter(Boolean).join(', '));
+    parts.push('NO DELIVERY ADDRESS YET — ask when the quote is accepted');
+    if (!refImage) parts.push('NO REFERENCE PHOTO — ask the customer to send it');
+    const notes = parts.join(' · ') + ' — ' + idea;
+
+    // The shipping zone is looked up the same way the order form does it; if that ever fails the request is still saved.
+    let zone = '', shipCharge = 0;
+    try {
+      const q = pricing.quote({ services: await getAllServices(), artType: art_type, size: 'Custom', subjects: '1', frame: 'No Frame', country, discountPercent: 0 }, res.locals.pricingCfg);
+      zone = q.shippingZone || ''; shipCharge = q.shippingCharge || 0;
+    } catch (e) { zone = ''; shipCharge = 0; }
+
+    const now = new Date().toISOString();
+    const orderDoc = {
+      ...(checkoutToken ? { checkout_token: checkoutToken } : {}),
+      payment_status: 'unpaid', quote_status: 'quote_requested', enquiry: 'custom_artwork',
+      order_code, name, phone, email, art_type, size: 'Custom', reference_image: refImage, delivery_date: neededBy, notes, estimated_price: null,
+      discount_percent_applied: 0, discount_source: null, coupon_code: null, wallet_used: 0,
+      address_line: '', city, state: '', pincode: '',
+      status: 'Received', flow_status: 'Awaiting Admin Confirmation',
+      flow_history: [{ from: '', to: 'Order Placed', at: now, by: 'customer', note: 'Custom artwork enquiry' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: now, by: 'system', note: '' }],
+      advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false,
+      customer_id: (req.session && req.session.customerId) || null,
+      frame: 'No Frame', frame_price: 0, express_delivery: false, faces_count: '1', country, shipping_zone: zone, shipping_charge: shipCharge,
+      custom_requirements: true, custom_fee: 0, price_breakdown: null, order_type: 'commission', artwork_id: null, artwork_title: null, source_artwork_id: null,
+      traffic_source: traffic.snapshot(req), occasion: null, gift_message: null
+    };
+    let saved;
+    try {
+      saved = await db.insertOne('orders', orderDoc);
+    } catch (e) {
+      if (checkoutToken && e && e.code === 11000 && /checkout_token/.test(String(e.message))) {
+        const again = await db.findOne('orders', { checkout_token: checkoutToken });
+        if (again) return res.render('custom-artwork', await enquiryView(res, { success: again.order_code }));
+      }
+      throw e;
+    }
+
+    const s = res.locals.settings || {};
+    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const data = { name, order_code, art_type, size: 'Custom', notes, track_url: trackUrl, site_name: s.site_name };
+    if (process.env.NOTIFY_EMAIL) {
+      mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: `New custom artwork request - ${order_code}`,
+        html: `<h2>Custom artwork request</h2><p><b>ID:</b> ${escapeHtml(order_code)}</p><p><b>Name:</b> ${escapeHtml(name)}</p><p><b>Phone:</b> ${escapeHtml(phone)}</p><p><b>Email:</b> ${escapeHtml(email)}</p><p><b>Country:</b> ${escapeHtml(country)}</p><p><b>Request:</b> ${escapeHtml(notes)}</p><p>Send your price in Admin &gt; Custom Quotes.</p>` });
+    }
+    mailer.sendMail({ to: email, subject: `We received your custom artwork request - ${order_code}`,
+      html: `<p>Hi ${escapeHtml(name)},</p><p>Thank you. We have your custom artwork request (<b>${escapeHtml(order_code)}</b>). We will look at your idea and email you a price. You can accept it online, and nothing starts until you do.</p><p>You can follow your request any time on <a href="${escapeHtml(trackUrl)}">Track Order</a> with this code.</p>` });
+    notify.notifyOrder('order_received', { phone, order_code, customer_id: (req.session && req.session.customerId) || null }, data);
+
+    res.render('custom-artwork', await enquiryView(res, { success: order_code, lead: { type: 'quote_request', code: order_code, value: 0 } }));
+  }));
 
   // ---------- Admin ----------
   app.get('/admin/quotes', requireAdmin, ah(async (req, res) => {
@@ -42,7 +182,7 @@ module.exports = function registerQuoteRoutes(app) {
       intro: 'Orders that need a price from you. Send a quote with the exact scope; the customer accepts online, which locks the price. If they have not answered after 2 days, one friendly reminder goes out by itself (switch in Settings).',
       formHtml: `<p>Show: ${tab('all', 'all open (' + all.length + ')')} · ${tab('requested', 'need your price (' + n('quote_requested') + ')')} · ${tab('waiting', 'waiting for the customer (' + n('quote_sent') + ')')}</p>`,
       cols: ['Order', 'Customer', 'Request', 'Status', 'Quote'],
-      rows: orders.map(o => [o.order_code, `${o.name || ''} ${o.phone || ''}`, `${o.art_type || ''} / ${o.size || ''} / faces ${o.faces_count || 1} / ${o.frame || 'No Frame'} — ${(o.notes || '').slice(0, 100)}`, statusText(o),
+      rows: orders.map(o => [o.order_code, `${o.name || ''} ${o.phone || ''}`, `${o.art_type || ''} / ${o.size || ''} / faces ${o.faces_count || 1} / ${o.frame || 'No Frame'} — ${(o.notes || '').slice(0, o.enquiry === 'custom_artwork' ? 500 : 100)}`, statusText(o),
         o.quote_status === 'quote_requested' || o.quote_status === 'quote_sent'
           ? { html: `<form method="POST" action="/admin/orders/${o._id}/quote" style="display:flex;gap:4px;flex-wrap:wrap;">
               <input name="amount" placeholder="Price ₹" value="${o.quote ? Math.round(o.quote.amount_minor / 100) : ''}" required style="width:90px;padding:5px;">
