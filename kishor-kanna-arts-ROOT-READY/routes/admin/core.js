@@ -8,6 +8,7 @@ const { loginLimiter } = require('../../services/limiters');
 const { cleanNumber } = require('../../services/pure');
 const dashboard = require('../../services/dashboard');
 const traffic = require('../../services/traffic');
+const gifts = require('../../services/gifts');
 
 module.exports = function registerAdminCoreRoutes(app) {
 
@@ -169,6 +170,7 @@ module.exports = function registerAdminCoreRoutes(app) {
       customersByMonth, maxMonthCustomers,
       topArtTypes, maxTypeCount,
       sources: traffic.summarize(allOrders, 8),
+      giftStats: gifts.summarize(allOrders, 8),
       avgOrderValue,
       totalOrders: nonCancelled.length,
       totalCustomers: allCustomers.length
