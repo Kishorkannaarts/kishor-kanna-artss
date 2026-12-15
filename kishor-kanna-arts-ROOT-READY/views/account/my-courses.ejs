@@ -21,6 +21,21 @@
   .mc-bar span { display:block; height:100%; background:linear-gradient(90deg,#c9a24b,#2e7d32); }
   .mc-go { margin-top:auto; padding-top:8px; font-weight:600; font-size:.92rem; }
   .mc-go.done { color:#2e7d32; }
+  .mc-tot { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:16px 0 0; }
+  .mc-tot div { padding:12px 10px; text-align:center; border:1px solid var(--border-color); border-radius:14px; background:var(--bg-primary,#fff); }
+  .mc-tot b { display:block; font-size:1.6rem; line-height:1.1; }
+  .mc-tot span { font-size:.8rem; color:var(--text-secondary); }
+  section h2.mc-h { font-size:1.1rem; margin:26px 0 10px; text-align:left; }
+  .mc-up { display:grid; gap:10px; }
+  .mc-up > div { padding:12px 14px; border:1px solid var(--border-color); border-radius:14px; background:var(--bg-primary,#fff); line-height:1.5; }
+  .mc-up b { display:block; }
+  .mc-up small { color:var(--text-secondary); display:block; }
+  .mc-ended { font-size:.82rem; background:var(--paper); border:1px solid var(--border-color); border-radius:10px; padding:6px 10px; line-height:1.4; }
+  .mc-pay { width:100%; border-collapse:collapse; font-size:.88rem; }
+  .mc-pay th, .mc-pay td { text-align:left; padding:8px 8px; border-bottom:1px solid var(--border-color); vertical-align:top; }
+  .mc-pay td:first-child, .mc-pay td:nth-child(3) { white-space:nowrap; }
+  .mc-pay th { font-size:.74rem; letter-spacing:.05em; text-transform:uppercase; color:var(--text-secondary); }
+  .mc-payw { overflow-x:auto; }
   .mc-live { font-size:.82rem; background:#fff4e6; border:1px solid #f0cfa0; color:#8a4b00; border-radius:10px; padding:6px 10px; line-height:1.4; }
 </style>
 
@@ -33,12 +48,20 @@
       <p class="sub" style="margin-left:0;">You have not enrolled in any course yet.</p>
       <a class="btn" href="/courses">Browse Courses</a>
     <% } else { %>
+      <div class="mc-tot">
+        <div><b><%= totals.mine %></b><span>My courses</span></div>
+        <div><b><%= totals.inProgress %></b><span>In progress</span></div>
+        <div><b><%= totals.completed %></b><span>Completed</span></div>
+      </div>
       <div class="mc-grid">
         <% courses.forEach(c => { const p = c.progress; %>
-          <a class="mc-card" href="/learn/<%= c.slug %>">
+          <a class="mc-card" href="<%= c.open ? '/learn/' + c.slug : (p.finished ? '/learn/' + c.slug + '/certificate' : '/courses/' + c.slug) %>">
             <div class="mc-cover<%= c.thumbnail_url ? '' : ' none' %>"><% if (c.thumbnail_url) { %><img class="cv-bg" src="<%= pic(c.thumbnail_url, 'w_80,c_limit') %>" alt="" aria-hidden="true" loading="lazy"><img class="cv-main" src="<%= pic(c.thumbnail_url, 'w_720,c_limit') %>" alt="<%= c.title %>" loading="lazy"><% } else { %>🎨<% } %></div>
             <div class="mc-body">
               <h3><%= c.title %></h3>
+              <% if (!c.open) { %><div class="mc-ended">⏳ Access ended on <%= prettyDate(c.access_until) %>. <%= p.finished ? 'Your certificate is still available.' : 'Open the course page to enrol again. Your progress is kept.' %></div>
+              <% } else if (c.access_until) { %><span class="mc-sub">⏳ Access until <%= prettyDate(c.access_until) %></span><% } %>
+              <% if (c.attendance) { %><span class="mc-sub">🗓 Attended <%= c.attendance.present %> of <%= c.attendance.held %> class<%= c.attendance.held === 1 ? '' : 'es' %></span><% } %>
               <% if (c.my_batch) { %><div class="mc-live">📅 <%= c.my_batch.title %><% if (c.my_batch.when) { %> · <%= c.my_batch.when %><% } %></div><% } %>
               <% if (p.total) { %>
                 <span class="mc-sub"><%= p.done %> of <%= p.total %> lesson<%= p.total === 1 ? '' : 's' %> done · <%= p.percent %>%</span>
@@ -46,11 +69,40 @@
               <% } else { %>
                 <span class="mc-sub"><%= c.my_batch ? 'Live class' : 'Lessons are being added' %></span>
               <% } %>
-              <span class="mc-go <%= p.finished ? 'done' : '' %>"><%= p.finished ? '🏆 Completed · view' : (p.done ? 'Continue learning →' : (p.total ? 'Start learning →' : 'Open →')) %></span>
+              <span class="mc-go <%= p.finished ? 'done' : '' %>"><%= !c.open ? (p.finished ? '🏆 View certificate' : 'Enrol again →') : (p.finished ? '🏆 Completed · view' : (p.done ? 'Continue learning →' : (p.total ? 'Start learning →' : 'Open →'))) %></span>
             </div>
           </a>
         <% }) %>
       </div>
+
+      <% if (upcoming.length) { %>
+        <h2 class="mc-h">Upcoming live classes</h2>
+        <div class="mc-up">
+          <% upcoming.forEach(u => { %>
+            <div>
+              <b><%= u.course %> · <%= u.title %></b>
+              <small><%= u.mode_label %><% if (u.when) { %> · <%= u.when %><% } %><% if (u.schedule_text) { %> · <%= u.schedule_text %><% } %></small>
+              <% if (!u.is_online && u.venue) { %><small>📍 <%= u.venue %></small><% } %>
+              <% if (u.meeting_link) { %><small>🔗 <a href="<%= u.meeting_link %>" target="_blank" rel="noopener">Join the class</a></small><% } %>
+            </div>
+          <% }) %>
+        </div>
+      <% } %>
+
+      <% if (payments.length) { %>
+        <h2 class="mc-h">Payment history</h2>
+        <div class="mc-payw"><table class="mc-pay">
+          <tr><th>Date</th><th>Course</th><th>Amount</th><th>How</th></tr>
+          <% payments.forEach(pm => { %>
+            <tr>
+              <td><%= pm.date ? new Date(pm.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '' %></td>
+              <td><%= pm.title %></td>
+              <td><%= pm.amount ? '₹' + pm.amount.toLocaleString('en-IN') : 'Free' %><% if (pm.coupon) { %><br><small style="color:var(--text-secondary);">coupon <%= pm.coupon %></small><% } %></td>
+              <td><%= pm.method === 'razorpay' ? 'Online' : (pm.method === 'manual' ? 'Added by the artist' : (pm.method === 'free' ? 'Free' : (pm.method || ''))) %></td>
+            </tr>
+          <% }) %>
+        </table></div>
+      <% } %>
     <% } %>
   </div>
 </section>
