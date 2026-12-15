@@ -8,7 +8,8 @@ const outbox = require('../services/outbox');
 const { trackLimiter } = require('../services/limiters');
 const { ah, csrfCheck, escapeHtml, requireAdmin } = require('../services/helpers');
 
-const hashToken = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
+const quoteLink = require('../services/quote-link');
+const hashToken = quoteLink.hashToken;
 const inr = (rupees) => '₹' + Number(rupees).toLocaleString('en-IN');
 const OPEN = ['quote_requested', 'quote_sent', 'quote_accepted', 'payment_pending'];
 
@@ -17,20 +18,36 @@ module.exports = function registerQuoteRoutes(app) {
   // ---------- Admin ----------
   app.get('/admin/quotes', requireAdmin, ah(async (req, res) => {
     const mdb = await db.getDB();
+    const all = await mdb.collection('orders').find({ quote_status: { $in: OPEN } }).sort({ created_at: -1 }).limit(100).toArray();
     // The Dashboard card "Price requests to answer" opens ?stage=requested, so the card's number matches the rows shown here.
-    const onlyRequests = req.query.stage === 'requested';
-    const orders = await mdb.collection('orders').find({ quote_status: onlyRequests ? 'quote_requested' : { $in: OPEN } }).sort({ created_at: -1 }).limit(100).toArray();
+    const stage = req.query.stage === 'requested' ? 'requested' : (req.query.stage === 'waiting' ? 'waiting' : 'all');
+    const wanted = { requested: 'quote_requested', waiting: 'quote_sent' }[stage];
+    const orders = wanted ? all.filter(o => o.quote_status === wanted) : all;
+    const n = (st) => all.filter(o => o.quote_status === st).length;
+    const now = Date.now();
+    const statusText = (o) => {
+      if (o.quote_status === 'quote_requested') return 'Needs your price';
+      if (o.quote_status === 'quote_accepted') return 'Accepted by the customer. Confirm the order.';
+      if (o.quote_status === 'payment_pending') return 'Payment pending';
+      const q = o.quote || {};
+      const sent = Date.parse(q.sent_at);
+      const days = Number.isFinite(sent) ? Math.floor((now - sent) / 86400000) : 0;
+      const expired = Date.parse(q.expires_at) < now;
+      return 'Waiting for the customer. Sent ' + (days < 1 ? 'today' : days + (days === 1 ? ' day' : ' days') + ' ago') +
+        (q.reminded_at ? ', reminder sent' : '') + (expired ? '. Expired: send it again if they are still interested.' : '');
+    };
+    const tab = (key, label) => stage === key ? `<strong>${label}</strong>` : `<a href="/admin/quotes${key === 'all' ? '' : '?stage=' + key}">${label}</a>`;
     res.render('admin/ops-log', {
-      active: 'quotes', title: 'Custom Quotes', flash: req.query.msg || '',
-      intro: 'Orders that need a price from you. Send a quote with the exact scope; the customer accepts online, which locks the price and creates the payment link.',
-      formHtml: `<p>Show: ${onlyRequests ? '<a href="/admin/quotes">all open quotes</a> · <strong>only price requests to answer</strong>' : '<strong>all open quotes</strong> · <a href="/admin/quotes?stage=requested">only price requests to answer</a>'}</p>`,
+      active: 'quotes', title: 'Custom Quotes', flash: req.query.msg || '', stack: true,
+      intro: 'Orders that need a price from you. Send a quote with the exact scope; the customer accepts online, which locks the price. If they have not answered after 2 days, one friendly reminder goes out by itself (switch in Settings).',
+      formHtml: `<p>Show: ${tab('all', 'all open (' + all.length + ')')} · ${tab('requested', 'need your price (' + n('quote_requested') + ')')} · ${tab('waiting', 'waiting for the customer (' + n('quote_sent') + ')')}</p>`,
       cols: ['Order', 'Customer', 'Request', 'Status', 'Quote'],
-      rows: orders.map(o => [o.order_code, `${o.name || ''} ${o.phone || ''}`, `${o.art_type || ''} / ${o.size || ''} / faces ${o.faces_count || 1} / ${o.frame || 'No Frame'} — ${(o.notes || '').slice(0, 100)}`, o.quote_status,
+      rows: orders.map(o => [o.order_code, `${o.name || ''} ${o.phone || ''}`, `${o.art_type || ''} / ${o.size || ''} / faces ${o.faces_count || 1} / ${o.frame || 'No Frame'} — ${(o.notes || '').slice(0, 100)}`, statusText(o),
         o.quote_status === 'quote_requested' || o.quote_status === 'quote_sent'
           ? { html: `<form method="POST" action="/admin/orders/${o._id}/quote" style="display:flex;gap:4px;flex-wrap:wrap;">
               <input name="amount" placeholder="Price ₹" value="${o.quote ? Math.round(o.quote.amount_minor / 100) : ''}" required style="width:90px;padding:5px;">
               <input name="scope" placeholder="Exactly what is included (size, faces, frame, finish)" value="${escapeHtml((o.quote && o.quote.scope) || '')}" required minlength="10" style="min-width:220px;padding:5px;">
-              <input name="valid_days" value="7" style="width:50px;padding:5px;" title="Valid for (days)">
+              <label style="display:flex;align-items:center;gap:4px;font-size:0.85rem;color:var(--muted);">Valid for <input name="valid_days" value="7" inputmode="numeric" style="width:50px;padding:5px;"> days</label>
               <button class="btn btn-primary btn-sm">${o.quote_status === 'quote_sent' ? 'Re-send quote' : 'Send quote'}</button></form>` }
           : (o.quote ? `${inr(o.quote.amount_minor / 100)} (locked)` : '')])
     });
@@ -44,9 +61,11 @@ module.exports = function registerQuoteRoutes(app) {
     const scope = String(req.body.scope || '').trim().slice(0, 600);
     const validDays = Math.min(30, Math.max(1, parseInt(req.body.valid_days, 10) || 7));
     if (!(amount > 0) || scope.length < 10) return res.redirect('/admin/quotes?msg=' + encodeURIComponent('Enter a price and a clear scope (at least 10 characters).'));
-    const token = crypto.randomBytes(24).toString('hex');
+    // The link is made from a saved random value plus the site secret, so the 2-day reminder can carry the same link (services/quote-link.js).
+    const nonce = quoteLink.newNonce();
+    const token = quoteLink.tokenFor(order.id, nonce);
     const quote = {
-      amount_minor: amount * 100, scope,
+      nonce, amount_minor: amount * 100, scope,
       snapshot: { art_type: order.art_type, size: order.size, frame: order.frame || 'No Frame', faces_count: order.faces_count || 1, country: order.country || 'India', notes: order.notes || '' },
       token_hash: hashToken(token), sent_at: new Date().toISOString(), expires_at: new Date(Date.now() + validDays * 86400000).toISOString()
     };
