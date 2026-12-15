@@ -75,7 +75,7 @@
     </div>
 
     <div class="chart-row">
-      <div class="chart-card" id="order-sources" style="grid-column:1 / -1;">
+      <div class="chart-card" id="order-sources">
         <h2 style="font-size:1.1rem;">Where Orders Come From</h2>
         <% if (sources.rows.length) { %>
           <div class="chart-hbars">
@@ -83,7 +83,7 @@
               <div class="chart-hbar-row">
                 <div class="chart-hbar-label"><%= r.source %></div>
                 <div class="chart-hbar-track"><div class="chart-hbar-fill" style="width:<%= Math.round((r.count / sources.max) * 100) %>%;"></div></div>
-                <div class="chart-hbar-value"><%= r.count %> · <%= r.percent %>%</div>
+                <div class="chart-hbar-value" style="min-width:5.5em; text-align:right;"><%= r.count %> · <%= r.percent %>%</div>
               </div>
             <% }) %>
           </div>
@@ -97,6 +97,24 @@
           <% if (sources.before) { %><p style="color:var(--muted); font-size:0.85rem;"><%= sources.before %> older order<%= sources.before === 1 ? '' : 's' %> have no source saved.</p><% } %>
         <% } %>
         <p style="color:var(--muted); font-size:0.85rem;">Tip: put <b>?utm_source=instagram</b> at the end of the link in your Instagram bio (use facebook, whatsapp, youtube and so on for other places) and the order will show that name.</p>
+      </div>
+      <div class="chart-card" id="gift-orders">
+        <h2 style="font-size:1.1rem;">Gift Orders by Occasion</h2>
+        <% if (giftStats.rows.length) { %>
+          <div class="chart-hbars">
+            <% giftStats.rows.forEach(r => { %>
+              <div class="chart-hbar-row">
+                <div class="chart-hbar-label"><%= r.label %></div>
+                <div class="chart-hbar-track"><div class="chart-hbar-fill" style="width:<%= Math.round((r.count / giftStats.max) * 100) %>%;"></div></div>
+                <div class="chart-hbar-value" style="min-width:5.5em; text-align:right;"><%= r.count %> · <%= r.percent %>%</div>
+              </div>
+            <% }) %>
+          </div>
+          <p style="color:var(--muted); font-size:0.85rem; margin-top:10px;"><%= giftStats.giftOrders %> order<%= giftStats.giftOrders === 1 ? '' : 's' %> came through an occasion page or card (cancelled ones left out).</p>
+        <% } else { %>
+          <p style="color:var(--muted);">Nothing yet. From now on, when a customer starts from an occasion card on your home page, the order remembers which occasion it was.</p>
+        <% } %>
+        <p style="color:var(--muted); font-size:0.85rem;"><%= giftStats.messages %> order<%= giftStats.messages === 1 ? '' : 's' %> so far had a gift message to write on a card.</p>
       </div>
     </div>
   </div>
