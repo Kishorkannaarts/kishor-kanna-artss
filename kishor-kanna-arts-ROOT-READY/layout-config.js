@@ -82,7 +82,7 @@ function recommendedNav() {
   return [
     { type: 'link', label: 'Home', url: '/', children: [] },
     { type: 'shop', label: 'Art Collections', url: '/portfolio', children: [] },
-    { type: 'link', label: 'Custom Artwork', url: '/order', children: [] },
+    { type: 'link', label: 'Custom Artwork', url: CUSTOM_ARTWORK_PAGE, children: [] },
     { type: 'dropdown', label: 'Learn', url: '', children: [{ label: 'Art Courses & Academy', url: '/courses' }, { label: 'Workshops', url: '/workshops' }] },
     { type: 'link', label: 'Our Journey', url: '/about', children: [] },
     { type: 'dropdown', label: 'More', url: '', children: [
@@ -185,8 +185,16 @@ function readList(settings, key, sanitize, fallback) {
   return fallback();
 }
 
+// "Custom Artwork" has its own enquiry page (/custom-artwork). A menu saved when that link still pointed at the order form
+// (label "Custom Artwork", address /order) is shown with the new page instead; any other link is left exactly as it is.
+const CUSTOM_ARTWORK_PAGE = '/custom-artwork';
+const isCustomArtworkToOrder = (i) => !!i && String(i.label || '').trim().toLowerCase() === 'custom artwork' && /^\/order\/?$/i.test(String(i.url || '').trim());
 function getNav(settings) {
   const nav = readList(settings, 'nav_items_json', sanitizeNav, defaultNav);
+  nav.forEach((i) => {
+    if (isCustomArtworkToOrder(i)) i.url = CUSTOM_ARTWORK_PAGE;
+    if (Array.isArray(i.children)) i.children.forEach((c) => { if (isCustomArtworkToOrder(c)) c.url = CUSTOM_ARTWORK_PAGE; });
+  });
   if (settings && settings.courses_enabled === 'on' && !nav.some(i => i.url === '/courses' || (Array.isArray(i.children) && i.children.some(c => c && c.url === '/courses')))) {
     const moreIdx = nav.findIndex(i => i.type === 'dropdown');
     const courseItem = { type: 'link', label: 'Courses', url: '/courses', children: [] };
