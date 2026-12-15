@@ -207,6 +207,17 @@ function buildMessage(event, ctx) {
         `<p style="color:#555;font-size:13px;">Already paid? Please enter your UTR / reference number and a screenshot on the payment page so we can confirm it.${contact ? ' Questions? ' + esc(contact) : ''}</p>`, site);
       return { email: { subject: `Reminder: ${adv ? 'advance payment' : 'balance payment'} for order ${code}`, html }, whatsapp: null };
     }
+    // quote_reminder: ONE friendly nudge when a customer has not answered their quote after 2 days. Email only, not in EVENTS (its own switch is in
+    // Settings > Automatic reminders). It carries the same private link as the first quote email, the price, what is included and the last day.
+    case 'quote_reminder': {
+      const html = layout('Your quote is waiting for you', hello +
+        `<p>You asked us for a price for order <b>${esc(code)}</b>, and your quote is ready.</p>` +
+        `<table style="border-collapse:collapse;">${row('Price', inr(c.amountMinor))}${c.expiresText ? row('Valid until', c.expiresText) : ''}</table>` +
+        (c.scope ? `<p style="color:#555;font-size:14px;"><b>Included:</b> ${esc(c.scope)}</p>` : '') +
+        (c.quoteUrl ? button(c.quoteUrl, 'Review my quote') : '') +
+        `<p style="color:#555;font-size:13px;">You can accept it, or tell us you would like something different, on the same page. If you already answered, please ignore this email.</p>`, site);
+      return { email: { subject: `Your quote for order ${code} is waiting`, html }, whatsapp: null };
+    }
     // review_invite: one request for a review, a week after delivery. The words are the owner's own "review request" email template
     // (Admin > Email Templates), already filled in by the reminder job (c.subject, c.bodyHtml), plus a button to the review form.
     case 'review_invite': {
