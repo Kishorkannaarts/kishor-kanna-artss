@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Artwork | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script>
+<style>
+  .sg-filter { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 16px; }
+  .sg-filter a { padding:7px 14px; border-radius:999px; border:1px solid var(--border-strong); color:var(--text); text-decoration:none; font-size:.86rem; }
+  .sg-filter a.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .sg-card { display:grid; grid-template-columns:200px 1fr; gap:16px; padding:14px; border:1px solid var(--border); border-radius:10px; background:var(--panel); margin-bottom:14px; }
+  .sg-card img { width:100%; height:auto; border-radius:8px; display:block; background:var(--panel); }
+  .sg-meta { font-size:.84rem; color:var(--muted); line-height:1.5; }
+  .sg-fb { margin:8px 0; padding:8px 10px; border-left:3px solid var(--accent); font-size:.88rem; line-height:1.5; overflow-wrap:anywhere; }
+  .sg-card textarea { width:100%; box-sizing:border-box; min-height:64px; padding:9px 10px; border:1px solid var(--border-strong); border-radius:8px; background:var(--panel); color:var(--text); font:inherit; }
+  .sg-act { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .sg-act form { margin:0; }
+  .sg-act button { padding:8px 14px; min-height:38px; }
+  .sg-flash { padding:10px 14px; border-radius:8px; border:1px solid var(--border-strong); margin:0 0 14px; }
+  @media (max-width:640px) { .sg-card { grid-template-columns:1fr; } .sg-card img { max-height:320px; object-fit:contain; } }
+</style></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'student-gallery' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Student Artwork</h1></div>
+    <%- include('partials/page-help') %>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">
+      These sketches were sent by students who ticked <b>"you may show this on the website"</b>. Nothing is public until you press Show. A student can withdraw at any time and it disappears straight away.
+    </p>
+    <% if (msg) { %><div class="sg-flash"><%= msg %></div><% } %>
+    <div class="sg-filter">
+      <% [['waiting', 'Waiting for you'], ['live', 'Showing'], ['hidden', 'Not shown'], ['all', 'All']].forEach(function (f) { %>
+        <a href="/admin/student-gallery?filter=<%= f[0] %>" class="<%= filter === f[0] ? 'on' : '' %>"><%= f[1] %> (<%= counts[f[0]] %>)</a>
+      <% }) %>
+    </div>
+    <% rows.forEach(function (r) { %>
+      <div class="sg-card">
+        <a href="<%= r.url %>" target="_blank" rel="noopener"><img src="<%= typeof cld === 'function' ? cld(r.url, 'w_500,c_limit') : r.url %>" alt="Student sketch" loading="lazy"></a>
+        <div>
+          <div><b><%= r.student %></b> · <%= r.course_title %></div>
+          <div class="sg-meta">Will be shown as <b><%= r.shown_as %></b> · <%= r.state === 'live' ? 'Showing on the website' : (r.state === 'hidden' ? 'Not shown' : 'Waiting for you') %><% if (r.note) { %> · Student's note: <%= r.note %><% } %></div>
+          <% if (r.feedback) { %><div class="sg-fb"><b>Your private feedback:</b> <%= r.feedback %></div><% } %>
+          <form method="POST" action="/admin/student-gallery/approve">
+            <input type="hidden" name="id" value="<%= r.enrol_id %>"><input type="hidden" name="idx" value="<%= r.idx %>"><input type="hidden" name="at" value="<%= r.at %>"><input type="hidden" name="filter" value="<%= filter %>">
+            <label class="sg-meta" for="note-<%= r.enrol_id %>-<%= r.idx %>">Note shown under the picture (optional, up to 300 letters). Your private feedback is never shown unless you copy it here.</label>
+            <textarea id="note-<%= r.enrol_id %>-<%= r.idx %>" name="note" maxlength="300"><%= r.public_note %></textarea>
+            <div class="sg-act"><button class="btn btn-success btn-sm" type="submit"><%= r.state === 'live' ? 'Save note' : 'Show on website' %></button></div>
+          </form>
+          <% if (r.state !== 'hidden') { %>
+          <div class="sg-act">
+            <form method="POST" action="/admin/student-gallery/hide">
+              <input type="hidden" name="id" value="<%= r.enrol_id %>"><input type="hidden" name="idx" value="<%= r.idx %>"><input type="hidden" name="at" value="<%= r.at %>"><input type="hidden" name="filter" value="<%= filter %>">
+              <button class="btn btn-ghost btn-sm" type="submit"><%= r.state === 'live' ? 'Take off website' : 'Do not show' %></button>
+            </form>
+          </div>
+          <% } %>
+        </div>
+      </div>
+    <% }) %>
+    <% if (!rows.length) { %><p style="color:var(--muted);">Nothing here yet. Students see the tick box when they upload a sketch in their lessons.</p><% } %>
+  </div>
+</div>
+</body></html>
