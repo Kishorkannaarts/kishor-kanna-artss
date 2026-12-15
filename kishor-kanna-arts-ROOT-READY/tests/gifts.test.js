@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { boot } = require('./route-harness');
 
-const H = boot(['routes/public', 'routes/orders', 'routes/admin/core']);
+const H = boot(['routes/public', 'routes/orders', 'routes/admin/core', 'routes/admin/content']);
 const { mongo, call, mail, ADMIN } = H;
 const gifts = require('../services/gifts');
 const fakeDb = require('../db');
@@ -141,7 +141,7 @@ test('the occasion page view: well-formed, one h1, an Order button, breadcrumbs,
   const v = read('views/gift-occasion.ejs');
   assert.deepEqual(ejsProblems(v), []);
   assert.equal((v.match(/<h1\b/g) || []).length, 1);
-  assert.match(v, /href="<%= orderHref %>">Order a <%= occasion\.label %>/);
+  assert.match(v, /href="<%= orderHref %>">Order your <%= occasion\.label %>/);
   assert.match(v, /orderHref %>&amp;art_type=<%= encodeURIComponent\(st\.name\) %>/);
   assert.match(v, /partials\/breadcrumbs/);
   assert.match(v, /partials\/portfolio-grid/);
@@ -232,4 +232,120 @@ test('Analytics shows gift orders by occasion next to where orders come from', a
   assert.match(v, /id="gift-orders"/);
   assert.doesNotMatch(v, /id="order-sources" style="grid-column/, 'the two cards sit side by side, no empty half');
   assert.deepEqual(ejsProblems(v), []);
+});
+
+// ---------------------------------------------------------------- photos ticked for an occasion (Admin > Portfolio Photos)
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+const png = () => ({ buffer: PNG, mimetype: 'image/png', originalname: 'x.png' });
+const LOCALS = { artTypes: ['Graphite Pencil Art', 'Charcoal Art', 'Watercolour Art'], sizes: ['A4', 'A3'] };
+
+test('ticked occasions: only names on the homepage list are kept, once each, in homepage order; a plain text value works too', () => {
+  assert.deepEqual(gifts.cleanTags(['wedding', 'Anniversary', 'Free iPhone', 'WEDDING'], OCCASIONS), ['Anniversary', 'Wedding']);
+  assert.deepEqual(gifts.cleanTags('baby', OCCASIONS), ['Baby']);
+  assert.deepEqual(gifts.cleanTags(undefined, OCCASIONS), []);
+  assert.deepEqual(gifts.cleanTags(['<script>'], OCCASIONS), []);
+  assert.equal(gifts.hasTag({ occasion_tags: ['Wedding'] }, 'wedding'), true);
+  assert.equal(gifts.hasTag({ occasion_tags: ['Wedding'] }, 'Baby'), false);
+  assert.equal(gifts.hasTag({}, 'Baby'), false);
+  assert.equal(gifts.hasTag(null, 'Baby'), false);
+  assert.equal(gifts.hasTag({ occasion_tags: ['Wedding'] }, ''), false);
+});
+
+test('own text for an occasion page: one clean line of at most 160 characters; blank uses our line', () => {
+  assert.equal(gifts.pickLine('Anniversary', ''), gifts.lineFor('Anniversary'));
+  assert.equal(gifts.pickLine('Anniversary', '   '), gifts.lineFor('Anniversary'));
+  assert.equal(gifts.pickLine('Anniversary', 'Our  own\ntext'), 'Our own text');
+  assert.equal(gifts.pickLine('Anniversary', 'x'.repeat(400)).length, 160);
+});
+
+test('home card picture: the newest photo ticked for an occasion; none ticked = no picture (the emoji stays)', () => {
+  const photos = [
+    { image_url: 'new-wedding.jpg', occasion_tags: ['Wedding'] },
+    { image_url: 'old-wedding.jpg', occasion_tags: ['Wedding', 'Anniversary'] },
+    { image_url: '', occasion_tags: ['Baby'] },
+    { image_url: 'plain.jpg' }
+  ];
+  assert.deepEqual(gifts.coversFor(OCCASIONS, photos), { Anniversary: 'old-wedding.jpg', Wedding: 'new-wedding.jpg' });
+  assert.deepEqual(gifts.coversFor(OCCASIONS, []), {});
+});
+
+function tagPhoto(n, cat, tags) { return { _id: 'dddddddddddddddddddddd' + String(10 + n), title: 'Ph' + n, category: cat, size: 'A4', image_url: 'https://img.example/ph' + n + '.jpg', occasion_tags: tags, created_at: new Date(2026, 2, 1 + n) }; }
+
+test('an occasion page with a whole row of ticked photos shows only those, with a heading that says so', async () => {
+  seed(); mongo.all('portfolio_items').length = 0;
+  for (let i = 0; i < 5; i += 1) mongo.all('portfolio_items').push(tagPhoto(i, 'Charcoal Art', ['Anniversary']));
+  mongo.all('portfolio_items').push(tagPhoto(9, 'Graphite Pencil Art', ['Graduation']));
+  const d = (await call('GET /gifts/:slug', { params: { slug: 'anniversary' } })).rendered.data;
+  assert.equal(d.taggedOnly, true);
+  assert.equal(d.cards.length, 4, 'whole row');
+  assert.ok(d.cards.every(c => /^Ph[0-4]$/.test(c.title)), 'only the ticked ones: ' + d.cards.map(c => c.title));
+  assert.equal(d.totalCards, 5);
+  const grad = (await call('GET /gifts/:slug', { params: { slug: 'graduation' } })).rendered.data;
+  assert.equal(grad.taggedOnly, false, 'one ticked photo is not a whole row');
+  assert.equal(grad.cards[0].title, 'Ph9', 'it leads');
+  assert.ok(grad.cards.length >= 1);
+});
+
+test('with only a few ticked photos they lead and the rest of our work fills the row', async () => {
+  seed(); mongo.all('portfolio_items').length = 0;
+  mongo.all('portfolio_items').push(tagPhoto(1, 'Graphite Pencil Art', ['Wedding']), tagPhoto(2, 'Charcoal Art', []), tagPhoto(3, 'Charcoal Art', undefined), tagPhoto(4, 'Charcoal Art', ['Baby']));
+  const d = (await call('GET /gifts/:slug', { params: { slug: 'wedding' } })).rendered.data;
+  assert.equal(d.taggedOnly, false);
+  assert.equal(d.cards[0].title, 'Ph1');
+  assert.ok(d.cards.length >= 4 && d.cards.length % 4 === 0);
+});
+
+test('art styles that have a photo ticked for the occasion are listed first; the rest keep their order', async () => {
+  seed(); mongo.all('portfolio_items').length = 0;
+  mongo.all('portfolio_items').push(tagPhoto(1, 'Blood Art', ['Baby']), tagPhoto(2, 'canvas art', ['Baby']));
+  const d = (await call('GET /gifts/:slug', { params: { slug: 'baby' } })).rendered.data;
+  assert.deepEqual(d.styles.map(s => s.name), ['Canvas Art', 'Blood Art', 'Graphite Pencil Art', 'Charcoal Art', 'Watercolour Art']);
+  const plain = (await call('GET /gifts/:slug', { params: { slug: 'wedding' } })).rendered.data;
+  assert.deepEqual(plain.styles.map(s => s.name), ['Graphite Pencil Art', 'Charcoal Art', 'Watercolour Art', 'Canvas Art', 'Blood Art']);
+});
+
+test('the owner\'s own text replaces our line on that page', async () => {
+  seed();
+  const saved = fakeDb.getOccasions;
+  fakeDb.getOccasions = async () => OCCASIONS.map((o) => (o.name === 'Wedding' ? Object.assign({ line: 'Our own wedding words.' }, o) : o));
+  try {
+    assert.equal((await call('GET /gifts/:slug', { params: { slug: 'wedding' } })).rendered.data.occasion.line, 'Our own wedding words.');
+    assert.equal((await call('GET /gifts/:slug', { params: { slug: 'birthday' } })).rendered.data.occasion.line, gifts.lineFor('Birthday'));
+  } finally { fakeDb.getOccasions = saved; }
+});
+
+test('admin: tick occasions when adding photos; an edit changes them; an old open page without the tick boxes leaves them alone', async () => {
+  seed(); mongo.all('portfolio_items').length = 0;
+  let r = await call('POST /admin/portfolio-photos/add', { session: ADMIN, locals: LOCALS, files: [png(), png()], body: { category: 'Charcoal Art', size: 'A4', occasion_tags: ['wedding', 'Anniversary', 'Free iPhone'] } });
+  assert.match(r.redirected, /msg=2%20photos%20added/);
+  assert.deepEqual(mongo.all('portfolio_items').map(p => p.occasion_tags), [['Anniversary', 'Wedding'], ['Anniversary', 'Wedding']]);
+  r = await call('POST /admin/portfolio-photos/add', { session: ADMIN, locals: LOCALS, files: [png()], body: { category: 'Charcoal Art', size: 'A4' } });
+  assert.deepEqual(mongo.all('portfolio_items')[2].occasion_tags, [], 'none ticked = an empty list');
+  const id = mongo.all('portfolio_items')[0]._id;
+  r = await call('POST /admin/portfolio-photos/:id/update', { session: ADMIN, locals: LOCALS, params: { id }, body: { title: 'New', category: 'Charcoal Art', size: 'A4', occasion_form: '1', occasion_tags: 'baby' } });
+  assert.match(r.redirected, /msg=Saved/);
+  assert.deepEqual(mongo.all('portfolio_items')[0].occasion_tags, ['Baby']);
+  r = await call('POST /admin/portfolio-photos/:id/update', { session: ADMIN, locals: LOCALS, params: { id }, body: { title: 'Newer', category: 'Charcoal Art', size: 'A4' } });
+  assert.equal(mongo.all('portfolio_items')[0].title, 'Newer');
+  assert.deepEqual(mongo.all('portfolio_items')[0].occasion_tags, ['Baby'], 'an old page without the tick boxes must not clear them');
+  r = await call('POST /admin/portfolio-photos/:id/update', { session: ADMIN, locals: LOCALS, params: { id }, body: { title: 'Newer', category: 'Charcoal Art', size: 'A4', occasion_form: '1' } });
+  assert.deepEqual(mongo.all('portfolio_items')[0].occasion_tags, [], 'form sent with nothing ticked = cleared');
+  const list = (await call('GET /admin/portfolio-photos', { session: ADMIN, locals: LOCALS })).rendered;
+  assert.deepEqual(list.data.occasions.map(o => o.name), OCCASIONS.map(o => o.name));
+});
+
+test('the admin photo page has tick boxes (add and each photo) and the home card shows a ticked photo as its picture', () => {
+  const v = read('views/admin/portfolio-photos.ejs');
+  assert.equal((v.match(/name="occasion_tags"/g) || []).length, 2);
+  assert.match(v, /name="occasion_form" value="1"/);
+  assert.deepEqual(ejsProblems(v), []);
+  const card = read('views/partials/home/occasions.ejs');
+  assert.match(card, /if \(o\.cover\)/);
+  assert.match(card, /<span class="ic"><%= o\.emoji %><\/span>/, 'the emoji stays when no photo is ticked');
+  assert.deepEqual(ejsProblems(card), []);
+  const hc = read('views/admin/homepage-content.ejs');
+  assert.match(hc, /name="occ<%= i %>_line" maxlength="160"/);
+  assert.deepEqual(ejsProblems(hc), []);
+  assert.match(read('views/gift-occasion.ejs'), /href="\/our-portfolio">Explore our full portfolio/);
+  assert.doesNotMatch(read('views/gift-occasion.ejs'), /in the Shop/);
 });

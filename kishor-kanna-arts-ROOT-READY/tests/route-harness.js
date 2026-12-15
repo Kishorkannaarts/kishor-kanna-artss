@@ -54,18 +54,18 @@ function boot(routeFiles) {
   routeFiles.forEach((f) => require('../' + f)(app));
 
   // Plays one request through the same chain server.js builds: token given to the session, global check, then the route.
-  async function call(key, { params = {}, body = {}, query = {}, session = {}, headers = {}, file = null, token = 'tok' } = {}) {
+  async function call(key, { params = {}, body = {}, query = {}, session = {}, headers = {}, file = null, files = null, locals = {}, token = 'tok' } = {}) {
     const chain = routes[key];
     assert.ok(chain, 'route registered: ' + key);
     const [method, path] = key.split(' ');
     const req = {
-      method, path, originalUrl: path, get: (h) => ({ host: 'shop.test' }[String(h).toLowerCase()]), protocol: 'https', params, query, file, headers: Object.assign({}, headers), ip: '1.1.1.1',
+      method, path, originalUrl: path, get: (h) => ({ host: 'shop.test' }[String(h).toLowerCase()]), protocol: 'https', params, query, file, files, headers: Object.assign({}, headers), ip: '1.1.1.1',
       body: token ? Object.assign({ _csrf: token }, body) : Object.assign({}, body),
       session: Object.assign({ csrfToken: 'tok' }, session)
     };
     const out = { rendered: null, redirected: null, status: 200, sent: null, json: null, headers: {} };   // headers: what the route put on the response
     const res = {
-      locals: { siteUrl: 'https://shop.test', pricingCfg: pricing.normalizeConfig({}), settings: new Proxy({ site_name: 'KKA' }, { get: (t, k) => (k in t ? t[k] : 'Hello {name} {order_code}') }) },
+      locals: Object.assign({ siteUrl: 'https://shop.test', pricingCfg: pricing.normalizeConfig({}), settings: new Proxy({ site_name: 'KKA' }, { get: (t, k) => (k in t ? t[k] : 'Hello {name} {order_code}') }) }, locals),
       render(v, d) { out.rendered = { view: v, data: d }; return res; }, redirect(a, b) { out.redirected = typeof a === 'number' ? b : a; return res; },
       status(s) { out.status = s; return res; }, send(t) { out.sent = t; return res; }, json(o) { out.json = o; return res; },
       set(a, b) { if (a && typeof a === 'object') Object.keys(a).forEach((k) => { out.headers[k.toLowerCase()] = a[k]; }); else if (a) out.headers[String(a).toLowerCase()] = b; return res; },
