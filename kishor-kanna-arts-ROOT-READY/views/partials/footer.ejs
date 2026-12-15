@@ -31,7 +31,7 @@
   .social-icons svg { width: 18px; height: 18px; }
 </style>
 
-<% const _fc = homeConfig.getFooter(settings); const _svcs = (artTypes && artTypes.length) ? artTypes.slice(0, 7) : ['Pencil Portraits','Couple Portraits','Family Portraits','Pet Portraits','Wedding Portraits','Colour Portraits']; %>
+<% const _fc = homeConfig.getFooter(settings); const _svcs = (artTypes && artTypes.length) ? artTypes.slice(0, 7) : ['Graphite Portraits','Charcoal Portraits','Watercolour Portraits','Canvas Paintings','Blood Art']; %>
 <%
   // The home page can carry its own newsletter signup (Admin > Homepage Builder > Newsletter signup). When it does, the footer leaves
   // its signup out on that page, so a visitor is never asked for the same email twice on one page.
@@ -58,7 +58,7 @@
     </div>
     <div class="kk-f-col">
       <h4>Our Services</h4>
-      <% _svcs.forEach(function (cat) { %><a href="/portfolio?category=<%= encodeURIComponent(cat) %>"><%= cat %></a><% }) %>
+      <% _svcs.forEach(function (cat) { %><a href="/art/<%= String(cat).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') %>"><%= cat %></a><% }) %>
     </div>
     <div class="kk-f-col kk-contact">
       <h4>Need Help?</h4>
