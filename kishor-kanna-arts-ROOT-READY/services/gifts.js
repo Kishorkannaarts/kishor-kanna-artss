@@ -35,6 +35,39 @@ function cleanOccasion(raw, known) {
   return hit ? String(hit.name).trim() : '';
 }
 
+// The owner's own short text for an occasion page (Admin > Homepage Content). One plain line, at most 160 characters; empty = use our line.
+const LINE_MAX = 160;
+const cleanLine = (raw) => String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LINE_MAX);
+const pickLine = (name, custom) => cleanLine(custom) || lineFor(name);
+
+// Tick boxes on a Portfolio photo: keep only occasions that are on the homepage list, once each, in the homepage order.
+// (The form sends one name as text and several as a list.)
+function cleanTags(raw, known) {
+  const want = new Set((Array.isArray(raw) ? raw : [raw]).map((x) => String(x == null ? '' : x).trim().toLowerCase()).filter(Boolean));
+  const out = [];
+  (Array.isArray(known) ? known : []).forEach((o) => {
+    const n = o && String(o.name || '').trim();
+    if (n && want.has(n.toLowerCase()) && !out.includes(n)) out.push(n);
+  });
+  return out;
+}
+
+// Is this photo ticked for this occasion? (Names are compared without caring about capitals.)
+function hasTag(item, name) {
+  const want = String(name || '').trim().toLowerCase();
+  return !!want && !!item && Array.isArray(item.occasion_tags) && item.occasion_tags.some((t) => String(t || '').trim().toLowerCase() === want);
+}
+
+// The first ticked photo of each occasion becomes the picture on its home card. Newest first, so pass the photos newest first.
+function coversFor(occasions, photos) {
+  const out = {};
+  (occasions || []).forEach((o) => {
+    const hit = (photos || []).find((p) => p && p.image_url && hasTag(p, o.name));
+    if (hit) out[o.name] = hit.image_url;
+  });
+  return out;
+}
+
 // The message for the card: one line of plain text, at most 300 characters.
 function cleanMessage(raw) {
   return String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MESSAGE_MAX);
@@ -65,4 +98,4 @@ async function pickOccasion(raw, db) {
   return cleanOccasion(raw, list);
 }
 
-module.exports = { MESSAGE_MAX, lineFor, labelFor, cleanOccasion, cleanMessage, summarize, pickOccasion };
+module.exports = { MESSAGE_MAX, LINE_MAX, lineFor, pickLine, cleanLine, labelFor, cleanOccasion, cleanMessage, cleanTags, hasTag, coversFor, summarize, pickOccasion };
