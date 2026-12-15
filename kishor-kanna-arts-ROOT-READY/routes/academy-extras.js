@@ -75,6 +75,62 @@ module.exports = function registerAcademyExtras(app) {
     res.redirect('/admin/course-reviews?filter=' + (REVIEW_FILTERS.includes(req.body.filter) ? req.body.filter : 'pending'));
   }));
 
+  // ======================= Admin: student artwork shown on the website =======================
+  // Only sketches whose student ticked "you may show this" appear here. Nothing is public until you approve it; hiding it, or the
+  // student withdrawing, takes it off the website straight away. The note under the picture is yours (it is not the private feedback).
+  const GALLERY_FILTERS = ['waiting', 'live', 'hidden', 'all'];
+  const galleryBack = (filter, text) => '/admin/student-gallery?filter=' + (GALLERY_FILTERS.includes(filter) ? filter : 'waiting') + (text ? '&msg=' + encodeURIComponent(text) : '');
+  app.get('/admin/student-gallery', requireAdmin, ah(async (req, res) => {
+    const filter = GALLERY_FILTERS.includes(req.query.filter) ? req.query.filter : 'waiting';
+    const enrols = db.normalize(await db.find('course_enrollments', { status: 'paid' }, { created_at: -1 }));
+    const customers = Object.fromEntries(db.normalize(await db.find('customers', {})).map(c => [String(c.id), c]));
+    const courses = Object.fromEntries(db.normalize(await db.find('courses', {})).map(c => [String(c.id), c]));
+    const all = [];
+    enrols.forEach(e => (e.submissions || []).forEach((sb, idx) => {
+      const state = courseAccess.shareState(sb);
+      if (state === 'off') return;
+      const cust = customers[String(e.customer_id)];
+      all.push({ enrol_id: String(e.id), idx, at: sb.created_at, url: sb.url, note: sb.note || '', state, share_at: sb.share_at || sb.created_at || '',
+        student: cust ? cust.name : 'Student', shown_as: courseAccess.REVIEW_NAME(cust && cust.name), course_title: (courses[String(e.course_id)] || {}).title || 'Deleted course',
+        feedback: (sb.feedback && sb.feedback.text) || '' });
+    }));
+    all.sort((a, b) => String(b.share_at).localeCompare(String(a.share_at)));
+    const counts = { waiting: 0, live: 0, hidden: 0, all: all.length };
+    all.forEach(r => { counts[r.state] += 1; });
+    const live = db.normalize(await db.find('student_works', { status: 'live' }));
+    const noteOf = Object.fromEntries(live.map(w => [w.key, w.note || '']));
+    const rows = all.filter(r => filter === 'all' || r.state === filter).map(r => ({ ...r, public_note: noteOf[courseAccess.workKey(r.enrol_id, r.at)] || '' }));   // never pre-filled from the private feedback
+    res.render('admin/student-gallery', { rows, filter, counts, msg: String(req.query.msg || '').slice(0, 200) });
+  }));
+  const findShared = async (req) => {
+    const enrol = await db.findById('course_enrollments', String(req.body.id || ''));
+    const i = parseInt(req.body.idx, 10);
+    const sb = enrol && Array.isArray(enrol.submissions) && Number.isInteger(i) ? enrol.submissions[i] : null;
+    return sb && sb.created_at === req.body.at && sb.share === true ? { enrol, sb, i } : null;
+  };
+  app.post('/admin/student-gallery/approve', requireAdmin, ah(async (req, res) => {
+    const hit = await findShared(req);
+    if (!hit) return res.redirect(galleryBack(req.body.filter, 'That sketch could not be found, or the student no longer allows showing it.'));
+    const { enrol, sb, i } = hit;
+    const customer = await db.findById('customers', enrol.customer_id);
+    const fields = { key: courseAccess.workKey(enrol._id, sb.created_at), enrollment_id: String(enrol._id), customer_id: String(enrol.customer_id), course_id: String(enrol.course_id),
+      image_url: sb.url, student_name: courseAccess.REVIEW_NAME(customer && customer.name), note: String(req.body.note || '').trim().slice(0, 300), status: 'live', approved_at: new Date().toISOString() };
+    const mine = await db.findOne('student_works', { key: fields.key });
+    if (mine) await db.updateById('student_works', String(mine._id), fields); else await db.insertOne('student_works', fields);
+    const mdb = await db.getDB();
+    await mdb.collection('course_enrollments').updateOne({ _id: enrol._id }, { $set: { [`submissions.${i}.show`]: true, [`submissions.${i}.hidden`]: false } });
+    res.redirect(galleryBack(req.body.filter, 'Now showing on the website.'));
+  }));
+  app.post('/admin/student-gallery/hide', requireAdmin, ah(async (req, res) => {
+    const hit = await findShared(req);
+    if (!hit) return res.redirect(galleryBack(req.body.filter, 'That sketch could not be found, or the student no longer allows showing it.'));
+    const { enrol, sb, i } = hit;
+    await courseAccess.removeStudentWork(enrol._id, sb.created_at);
+    const mdb = await db.getDB();
+    await mdb.collection('course_enrollments').updateOne({ _id: enrol._id }, { $set: { [`submissions.${i}.show`]: false, [`submissions.${i}.hidden`]: true } });
+    res.redirect(galleryBack(req.body.filter, 'Taken off the website.'));
+  }));
+
   // ======================= Admin: attendance for a live batch =======================
   const paidOfBatch = async (courseId, batchId) => {
     const rows = await db.find('course_enrollments', { course_id: String(courseId), batch_id: String(batchId), status: 'paid' }, { created_at: 1 });

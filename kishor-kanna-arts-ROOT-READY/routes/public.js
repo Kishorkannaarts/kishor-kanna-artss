@@ -225,7 +225,9 @@ module.exports = function registerPublicRoutes(app) {
     // Homepage "Art Courses & Academy" and "Upcoming workshops": filled only when Courses are on and something is published. Never stops the page.
     let academy = { journey: [], workshops: [], total: 0 };
     try { academy = await courseAccess.homeAcademy(res.locals.settings); } catch (e) { /* the two sections simply stay hidden */ }
-    res.render('index', { academy, featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions, howItWorks, portfolioStrip, portfolioTotal, portfolioLink, referBanner });
+    let students = { works: [], total: 0 };
+    try { students = await courseAccess.homeStudents(res.locals.settings); } catch (e) { /* the student artwork section simply stays hidden */ }
+    res.render('index', { academy, students, featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions, howItWorks, portfolioStrip, portfolioTotal, portfolioLink, referBanner });
   }));
 
   // The Portfolio page: a photo wall using the Portfolio photos (separate from the Shop photos). Price and size come from

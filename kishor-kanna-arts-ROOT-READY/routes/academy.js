@@ -160,7 +160,8 @@ module.exports = function registerAcademyRoutes(app) {
     };
     res.render('course-detail', {
       course, lessons, enrolled, loggedIn: !!sess(req), flash: req.query.msg || '', prefillCoupon: String(req.query.coupon || '').slice(0, 40),
-      progress, batches, myBatch, reviews: reviews.slice(0, 12), reviewStats: courseAccess.reviewSummary(reviews), showcase, expiredOn, instructor
+      progress, batches, myBatch, reviews: reviews.slice(0, 12), reviewStats: courseAccess.reviewSummary(reviews), showcase, expiredOn, instructor,
+      works: await courseAccess.studentWorks({ courseId: course.id, limit: 8 })
     });
   }));
 
@@ -362,7 +363,7 @@ module.exports = function registerAcademyRoutes(app) {
       myReview, canReview: !preview && !!enrollment && (prog.done >= 1 || lessons.length === 0),
       course, lessons, current, welcome: !!query.welcome, msg: query.msg || '',
       completed: prog.completed, done: prog.done, percent: prog.percent, certificateReady: prog.finished,
-      submissions, batch: b ? decorateBatch(db.normalize(b), 0, istToday()) : null,
+      submissions, shareState: courseAccess.shareState, batch: b ? decorateBatch(db.normalize(b), 0, istToday()) : null,
       preview: !!preview, base: preview ? `/admin/courses/${course.id}/preview` : `/learn/${course.slug}`
     };
   }
@@ -412,15 +413,44 @@ module.exports = function registerAcademyRoutes(app) {
     if (up.problem) return sketchProblem(req, res, up.problem);
     const url = up.url;
     const mdb = await db.getDB();
-    await mdb.collection('course_enrollments').updateOne({ _id: enrollment._id }, { $push: { submissions: {
-      url, note: String(req.body.note || '').trim().slice(0, 200), lesson_id: String(req.body.lesson_id || ''), created_at: new Date().toISOString()
-    } } });
+    const now = new Date().toISOString();
+    const agreed = req.body.share_ok === '1';   // the student ticked "you may show this on the website"
+    await mdb.collection('course_enrollments').updateOne({ _id: enrollment._id }, { $push: { submissions: Object.assign({
+      url, note: String(req.body.note || '').trim().slice(0, 200), lesson_id: String(req.body.lesson_id || ''), created_at: now
+    }, agreed ? { share: true, share_at: now } : {}) } });
     if (process.env.NOTIFY_EMAIL) {
       const customer = await db.findById('customers', sess(req));
-      mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: 'New student sketch submitted',
+      mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: agreed ? 'New student sketch submitted (the student allows showing it)' : 'New student sketch submitted',
         html: `<p><b>${escapeHtml(customer ? customer.name : 'A student')}</b> uploaded a practice sketch for <b>${escapeHtml(course.title)}</b>.</p><p><a href="${url}">View sketch</a> · <a href="${res.locals.siteUrl}/admin/course-students?filter=feedback">Reply with feedback</a></p>` });
     }
     res.redirect(`${back}?msg=sketchok#sketches`);
+  }));
+
+  // The student gives or withdraws permission to show one sketch on the website. It works even after the access period has
+  // ended, so permission can always be withdrawn. Giving it only asks the owner; nothing is public until the owner approves.
+  app.post('/learn/:slug/submissions/share', requireCustomer, ah(async (req, res, next) => {
+    const course = db.normalize(await db.findOne('courses', { slug: req.params.slug }));
+    if (!course) return next();
+    const back = `/learn/${course.slug}`;
+    const at = String(req.body.at || ''), i = parseInt(req.body.idx, 10), on = req.body.share === '1';
+    const mine = await db.find('course_enrollments', { customer_id: String(sess(req)), course_id: String(course.id), status: 'paid' });
+    const enrol = mine.find(e => Array.isArray(e.submissions) && Number.isInteger(i) && e.submissions[i] && e.submissions[i].created_at === at);
+    if (!enrol) return res.redirect(`${back}?msg=sketchgone#sketches`);
+    const sb = enrol.submissions[i];
+    const state = courseAccess.shareState(sb);
+    const mdb = await db.getDB();
+    if (on) {
+      if (state !== 'off') return res.redirect(`${back}?msg=shareon#sketches`);   // already given (or the owner decided): nothing changes
+      await mdb.collection('course_enrollments').updateOne({ _id: enrol._id }, { $set: { [`submissions.${i}.share`]: true, [`submissions.${i}.share_at`]: new Date().toISOString(), [`submissions.${i}.show`]: false, [`submissions.${i}.hidden`]: false } });
+      if (process.env.NOTIFY_EMAIL) {
+        mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: 'A student allows showing a sketch',
+          html: `<p>A student of <b>${escapeHtml(course.title)}</b> allows you to show a sketch on the website.</p><p>Look at it and approve it in Admin &rarr; Student Artwork: <a href="${res.locals.siteUrl}/admin/student-gallery">${res.locals.siteUrl}/admin/student-gallery</a></p>` }).catch(() => {});
+      }
+      return res.redirect(`${back}?msg=shareon#sketches`);
+    }
+    await mdb.collection('course_enrollments').updateOne({ _id: enrol._id }, { $set: { [`submissions.${i}.share`]: false, [`submissions.${i}.show`]: false, [`submissions.${i}.hidden`]: false } });
+    await courseAccess.removeStudentWork(enrol._id, sb.created_at);
+    res.redirect(`${back}?msg=shareoff#sketches`);
   }));
 
   // Printable certificate, only after every lesson is marked complete. It stays available after the access period ends.
@@ -736,6 +766,8 @@ module.exports = function registerAcademyRoutes(app) {
   }));
 
   app.post('/admin/course-students/:id/revoke', requireAdmin, ah(async (req, res) => {
+    // Removing a student also removes any of their work shown on the website.
+    for (const w of await db.find('student_works', { enrollment_id: String(req.params.id) })) await db.deleteById('student_works', String(w._id));
     await db.deleteById('course_enrollments', req.params.id);
     res.redirect('/admin/course-students?msg=' + encodeURIComponent('Access removed.'));
   }));
