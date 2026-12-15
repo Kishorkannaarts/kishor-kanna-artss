@@ -1,0 +1,48 @@
+<% pageTitle = 'Check a Certificate' %>
+<% pageDescription = 'Check that a course completion certificate from ' + settings.site_name + ' is real.' %>
+<%- include('partials/header') %>
+<style>
+  .vc-wrap { max-width:620px; margin:0 auto; padding:0 20px; }
+  .vc-form { display:flex; gap:10px; flex-wrap:wrap; margin:18px 0 6px; }
+  .vc-form input { flex:1 1 220px; min-width:0; padding:12px 14px; border:1.5px solid var(--border-color); border-radius:12px; font:inherit; text-transform:uppercase; letter-spacing:.04em; background:var(--bg-primary,#fff); color:inherit; }
+  .vc-form .btn { width:auto; margin:0; padding:12px 22px; }
+  .vc-card { margin-top:22px; padding:22px; border-radius:16px; border:1.5px solid var(--border-color); background:var(--bg-primary,#fff); }
+  .vc-card.ok { border-color:#2e7d32; }
+  .vc-card.bad { border-color:#b3261e; }
+  .vc-badge { display:inline-block; padding:4px 12px; border-radius:99px; font-weight:700; font-size:.85rem; }
+  .vc-card.ok .vc-badge { background:#e6f4e7; color:#1b5e20; }
+  .vc-card.bad .vc-badge { background:#fdeceb; color:#8c1d18; }
+  .vc-card dl { margin:16px 0 0; display:grid; grid-template-columns:max-content 1fr; gap:8px 16px; }
+  .vc-card dt { color:var(--text-secondary); font-size:.9rem; }
+  .vc-card dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
+  .vc-fine { margin-top:16px; font-size:.82rem; color:var(--text-secondary); }
+</style>
+<section class="section">
+  <div class="vc-wrap">
+    <h1 style="text-align:center;">Check a Certificate</h1>
+    <p class="sub" style="text-align:center;">Type the certificate ID printed on it (it looks like KKA-1A2B3C4D), or scan the QR code on the certificate.</p>
+    <form class="vc-form" action="/verify-certificate" method="GET">
+      <input type="text" name="number" value="<%= number %>" placeholder="KKA-XXXXXXXX" maxlength="20" autocomplete="off" required aria-label="Certificate ID">
+      <button class="btn btn-gold" type="submit">Check</button>
+    </form>
+    <% if (checked && cert) { %>
+      <div class="vc-card ok" role="status">
+        <span class="vc-badge">✓ This certificate is genuine</span>
+        <dl>
+          <dt>Awarded to</dt><dd><%= cert.student_name %></dd>
+          <dt>Course</dt><dd><%= cert.course_title %></dd>
+          <dt>Completed on</dt><dd><%= cert.completed_at ? new Date(cert.completed_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '' %></dd>
+          <dt>Certificate ID</dt><dd><%= cert.number %></dd>
+          <dt>Issued by</dt><dd><%= settings.site_name %></dd>
+        </dl>
+        <p class="vc-fine">This is a <%= settings.site_name %> course completion certificate. It is not a government-recognised qualification.</p>
+      </div>
+    <% } else if (checked) { %>
+      <div class="vc-card bad" role="status">
+        <span class="vc-badge">We could not find that certificate</span>
+        <p style="margin:12px 0 0;">Please check the ID and try again. If you think this is a mistake, contact us and we will look into it.</p>
+      </div>
+    <% } %>
+  </div>
+</section>
+<%- include('partials/footer') %>

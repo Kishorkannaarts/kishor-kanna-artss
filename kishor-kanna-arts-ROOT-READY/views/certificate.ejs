@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Certificate | <%= course.title %></title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Great+Vibes&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
   *{box-sizing:border-box} body{margin:0;background:#efe9e0;font-family:Inter,Arial,sans-serif;color:#221a16;display:flex;flex-direction:column;align-items:center;padding:20px}
   .bar{margin-bottom:14px;display:flex;gap:10px}
@@ -12,7 +12,14 @@
   .name{font-family:'Playfair Display',serif;font-size:clamp(24px,5.4vw,50px);color:#8a5a1e;border-bottom:1px solid #c9a24b;display:inline-block;padding:0 4%;margin:0 auto}
   p{margin:0;font-size:clamp(11px,1.9vw,17px);line-height:1.6}
   .course{font-family:'Playfair Display',serif;font-size:clamp(16px,3.2vw,28px);font-weight:500}
-  .foot{display:flex;justify-content:space-between;font-size:clamp(9px,1.4vw,12px);color:#7a6a58;margin-top:2%}
+  .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:3%;font-size:clamp(9px,1.4vw,12px);color:#7a6a58;margin-top:2%;text-align:left}
+  .foot .sig{flex:1;display:flex;flex-direction:column}
+  .sigtxt{font-family:'Great Vibes','Playfair Display',cursive;font-size:clamp(18px,3.6vw,34px);color:#221a16;line-height:1;border-bottom:1px solid #c9a24b;padding:0 6px 2px 0;align-self:flex-start;min-width:46%}
+  .siglbl{margin-top:4px}
+  .foot .meta{flex:1.3;display:flex;flex-direction:column;gap:2px;text-align:center}
+  .foot .qr{flex:1;display:flex;justify-content:flex-end}
+  .foot .qr svg{width:clamp(54px,10vw,92px);height:auto;border:1px solid #e3d6b8}
+  .fine{font-size:clamp(8px,1.2vw,11px);color:#8a7c6c;margin-top:1.5%}
   @media print{ body{background:#fff;padding:0} .bar{display:none} .cert{border-width:10px;max-width:none;width:100%;height:100vh;aspect-ratio:auto} @page{size:landscape;margin:8mm} }
 </style></head>
 <body>
@@ -24,7 +31,13 @@
     <div><span class="name"><%= student %></span></div>
     <p>for successfully completing every lesson of</p>
     <div class="course"><%= course.title %></div>
-    <div class="foot"><span>Date: <%= date %></span><span>Certificate ID: <%= certId %></span></div>
+    <% const _signer = typeof signer !== 'undefined' ? signer : '', _verify = typeof verifyUrl !== 'undefined' ? verifyUrl : '', _qr = typeof qrSvg !== 'undefined' ? qrSvg : ''; %>
+    <div class="foot">
+      <div class="sig"><% if (_signer) { %><span class="sigtxt"><%= _signer %></span><span class="siglbl"><%= typeof signerRole !== 'undefined' ? signerRole : '' %></span><% } %></div>
+      <div class="meta"><span>Date: <%= date %></span><span>Certificate ID: <%= certId %></span><% if (_verify) { %><span>Check it at <%= _verify.replace(/^https?:\/\//, '').split('/')[0] %>/verify-certificate</span><% } %></div>
+      <div class="qr"><%- _qr %></div>
+    </div>
+    <p class="fine"><%= settings.site_name %> course completion certificate. It is not a government-recognised qualification.</p>
   </div>
   <script>
     // The site's security settings block "onclick" written inside the button, so the button is wired here instead.

@@ -1,5 +1,5 @@
-<% pageTitle = course.title + ' | Studio Academy' %>
-<% pageDescription = course.summary || course.title %>
+<% pageTitle = course.meta_title || (course.title + ' | Studio Academy') %>
+<% pageDescription = course.meta_description || course.summary || course.title %>
 <% pageImage = course.thumbnail_url || undefined %>
 <%- include('partials/header') %>
 
@@ -110,6 +110,32 @@
     body:has(.cd-fixbar) { padding-bottom:68px; }
     body.cd-bar-on .float-stack { bottom:84px; }
   }
+  .cd-expired { margin:0 0 10px; padding:9px 12px; border-radius:10px; font-size:.88rem; line-height:1.45; background:var(--paper); border:1px solid var(--border-color); color:var(--text-primary); }
+  .cd-rate { margin:2px 0 8px; font-size:.92rem; color:var(--text-secondary); }
+  .cd-rate a { color:inherit; }
+  .cd-stars { color:var(--gold,#c99a3a); letter-spacing:.06em; }
+  .cd-stars .off { color:var(--border-color); }
+  .cd-facts { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; margin:0; }
+  .cd-facts > div { padding:10px 12px; border:1px solid var(--border-color); border-radius:12px; background:var(--bg-primary,#fff); min-width:0; }
+  .cd-facts dt { font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:var(--text-secondary); }
+  .cd-facts dd { margin:2px 0 0; font-weight:600; overflow-wrap:anywhere; }
+  .cd-teach { display:flex; gap:14px; align-items:flex-start; }
+  .cd-teach img { width:80px; height:80px; border-radius:50%; object-fit:cover; flex:none; border:2px solid var(--border-color); }
+  .cd-teach small { display:block; color:var(--text-secondary); margin-top:1px; }
+  .cd-teach p { margin:8px 0 0; color:var(--text-secondary); line-height:1.6; }
+  .cd-show { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .cd-show a { display:block; text-decoration:none; color:inherit; border:1px solid var(--border-color); border-radius:12px; overflow:hidden; background:var(--bg-primary,#fff); }
+  .cd-show img { display:block; width:100%; aspect-ratio:1/1; object-fit:cover; }
+  .cd-show span { display:block; padding:6px 8px; font-size:.78rem; color:var(--text-secondary); line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .cd-rev { padding:12px 14px; border:1px solid var(--border-color); border-radius:12px; margin-bottom:10px; background:var(--bg-primary,#fff); }
+  .cd-rev p { margin:6px 0 4px; line-height:1.55; overflow-wrap:anywhere; }
+  .cd-rev small { color:var(--text-secondary); }
+  .cd-faq { border:1px solid var(--border-color); border-radius:12px; padding:0 14px; margin-bottom:8px; background:var(--bg-primary,#fff); }
+  .cd-faq summary { cursor:pointer; padding:12px 0; font-weight:600; list-style:none; }
+  .cd-faq summary::-webkit-details-marker { display:none; }
+  .cd-faq summary::after { content:'+'; float:right; color:var(--text-secondary); }
+  .cd-faq[open] summary::after { content:'–'; }
+  .cd-faq p { margin:0 0 12px; color:var(--text-secondary); line-height:1.6; }
 </style>
 
 <section class="section">
@@ -122,7 +148,9 @@
           <% if (course.is_live) { %><span class="cd-chip live">Live class</span><% } %>
           <% if (course.level) { %><span class="cd-chip"><%= course.level %></span><% } %>
           <% if (course.track) { %><span class="cd-chip"><%= course.track %></span><% } %>
+          <% if (course.category) { %><span class="cd-chip"><%= course.category %></span><% } %>
         </div>
+        <% if (reviewStats.count) { %><p class="cd-rate"><span class="cd-stars" aria-hidden="true">★</span> <b><%= reviewStats.average.toFixed(1) %></b> <a href="#reviews">(<%= reviewStats.count %> student review<%= reviewStats.count === 1 ? '' : 's' %>)</a></p><% } %>
         <h1><%= course.title %></h1>
         <% if (course.summary) { %><p class="cd-sum"><%= course.summary %></p><% } %>
         <div class="cd-meta">
@@ -151,6 +179,7 @@
             <% if (myBatch) { %><p style="margin:10px 0 0; font-size:.9rem; color:var(--text-secondary);">Your batch: <b style="color:inherit;"><%= myBatch.title %></b><% if (myBatch.when) { %> · <%= myBatch.when %><% } %></p><% } %>
             <a class="btn" href="/learn/<%= course.slug %>"><%= progress && progress.done ? 'Continue Learning' : (course.is_live && !course.lesson_count ? 'View Class Details' : 'Start Learning') %></a>
           <% } else { %>
+            <% if (expiredOn) { %><p class="cd-expired">Your access to this course ended on <b><%= prettyDate(expiredOn) %></b>. Enrol again to continue where you stopped. Your progress is kept.</p><% } %>
             <% if (course.display_price) { %><div class="cd-pricebox"><span class="cd-price" id="cdPrice"><%= course.display_price %></span><span class="cd-was" id="cdWas" hidden></span></div><% } %>
             <% if (course.sellable) { %>
               <% if (loggedIn) { %>
@@ -204,7 +233,7 @@
               <% if (course.lesson_count) { %><li>🎬 Plus <%= course.lesson_count %> video lesson<%= course.lesson_count === 1 ? '' : 's' %> and class notes</li><% } %>
             <% } else { %>
               <li>🎬 <%= course.lesson_count %> video lesson<%= course.lesson_count === 1 ? '' : 's' %><% if (course.total_minutes) { %> · <%= fm(course.total_minutes) %><% } %></li>
-              <li>♾️ Watch anytime, at your own pace</li>
+              <li><%= course.lifetime ? '♾️' : '⏳' %> <%= course.access_text %> · watch at your own pace</li>
             <% } %>
             <li>🖌️ Share your practice sketches and get the artist's feedback</li>
             <% if (course.lesson_count) { %><li>🏆 Certificate when you finish every lesson</li><% } %>
@@ -221,6 +250,27 @@
         <% } %>
 
         <% if (course.description) { %><div class="cd-sec"><h2>About this course</h2><div class="cd-about"><%= course.description %></div></div><% } %>
+
+        <%
+          const facts = [
+            ['Level', course.level],
+            ['Format', (course.is_live ? 'Live class' : 'Recorded video lessons') + (course.track ? ' · ' + course.track : '')],
+            ['Art style', course.category],
+            ['Language', course.language],
+            ['Lessons', course.lesson_count ? course.lesson_count + ' lesson' + (course.lesson_count === 1 ? '' : 's') : ''],
+            ['Total time', course.total_minutes ? fm(course.total_minutes) : ''],
+            ['Access', course.access_text],
+            ['Certificate', course.lesson_count ? 'Yes, when you finish every lesson' : '']
+          ].filter(function (f) { return f[1]; });
+        %>
+        <div class="cd-sec"><h2>Course details</h2>
+          <dl class="cd-facts"><% facts.forEach(function (f) { %><div><dt><%= f[0] %></dt><dd><%= f[1] %></dd></div><% }) %></dl>
+        </div>
+        <% if (course.materials_list.length) { %>
+          <div class="cd-sec"><h2>What you will need</h2>
+            <ul class="cd-learn cd-need"><% course.materials_list.forEach(function (m) { %><li><%= m %></li><% }) %></ul>
+          </div>
+        <% } %>
 
         <% if (course.is_live) { %>
           <div class="cd-sec" id="batches"><h2>Upcoming batches</h2>
@@ -262,6 +312,43 @@
           <% }) %>
         </div>
         <% } %>
+
+        <% if (instructor.name) { %>
+          <div class="cd-sec"><h2>Your teacher</h2>
+            <div class="cd-teach">
+              <% if (instructor.photo) { %><img src="<%= pic(instructor.photo, 'c_fill,g_face,w_160,h_160') %>" alt="<%= instructor.name %>" width="80" height="80" loading="lazy"><% } %>
+              <div><b><%= instructor.name %></b><small><%= instructor.role %></small>
+                <% if (instructor.bio) { %><p><%= instructor.bio %></p><% } %></div>
+            </div>
+          </div>
+        <% } %>
+
+        <% if (showcase.length) { %>
+          <div class="cd-sec"><h2>Finished artwork by your teacher</h2>
+            <p class="cd-note" style="margin-top:-4px;">Every piece below was drawn by hand in the same <%= course.category.toLowerCase() %> style you will learn.</p>
+            <div class="cd-show">
+              <% showcase.forEach(function (a) { %><a href="<%= a.href %>"><img src="<%= pic(a.image, 'c_fill,g_auto,w_360,h_450') %>" alt="<%= a.title %>" loading="lazy"><span><%= a.title %></span></a><% }) %>
+            </div>
+          </div>
+        <% } %>
+
+        <% if (reviews.length) { %>
+          <div class="cd-sec" id="reviews"><h2>Student reviews · ★ <%= reviewStats.average.toFixed(1) %> (<%= reviewStats.count %>)</h2>
+            <% reviews.forEach(function (r) { %>
+              <div class="cd-rev">
+                <span class="cd-stars" role="img" aria-label="<%= r.rating %> out of 5"><%= '★'.repeat(r.rating) %><span class="off"><%= '★'.repeat(5 - r.rating) %></span></span>
+                <p><%= r.text %></p>
+                <small><%= r.name %> · Verified student</small>
+              </div>
+            <% }) %>
+          </div>
+        <% } %>
+
+        <% if (course.faqs.length) { %>
+          <div class="cd-sec" id="faqs"><h2>Questions students ask</h2>
+            <% course.faqs.forEach(function (f) { %><details class="cd-faq"><summary><%= f.q %></summary><p><%= f.a %></p></details><% }) %>
+          </div>
+        <% } %>
       </div>
     </div>
   </div>
@@ -287,6 +374,8 @@
   "name": course.title,
   "description": course.summary || course.description || course.title,
   "image": course.thumbnail_url || undefined,
+  "inLanguage": course.language || undefined,
+  "educationalLevel": (course.level && course.level !== 'All levels') ? course.level : undefined,
   "provider": { "@type": "Organization", "name": settings.site_name, "sameAs": siteUrl },
   "offers": course.buyable ? {
     "@type": "Offer",

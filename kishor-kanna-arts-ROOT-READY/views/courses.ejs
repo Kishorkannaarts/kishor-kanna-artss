@@ -26,6 +26,9 @@
   .ac-foot { display:flex; justify-content:space-between; align-items:center; margin-top:6px; padding-top:12px; border-top:1px solid var(--border-color); }
   .ac-price { font-weight:700; font-size:1.1rem; }
   .ac-meta { font-size:.82rem; color:var(--text-secondary); }
+  .ac-cats { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:0 0 20px; }
+  .ac-cats a { padding:7px 16px; min-height:36px; display:inline-flex; align-items:center; border:1px solid var(--border-color); border-radius:99px; text-decoration:none; font-size:.88rem; color:inherit; background:var(--bg-primary,#fff); }
+  .ac-cats a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   .ac-form-card { max-width:560px; margin:0 auto; text-align:center; }
   .ac-form { margin-top:22px; display:grid; gap:10px; text-align:left; }
   .ac-form input, .ac-form select { padding:13px 14px; border-radius:10px; border:1px solid var(--border-color); font:inherit; background:#fff; }
@@ -45,6 +48,13 @@
       <h1>Learn Art, Step by Step</h1>
       <p class="sub">Watch structured video lessons at your own pace, taught by the artist behind every portrait.</p>
     </div>
+    <% const cats = (typeof categories !== 'undefined' && categories) ? categories : []; const curCat = (typeof category !== 'undefined') ? category : ''; %>
+    <% if (cats.length > 1) { %>
+      <nav class="ac-cats" aria-label="Choose an art style">
+        <a href="/courses" class="<%= curCat ? '' : 'on' %>">All</a>
+        <% cats.forEach(function (ct) { %><a href="/courses?category=<%= encodeURIComponent(ct) %>" class="<%= curCat === ct ? 'on' : '' %>"><%= ct %></a><% }) %>
+      </nav>
+    <% } %>
     <div class="ac-grid">
       <% courses.forEach(c => {
            const nextBatch = c.is_live ? c.batches.find(b => b.upcoming && !b.closed) : null;
@@ -59,7 +69,7 @@
             <% if (mineMap[c.id]) { %><span class="ac-badge">✓ Enrolled<%= mineMap[c.id].percent ? ' · ' + mineMap[c.id].percent + '%' : '' %></span><% } %>
           </div>
           <div class="ac-body">
-            <div class="ac-chips"><% if (c.is_live) { %><span class="ac-chip live">Live class</span><% } %><% if (c.level) { %><span class="ac-chip"><%= c.level %></span><% } %></div>
+            <div class="ac-chips"><% if (c.is_live) { %><span class="ac-chip live">Live class</span><% } %><% if (c.level) { %><span class="ac-chip"><%= c.level %></span><% } %><% if (c.category) { %><span class="ac-chip"><%= c.category %></span><% } %></div>
             <h3><%= c.title %></h3>
             <% if (c.summary) { %><p class="ac-sum"><%= c.summary %></p><% } %>
             <% if (nextBatch) { %><p class="ac-next">📅 Next batch: <%= nextBatch.when || 'dates soon' %> · <%= nextBatch.mode_label %></p><% } %>

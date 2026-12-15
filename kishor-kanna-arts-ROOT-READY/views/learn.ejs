@@ -65,6 +65,14 @@
   .ln-fb b { font-size:.8rem; display:block; margin-bottom:2px; }
   .ln-fb p { white-space:pre-line; margin:0; }
   .ln-wait { display:inline-block; margin-top:8px; font-size:.76rem; padding:3px 10px; border-radius:999px; background:#f3efe9; color:var(--text-secondary); }
+  .ln-rl { margin:12px 0 2px; font-size:.88rem; color:var(--text-secondary); }
+  .ln-rate { margin:0 0 8px; display:flex; flex-direction:row-reverse; justify-content:flex-end; gap:2px; }
+  .ln-rate input { position:absolute; opacity:0; width:1px; height:1px; }
+  .ln-rate label { font-size:2rem; line-height:1; cursor:pointer; color:var(--border-color); padding:2px 3px; min-width:40px; min-height:40px; text-align:center; }
+  .ln-rate input:checked ~ label, .ln-rate label:hover, .ln-rate label:hover ~ label { color:var(--gold,#c99a3a); }
+  .ln-rate input:focus-visible + label { outline:2px solid var(--accent); border-radius:6px; }
+  .ln-rate .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  .ln-rform textarea { width:100%; padding:10px 12px; border:1.5px solid var(--border-color); border-radius:12px; font:inherit; background:var(--bg-primary,#fff); color:inherit; margin-bottom:10px; resize:vertical; }
 </style>
 
 <section class="section">
@@ -137,6 +145,7 @@
         </div>
         <aside class="ln-list">
           <div class="ln-prog"><b><%= done %> of <%= lessons.length %> lessons complete</b> (<%= percent %>%)<div class="ln-bar"><span style="width:<%= percent %>%"></span></div><% if (totalMin) { %><small style="color:var(--text-secondary);">Total time: <%= fm(totalMin) %></small><% } %></div>
+          <% if (typeof accessUntil !== 'undefined' && accessUntil) { %><p class="ln-meta" style="margin:0 0 10px;">⏳ Your access runs until <b style="color:inherit;"><%= prettyDate(accessUntil) %></b></p><% } %>
           <h3>Course lessons (<%= lessons.length %>)</h3>
           <% lessons.forEach((l, i) => { %>
             <a class="ln-item <%= l.id === current.id ? 'on' : '' %>" href="<%= base %>?lesson=<%= l.id %>"><span class="ln-num <%= completed.includes(l.id) ? 'done' : '' %>"><%= completed.includes(l.id) ? '✓' : i + 1 %></span><span><%= l.title %><% if (l.duration_min || (l.resources && l.resources.length)) { %><small><% if (l.duration_min) { %>⏱ <%= fm(l.duration_min) %><% } %><% if (l.duration_min && l.resources && l.resources.length) { %> · <% } %><% if (l.resources && l.resources.length) { %>📎 <%= l.resources.length %><% } %></small><% } %></span></a>
@@ -176,6 +185,25 @@
           <% }) %></div>
         <% } %>
       </div>
+
+      <% if (canReview) { %>
+      <div class="ln-sketch" id="review">
+        <h2>Rate this course</h2>
+        <p class="ln-note" style="margin:0;">Your honest review helps other students. It appears on the course page after the artist approves it, with your first name and last initial.</p>
+        <% if (msg === 'reviewok') { %><div class="ln-msg">Thank you! Your review was saved and will show on the course page once it is approved.</div><% } %>
+        <% if (msg === 'reviewbad') { %><div class="ln-msg warn">Please choose a star rating and write at least a few words (10 characters or more).</div><% } %>
+        <% if (msg === 'reviewearly') { %><div class="ln-msg warn">You can review the course after you finish your first lesson.</div><% } %>
+        <% if (myReview && !msg.startsWith('review')) { %><div class="ln-msg"><%= myReview.status === 'approved' ? 'Your review is live on the course page.' : (myReview.status === 'hidden' ? 'Your review is not shown on the course page.' : 'Your review is waiting for approval.') %> You can change it below.</div><% } %>
+        <form action="/learn/<%= course.slug %>/review" method="POST" class="ln-rform">
+          <p class="ln-rl" id="rtl">Your rating</p>
+          <div class="ln-rate" role="radiogroup" aria-labelledby="rtl">
+            <% for (var n = 5; n >= 1; n--) { %><input type="radio" name="rating" id="rt<%= n %>" value="<%= n %>" <%= myReview && Number(myReview.rating) === n ? 'checked' : '' %> required><label for="rt<%= n %>" title="<%= n %> star<%= n === 1 ? '' : 's' %>">★<span class="sr"><%= n %> star<%= n === 1 ? '' : 's' %></span></label><% } %>
+          </div>
+          <textarea name="text" rows="3" maxlength="600" required minlength="10" placeholder="What did you like? What did you learn?"><%= myReview ? myReview.text : '' %></textarea>
+          <button class="btn btn-gold" type="submit"><%= myReview ? 'Update My Review' : 'Send My Review' %></button>
+        </form>
+      </div>
+      <% } %>
     <% } %>
   </div>
 </section>
