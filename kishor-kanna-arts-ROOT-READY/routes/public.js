@@ -5,6 +5,7 @@ const originalsService = require('../services/originals');
 const courseAccess = require('../services/courses');
 const pricing = require('../services/pricing');
 const seoData = require('../services/seo-data');
+const gifts = require('../services/gifts');
 const mailer = require('../mailer');
 const referral = require('../referral');
 const refer = require('../services/refer');
@@ -70,6 +71,8 @@ module.exports = function registerPublicRoutes(app) {
       { loc: '/cancellation-policy', priority: '0.3', changefreq: 'yearly' },
       { loc: '/terms', priority: '0.3', changefreq: 'yearly' }
     ];
+    // One page per occasion (see /gifts/:slug).
+    try { (await db.getOccasions()).forEach(o => staticUrls.push({ loc: '/gifts/' + slugify(o.name), priority: '0.7', changefreq: 'weekly' })); } catch (e) { /* the sitemap still works without them */ }
     // One page per art style (see /art/:slug).
     try { (await db.getArtTypes()).forEach(t => staticUrls.push({ loc: '/art/' + slugify(t), priority: '0.8', changefreq: 'weekly' })); } catch (e) { /* the sitemap still works without them */ }
     if (res.locals.settings.courses_enabled) staticUrls.push({ loc: '/courses', priority: '0.6', changefreq: 'weekly' });
@@ -390,6 +393,44 @@ module.exports = function registerPublicRoutes(app) {
       others: artTypes.filter(t => t !== name).slice(0, 8).map(t => ({ name: t, slug: slugify(t) })),
       steps: (steps || []).slice(0, 4), orderHref: '/order?art_type=' + encodeURIComponent(name),
       courseHint: await courseHintFor(res, name)
+    });
+  }));
+
+  // Occasion pages: /gifts/anniversary, /gifts/birthday ... One per card of "Find the Perfect Gift for Every Occasion" (Admin > Homepage Content),
+  // so a renamed or new occasion gets its page by itself. Each page shows the real "from" price of every art style, the shop's own photos, and
+  // Order buttons that already carry the occasion (the order then remembers it, see services/gifts.js). Gifts are not a separate product: the
+  // order is the normal order form with the same price list.
+  app.get('/gifts', (req, res) => res.redirect(301, '/#occasions'));
+  app.get('/gifts/:slug', ah(async (req, res) => {
+    const want = String(req.params.slug || '').toLowerCase();
+    const occasions = await db.getOccasions();
+    const occ = occasions.find(o => slugify(o.name) === want);
+    if (!occ) return res.status(404).render('404');
+
+    const [artTypes, services, sizes, allArtworks, allPhotos] = await Promise.all([
+      db.getArtTypes(), getAllServices(), db.getSizes(), db.find('artworks', {}, { created_at: -1 }), db.find('portfolio_items', {}, { created_at: -1 })
+    ]);
+    const styles = artTypes.map(name => {
+      const service = pricing.core.findService(services, name);
+      let from = 0;
+      (sizes || []).forEach(sz => { const n = pricing.core.servicePrice(service, sz); if (n > 0 && (!from || n < from)) from = n; });
+      return { name, slug: slugify(name), from, image: (service && service.image) || '' };
+    });
+    const fromPrice = styles.reduce((m, st) => (st.from > 0 && (!m || st.from < m) ? st.from : m), 0);
+
+    // The shop's own finished work (Admin > Portfolio Photos first, then Shop artworks), in whole rows of 4, 8 at most.
+    const photos = withGridPrices(db.normalize(allPhotos), services).filter(p => p && p.image_url)
+      .map(p => ({ href: portfolioItemHref(p.id), image: p.image_url, title: p.title || p.category, category: p.category, size: p.size, price: p.price }));
+    const pieces = withGridPrices(db.normalize(allArtworks), services).filter(a => a && a.image)
+      .map(a => ({ href: '/portfolio/' + a.id, image: a.image, title: a.title || a.category, category: a.category, size: a.size, price: a.price, artwork_mode: a.artwork_mode, sold: !!a.sold }));
+    const cards = photos.concat(pieces);
+    const shown = cards.length < 4 ? cards.length : Math.min(8, cards.length - (cards.length % 4));
+
+    res.render('gift-occasion', {
+      occasion: { name: occ.name, emoji: occ.emoji, slug: slugify(occ.name), label: gifts.labelFor(occ.name), line: gifts.lineFor(occ.name) },
+      styles, fromPrice, cards: cards.slice(0, shown), totalCards: cards.length,
+      others: occasions.filter(o => o.name !== occ.name).map(o => ({ name: o.name, emoji: o.emoji, slug: slugify(o.name) })),
+      orderHref: '/order?occasion=' + encodeURIComponent(occ.name)
     });
   }));
 

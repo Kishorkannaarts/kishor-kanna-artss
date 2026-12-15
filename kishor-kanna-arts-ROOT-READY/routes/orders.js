@@ -11,6 +11,7 @@ const pricing = require('../services/pricing');
 const invoiceSvc = require('../services/invoice');
 const trackauth = require('../services/trackauth');
 const traffic = require('../services/traffic');
+const gifts = require('../services/gifts');
 const { orderCodeOf } = require('../services/pure');
 const { canonicalCountry } = require('../services/countries');
 const { inr } = require('../services/money');   // the notes saved on an order write money the same way as the website: ₹1,200
@@ -54,7 +55,8 @@ module.exports = function registerOrdersRoutes(app) {
     if (req.query.frame) old.frame = pricing.core.normalizeFrame(req.query.frame);
     if (req.query.faces && res.locals.pricingCfg.subjects[req.query.faces]) old.faces_count = req.query.faces;
     old.country = canonicalCountry(req.query.country) || 'India';
-    if (req.query.occasion) old.occasion = req.query.occasion;
+    // Only an occasion from the homepage list is kept (the occasion pages and cards send it here).
+    if (req.query.occasion) old.occasion = await gifts.pickOccasion(req.query.occasion, db);
     // Prefill contact + delivery address fields when they arrive as query params —
     // this is how "Use for New Order" on a saved address links here.
     ['name', 'phone', 'email', 'address_line', 'city', 'state', 'pincode'].forEach(f => {
@@ -125,6 +127,9 @@ module.exports = function registerOrdersRoutes(app) {
     let { name, phone, email, art_type, size, delivery_date, estimated_price, address_line, city, state, pincode, coupon_code, frame, occasion } = req.body;
     const pcfg = res.locals.pricingCfg;
     phone = cleanPhone(phone);
+    // Gifting: the occasion (only one from the homepage list) and the optional message for the card.
+    const occasionName = await gifts.pickOccasion(occasion, db);
+    const giftMessage = gifts.cleanMessage(req.body.gift_message);
     const country = canonicalCountry(req.body.country);
     // ---- Original artwork purchase: identity and price come from the DB, never the form ----
     let originalArtwork = null;
@@ -220,7 +225,8 @@ module.exports = function registerOrdersRoutes(app) {
     if (wantsCustom) extraNoteParts.push(`CUSTOM REQUIREMENTS${quote.customFee ? ` (+${inr(quote.customFee)})` : ' — please review before starting'}`);
     if (commissionRef) extraNoteParts.push(`Based on artwork: "${commissionRef.title}" (ID ${commissionRef.id})${basePriceOverride ? ` — artwork price ${inr(basePriceOverride)}` : ''}`);
     if (!originalArtwork && facesKey !== '1') extraNoteParts.push(`Faces: ${FACE_LABELS[facesKey]}`);
-    if (occasion) extraNoteParts.push(`Occasion: ${occasion}`);
+    if (occasionName) extraNoteParts.push(`Occasion: ${occasionName}`);
+    if (giftMessage) extraNoteParts.push(`GIFT MESSAGE — write it on a card: "${giftMessage}"`);
     if (!originalArtwork && !req.body.compressed_image_data && !req.file) extraNoteParts.push('NO REFERENCE PHOTO — ask the customer to send it');
     extraNoteParts.push(`Delivery to ${country} (${quote.shippingZone}: +${inr(quote.shippingCharge)})`);
     const notes = [extraNoteParts.join(' · '), req.body.notes].filter(Boolean).join(' — ');
@@ -237,7 +243,7 @@ module.exports = function registerOrdersRoutes(app) {
     // Commission orders are unlimited: any number of customers can order the same size, with any number of different photos.
     const photoKey = req.body.compressed_image_data ? String(req.body.compressed_image_data) : (req.file && req.file.buffer ? req.file.buffer : '');
     const fingerprint = crypto.createHash('sha256')
-      .update(JSON.stringify([art_type, size, frame, facesKey, wantsExpress, wantsCustom, delivery_date || '', req.body.notes || '', occasion || '',
+      .update(JSON.stringify([art_type, size, frame, facesKey, wantsExpress, wantsCustom, delivery_date || '', req.body.notes || '', occasionName || '', giftMessage,
         originalArtwork ? originalArtwork.id : (commissionRef ? commissionRef.id : ''), name, email, phone, address_line, city, state, pincode, country, coupon_code || '', req.body.use_wallet || '']))
       .update(photoKey).digest('hex').slice(0, 40);
     let checkoutToken = String(req.body.checkout_token || '').slice(0, 64) || null;
@@ -286,7 +292,7 @@ module.exports = function registerOrdersRoutes(app) {
     try {
     // The token field is only written when there is one: the database saves an empty field as null, and its unique index
     // would then refuse every later order that also has no token. Commission orders are unlimited.
-    const orderDoc = { ...(checkoutToken ? { checkout_token: checkoutToken } : {}), checkout_fingerprint: fingerprint, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null, traffic_source: traffic.snapshot(req) };
+    const orderDoc = { ...(checkoutToken ? { checkout_token: checkoutToken } : {}), checkout_fingerprint: fingerprint, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null, traffic_source: traffic.snapshot(req), occasion: occasionName || null, gift_message: giftMessage || null };
     try {
       newOrder = await db.insertOne('orders', orderDoc);
     } catch (first) {
