@@ -220,10 +220,12 @@ module.exports = function registerAdminCoreRoutes(app) {
     await db.setSetting('courses_enabled', req.body.courses_enabled === 'on' ? 'on' : 'off');
     // The two reminder switches are checkboxes too. The hidden marker says "this page had them", so an old page that is still open in a
     // browser tab can never switch them off by accident. (Reminders are on until the owner unticks them.)
-    if (req.body.auto_remind_form === '1') {
+    // "1" = a page that had the payment and review boxes (an older page still open in a tab); "2" = a page that also has the quote box.
+    if (req.body.auto_remind_form === '1' || req.body.auto_remind_form === '2') {
       await db.setSetting('auto_remind_payment', req.body.auto_remind_payment === 'on' ? 'on' : 'off');
       await db.setSetting('auto_remind_review', req.body.auto_remind_review === 'on' ? 'on' : 'off');
     }
+    if (req.body.auto_remind_form === '2') await db.setSetting('auto_remind_quote', req.body.auto_remind_quote === 'on' ? 'on' : 'off');
     const logoFile = req.files && req.files.logo && req.files.logo[0];
     const heroFile = req.files && req.files.hero_image && req.files.hero_image[0];
     const uploadedLogo = await uploadImage(logoFile, 'logo');

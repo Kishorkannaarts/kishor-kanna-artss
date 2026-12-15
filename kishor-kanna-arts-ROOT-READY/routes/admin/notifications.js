@@ -7,7 +7,7 @@ const STATUS_LABEL = { sent: 'Sent (accepted by service)', failed: 'Failed', not
 const EVENT_LABEL = { advance_instructions: 'Order confirmed + advance instructions', payment_submitted: 'Payment details received', payment_verified: 'Payment verified',
   payment_rejected: 'Payment rejected', production_started: 'Artwork production started', balance_request: 'Artwork completed + balance request',
   final_payment: 'Final payment confirmed', shipped: 'Order shipped', delivered: 'Order delivered', invoice: 'Invoice emailed',
-  payment_reminder: 'Payment reminder (automatic)', review_invite: 'Review request (automatic)' };
+  quote_reminder: 'Quote reminder (automatic)', payment_reminder: 'Payment reminder (automatic)', review_invite: 'Review request (automatic)' };
 
 // One row per message with its email and WhatsApp results side by side.
 function groupMessages(rows) {
