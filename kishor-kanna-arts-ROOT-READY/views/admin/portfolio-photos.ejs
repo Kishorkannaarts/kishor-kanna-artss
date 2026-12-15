@@ -40,6 +40,15 @@
         <input type="text" name="title" maxlength="80" placeholder="e.g. Baby Krishna &mdash; leave blank to show the art type">
         <small>All photos added together get the same art type, size and title. You can change each one afterwards.</small>
       </div>
+      <% if (occasions && occasions.length) { %>
+      <div class="form-group">
+        <label>Gift occasions this suits (optional &mdash; tick any)</label>
+        <div style="display:flex; flex-wrap:wrap; gap:6px 16px;">
+          <% occasions.forEach(o => { %><label style="display:inline-flex; align-items:center; gap:6px; margin:0; font-weight:400;"><input type="checkbox" name="occasion_tags" value="<%= o.name %>" style="width:auto; flex:none; margin:0; padding:0;"> <span><%= o.emoji %> <%= o.name %></span></label><% }) %>
+        </div>
+        <small>Each occasion's gift page shows its ticked photos first, and its home page card uses one as the picture.</small>
+      </div>
+      <% } %>
       <button class="btn btn-primary" type="submit">Add to Portfolio</button>
     </form>
 
@@ -65,6 +74,15 @@
                 <% sizes.forEach(z => { %><option value="<%= z %>" <%= String(z).toLowerCase() === String(it.size || '').toLowerCase() ? 'selected' : '' %>><%= z %></option><% }) %>
               </select>
             </div>
+            <% if (occasions && occasions.length) { %>
+            <input type="hidden" name="occasion_form" value="1">
+            <div style="margin-bottom:10px;">
+              <div style="font-size:.85rem; color:var(--muted); margin-bottom:4px;">Gift occasions</div>
+              <div style="display:flex; flex-wrap:wrap; gap:4px 12px;">
+                <% occasions.forEach(o => { var _on = Array.isArray(it.occasion_tags) && it.occasion_tags.some(t => String(t).toLowerCase() === String(o.name).toLowerCase()); %><label style="display:inline-flex; align-items:center; gap:5px; margin:0; font-size:.85rem; font-weight:400;"><input type="checkbox" name="occasion_tags" value="<%= o.name %>" <%= _on ? 'checked' : '' %> style="width:auto; flex:none; margin:0; padding:0;"> <span><%= o.emoji %> <%= o.name %></span></label><% }) %>
+              </div>
+            </div>
+            <% } %>
             <div style="font-size:.85rem; color:var(--muted); margin-bottom:10px;">
               Price shown: <strong style="color:var(--text);"><%= _p > 0 ? '₹' + _p.toLocaleString('en-IN') : 'none (no price for this size in Pricing)' %></strong>
             </div>
