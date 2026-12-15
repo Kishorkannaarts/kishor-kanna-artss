@@ -2,6 +2,7 @@
 const chatbot = require('../chatbot');
 const db = require('../db');
 const originalsService = require('../services/originals');
+const courseAccess = require('../services/courses');
 const pricing = require('../services/pricing');
 const mailer = require('../mailer');
 const referral = require('../referral');
@@ -15,6 +16,13 @@ module.exports = function registerPublicRoutes(app) {
   // worked out from the Pricing grid). It is the Order button on the photo's own page, never a button in the photo grid.
   const portfolioOrderHref = function (category, size) {
     return '/order?art_type=' + encodeURIComponent(category || '') + (size ? '&size=' + encodeURIComponent(size) : '');
+  };
+  // "Interested in learning this art style?": a published course of the same art style, or nothing. Never stops the page from opening.
+  const courseHintFor = async function (res, text) {
+    try {
+      if (!res.locals.settings || res.locals.settings.courses_enabled !== 'on') return null;
+      return await courseAccess.courseForArt(text);
+    } catch (e) { return null; }
   };
   // Tapping a Portfolio photo opens that photo's own page (/our-portfolio/<id>), which has the Order button.
   const portfolioItemHref = function (id) { return '/our-portfolio/' + encodeURIComponent(String(id)); };
@@ -234,7 +242,7 @@ module.exports = function registerPublicRoutes(app) {
     const item = withGridPrices(found, services);
     const more = withGridPrices(db.normalize(rawMore).filter(function (p) { return p && p.image_url && p.id !== item.id; }), services)
       .slice(0, 4).map(function (p) { return Object.assign({}, p, { href: portfolioItemHref(p.id) }); });
-    res.render('our-portfolio-item', { item, orderHref: portfolioOrderHref(item.category, item.size), more });
+    res.render('our-portfolio-item', { item, orderHref: portfolioOrderHref(item.category, item.size), more, courseHint: await courseHintFor(res, item.category) });
   }));
 
   app.get('/portfolio', ah(async (req, res) => {
@@ -315,7 +323,7 @@ module.exports = function registerPublicRoutes(app) {
     const reserved = pub.artwork_mode === 'original' && originalsService.statusOf(pub) === 'reserved';
     const reservedUntil = reserved ? (pub.reserved_until || null) : null;
     delete pub.reserved_by_order; delete pub.reserved_until; delete pub.reserved_at; delete pub.sold_to_order;
-    res.render('artwork-detail', { artwork: pub, reserved, reservedUntil, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40) });
+    res.render('artwork-detail', { artwork: pub, reserved, reservedUntil, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40), courseHint: await courseHintFor(res, pub.category) });
   }));
 
   // Retired as a separate page — Services and the Shop/Portfolio catalog were

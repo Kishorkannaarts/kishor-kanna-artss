@@ -4,6 +4,7 @@
 const db = require('../db');
 const mailer = require('../mailer');
 const razorpay = require('../razorpay');
+const qr = require('../services/qr');
 const { loginLimiter } = require('../services/limiters');
 const courseAccess = require('../services/courses');
 const { inr } = require('../services/money');   // one money style on every page: ₹2,999
@@ -11,7 +12,7 @@ const { COURSE_TRACKS, ah, checkCoupon, csrfCheck, escapeHtml, isSpamBot, memory
 
 const { decorate, attachFacts, loadBatches, progressFor, parseResources, parseAmount, lessonEmbedUrl, priceAfterCoupon, cleanDate, istToday, decorateBatch, summarizeEnrollments, uniqueSlug } = courseAccess;
 
-const LEVELS = ['All levels', 'Beginner', 'Intermediate', 'Advanced'];
+const LEVELS = ['All levels', 'Beginner', 'Intermediate', 'Advanced', 'Professional'];
 
 // The private joining link of a live class is only ever shown to students who have paid.
 const publicBatch = ({ meeting_link, ...rest }) => rest;
@@ -48,6 +49,16 @@ function courseFields(body, track) {
     delivery: body.delivery === 'live' ? 'live' : 'recorded',
     trailer_url: lessonEmbedUrl(body.trailer_url) ? String(body.trailer_url).trim() : '',
     learn_points: String(body.learn_points || '').trim().slice(0, 1500),
+    // details shown on the course page
+    category: courseAccess.COURSE_CATEGORIES.includes(body.category) ? body.category : '',
+    language: String(body.language || '').trim().slice(0, 40),
+    materials: String(body.materials || '').trim().slice(0, 1500),
+    access_days: courseAccess.parseAccessDays(body.access_days),      // blank = lifetime
+    instructor_name: String(body.instructor_name || '').trim().slice(0, 80),
+    instructor_bio: String(body.instructor_bio || '').trim().slice(0, 800),
+    faqs_text: String(body.faqs_text || '').trim().slice(0, 4000),
+    meta_title: String(body.meta_title || '').trim().slice(0, 70),
+    meta_description: String(body.meta_description || '').trim().slice(0, 160),
     track
   };
 }
@@ -60,13 +71,15 @@ async function loadPublishedCourses() {
 }
 
 const sess = req => (req.session && req.session.customerId) || null;
-const getEnrollment = (customerId, courseId) => db.findOne('course_enrollments', { customer_id: String(customerId), course_id: String(courseId), status: 'paid' });
+// The student's OPEN enrolment (paid, and the access period has not ended). Null otherwise.
+const getEnrollment = (customerId, courseId) => courseAccess.activeEnrollment(customerId, courseId);
 const orderedLessons = async courseId => db.normalize(await db.find('course_lessons', { course_id: String(courseId) }, { position: 1, created_at: 1 }));
 
 module.exports = function registerAcademyRoutes(app) {
 
   app.locals.COURSE_TRACKS = COURSE_TRACKS;
   app.locals.COURSE_LEVELS = LEVELS;
+  app.locals.COURSE_CATEGORIES = courseAccess.COURSE_CATEGORIES;
   // small text helpers the course pages use (kept in one place: services/courses.js)
   app.locals.formatMinutes = courseAccess.formatMinutes;
   app.locals.prettyDate = courseAccess.prettyDate;
@@ -75,17 +88,21 @@ module.exports = function registerAcademyRoutes(app) {
 
   // ======================= Public =======================
   app.get('/courses', ah(async (req, res) => {
-    const courses = await loadPublishedCourses();
+    const all = await loadPublishedCourses();
+    // Art-style filter (?category=Graphite). Only styles that have a published course are offered.
+    const categories = courseAccess.COURSE_CATEGORIES.filter(cat => all.some(c => c.category === cat));
+    const category = categories.includes(req.query.category) ? req.query.category : '';
+    const courses = category ? all.filter(c => c.category === category) : all;
     // A signed-in student sees which courses they already own, with their progress.
     const mine = {};
     if (sess(req) && courses.length) {
-      const enrols = await db.find('course_enrollments', { customer_id: String(sess(req)), status: 'paid' }, { created_at: -1 });
+      const enrols = (await db.find('course_enrollments', { customer_id: String(sess(req)), status: 'paid' }, { created_at: -1 })).filter(e => courseAccess.isOpen(e));
       enrols.forEach(e => {
         const c = courses.find(x => x.id === String(e.course_id));
         if (c) mine[c.id] = { percent: c.lesson_count ? Math.min(100, Math.round((e.completed || []).length / c.lesson_count * 100)) : 0 };
       });
     }
-    res.render('courses', { submitted: false, error: null, courses, mine });
+    res.render('courses', { submitted: false, error: null, courses, mine, category, categories });
   }));
 
   app.get('/courses/:slug', ah(async (req, res, next) => {
@@ -107,9 +124,24 @@ module.exports = function registerAcademyRoutes(app) {
     const progress = enrolled ? progressFor(all, enrolment) : null;
     const myBatch = enrolled && enrolment.batch_id ? (course.batches.find(b => b.id === String(enrolment.batch_id)) || null) : null;
     const batches = course.batches.filter(b => b.upcoming && !b.closed);
+    const reviews = await courseAccess.loadApprovedReviews(course.id);
+    const showcase = await courseAccess.showcaseFor(course.category, 6);
+    // A student whose access period has ended is told so (and can enrol again).
+    let expiredOn = '';
+    if (sess(req) && !enrolled) {
+      const old = await db.find('course_enrollments', { customer_id: String(sess(req)), course_id: course.id, status: 'paid' });
+      expiredOn = old.map(r => r.access_until).filter(Boolean).sort().pop() || '';
+    }
+    const st = res.locals.settings || {};
+    const instructor = {
+      name: course.instructor_name || st.artist_name || st.site_name || '',
+      role: st.artist_role || 'Artist & teacher',
+      bio: course.instructor_bio || st.artist_bio_home || '',
+      photo: st.about_image_url || ''
+    };
     res.render('course-detail', {
       course, lessons, enrolled, loggedIn: !!sess(req), flash: req.query.msg || '', prefillCoupon: String(req.query.coupon || '').slice(0, 40),
-      progress, batches, myBatch
+      progress, batches, myBatch, reviews: reviews.slice(0, 12), reviewStats: courseAccess.reviewSummary(reviews), showcase, expiredOn, instructor
     });
   }));
 
@@ -251,22 +283,45 @@ module.exports = function registerAcademyRoutes(app) {
 
   // ======================= Student area =======================
   app.get('/account/courses', requireCustomer, ah(async (req, res) => {
-    const enrols = db.normalize(await db.find('course_enrollments', { customer_id: String(sess(req)), status: 'paid' }, { created_at: -1 }));
+    const customerId = String(sess(req));
+    const enrols = db.normalize(await db.find('course_enrollments', { customer_id: customerId, status: 'paid' }, { created_at: -1 }));
     const today = istToday();
-    const courses = [];
+    const byCourse = {};
+    enrols.forEach(e => { (byCourse[e.course_id] = byCourse[e.course_id] || []).push(e); });
+    const courses = [], payments = [], upcoming = [];
     for (const e of enrols) {
-      const c = db.normalize(await db.findById('courses', e.course_id));
+      const c0 = db.normalize(await db.findById('courses', e.course_id));
+      payments.push({ date: e.paid_at || e.created_at || '', title: c0 ? c0.title : 'Course', amount: Number(e.amount) || 0, method: e.method || '', coupon: e.coupon_code || '' });
+    }
+    for (const [courseId, rows] of Object.entries(byCourse)) {
+      // One card per course: the open enrolment if there is one, otherwise the newest.
+      const e = courseAccess.pickOpen(rows, today) || rows[0];
+      const c = db.normalize(await db.findById('courses', courseId));
       if (!c) continue;
       decorate(c);
       const lessons = await orderedLessons(c.id);
       c.lesson_count = lessons.length;
       c.progress = progressFor(lessons, e);
       c.minutes_total = lessons.reduce((a, l) => a + (parseInt(l.duration_min, 10) || 0), 0);
+      c.open = courseAccess.isOpen(e, today);
+      c.access_until = e.access_until || '';
       const b = e.batch_id ? await db.findById('course_batches', e.batch_id) : null;
       c.my_batch = b ? publicBatch(decorateBatch(db.normalize(b), 0, today)) : null;
+      if (b) {
+        const sessions = await db.find('course_attendance', { batch_id: String(e.batch_id) });
+        c.attendance = sessions.length ? { held: sessions.length, present: sessions.filter(x => (x.present || []).map(String).includes(customerId)).length } : null;
+        const full = decorateBatch(db.normalize(b), 0, today);
+        if (c.open && !full.over && !full.closed) upcoming.push({ course: c.title, slug: c.slug, title: full.title, when: full.when, schedule_text: full.schedule_text || '', mode_label: full.mode_label, is_online: full.is_online, venue: full.venue || '', meeting_link: full.is_online ? (full.meeting_link || '') : '', start: full.start_date || '' });
+      }
       courses.push(c);
     }
-    res.render('account/my-courses', { courses });
+    upcoming.sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    const totals = {
+      mine: courses.length,
+      inProgress: courses.filter(c => c.open && !c.progress.finished).length,
+      completed: courses.filter(c => c.progress.finished).length
+    };
+    res.render('account/my-courses', { courses, totals, upcoming, payments });
   }));
 
   // What the player page shows. Used for a real student and for the owner's preview (no enrolment).
@@ -282,7 +337,10 @@ module.exports = function registerAcademyRoutes(app) {
     const titles = Object.fromEntries(lessons.map(l => [l.id, l.title]));
     const submissions = ((enrollment && enrollment.submissions) || []).map((sb, i) => ({ ...sb, idx: i, lesson_title: titles[sb.lesson_id] || '' })).reverse();
     const b = enrollment && enrollment.batch_id ? await db.findById('course_batches', enrollment.batch_id) : null;
+    const myReview = !preview && enrollment ? db.normalize(await db.findOne('course_reviews', { course_id: String(course.id), customer_id: String(enrollment.customer_id) })) : null;
     return {
+      accessUntil: enrollment && enrollment.access_until ? enrollment.access_until : '',
+      myReview, canReview: !preview && !!enrollment && (prog.done >= 1 || lessons.length === 0),
       course, lessons, current, welcome: !!query.welcome, msg: query.msg || '',
       completed: prog.completed, done: prog.done, percent: prog.percent, certificateReady: prog.finished,
       submissions, batch: b ? decorateBatch(db.normalize(b), 0, istToday()) : null,
@@ -295,7 +353,7 @@ module.exports = function registerAcademyRoutes(app) {
     if (!course) return next();
     decorate(course);
     const enrollment = await getEnrollment(sess(req), course.id);
-    if (!enrollment) return res.redirect(`/courses/${course.slug}`);
+    if (!enrollment) return res.redirect(`/courses/${course.slug}`);   // not enrolled, or the access period has ended (the course page says which)
     res.render('learn', await learnPage(course, enrollment, req.query, { preview: false }));
   }));
 
@@ -346,20 +404,28 @@ module.exports = function registerAcademyRoutes(app) {
     res.redirect(`${back}?msg=sketchok#sketches`);
   }));
 
-  // Printable certificate, only after every lesson is marked complete
+  // Printable certificate, only after every lesson is marked complete. It stays available after the access period ends.
+  // Every certificate gets a stored record, so anyone can check it on /verify-certificate/<number> (the QR code points there).
   app.get('/learn/:slug/certificate', requireCustomer, ah(async (req, res, next) => {
     const course = db.normalize(await db.findOne('courses', { slug: req.params.slug }));
     if (!course) return next();
-    const enrollment = await getEnrollment(sess(req), course.id);
-    if (!enrollment) return res.redirect(`/courses/${course.slug}`);
+    const rows = await db.find('course_enrollments', { customer_id: String(sess(req)), course_id: course.id, status: 'paid' }, { created_at: -1 });
+    if (!rows.length) return res.redirect(`/courses/${course.slug}`);
     const lessons = db.normalize(await db.find('course_lessons', { course_id: course.id }));
-    const completed = (enrollment.completed || []).map(String);
-    if (!lessons.length || !lessons.every(l => completed.includes(l.id))) return res.redirect(`/learn/${course.slug}`);
+    const finished = r => lessons.length > 0 && lessons.every(l => (r.completed || []).map(String).includes(l.id));
+    const enrollment = rows.find(finished);
+    if (!enrollment) return res.redirect(`/learn/${course.slug}`);
     const customer = await db.findById('customers', sess(req));
+    const cert = await courseAccess.issueCertificate({ enrollment, course, customer });
+    const verifyUrl = `${res.locals.siteUrl}/verify-certificate/${cert.number}`;
+    let qrSvg = '';
+    try { qrSvg = qr.toSvg(qr.encode(verifyUrl, { level: 'M' }), { label: 'Scan to check this certificate', border: 1 }); } catch (e) { qrSvg = ''; }
+    const st = res.locals.settings || {};
     res.render('certificate', {
-      student: customer ? customer.name : 'Student', course,
+      student: cert.student_name, course,
       date: new Date(enrollment.completed_at || Date.now()).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
-      certId: 'KKA-' + String(enrollment._id).slice(-8).toUpperCase()
+      certId: cert.number, verifyUrl, qrSvg,
+      signer: st.artist_name || st.site_name || '', signerRole: st.artist_role || 'Artist & Founder'
     });
   }));
 
@@ -613,6 +679,13 @@ module.exports = function registerAcademyRoutes(app) {
     const existing = await db.findOne('course_enrollments', { customer_id: String(customer._id), course_id: String(course._id) });
     if (existing) {
       if (batchId && !existing.batch_id) { await db.updateById('course_enrollments', String(existing._id), { batch_id: batchId }); existing.batch_id = batchId; }
+      // Already paid but the access period has ended: give a fresh period (or lifetime if the course is now lifetime).
+      if (existing.status === 'paid' && !courseAccess.isOpen(existing)) {
+        const mdb = await db.getDB();
+        const until = courseAccess.accessUntil(course.access_days);
+        await mdb.collection('course_enrollments').updateOne({ _id: existing._id }, until ? { $set: { access_until: until } } : { $unset: { access_until: '' } });
+        return res.redirect('/admin/course-students?msg=' + encodeURIComponent('Access extended.'));
+      }
       await courseAccess.markEnrollmentPaid(existing, mail);
     } else {
       const e = await db.insertOne('course_enrollments', { customer_id: String(customer._id), course_id: String(course._id), status: 'pending', amount: parseAmount(req.body.amount) || 0, method: 'manual', batch_id: batchId });
