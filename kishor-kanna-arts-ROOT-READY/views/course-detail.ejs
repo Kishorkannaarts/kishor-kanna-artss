@@ -126,6 +126,11 @@
   .cd-show { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
   .cd-show a { display:block; text-decoration:none; color:inherit; border:1px solid var(--border-color); border-radius:12px; overflow:hidden; background:var(--bg-primary,#fff); }
   .cd-show img { display:block; width:100%; aspect-ratio:1/1; object-fit:cover; }
+  .cd-stud figure { margin:0; border:1px solid var(--border-color); border-radius:12px; overflow:hidden; background:var(--bg-primary,#fff); }
+  .cd-stud img { display:block; width:100%; aspect-ratio:1/1; object-fit:cover; }
+  .cd-stud figcaption { padding:6px 8px 8px; font-size:.78rem; line-height:1.35; color:var(--text-secondary); }
+  .cd-stud figcaption b { display:block; color:var(--text-primary); }
+  .cd-stud figcaption span { display:block; margin-top:2px; white-space:normal; padding:0; overflow-wrap:anywhere; }
   .cd-show span { display:block; padding:6px 8px; font-size:.78rem; color:var(--text-secondary); line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .cd-rev { padding:12px 14px; border:1px solid var(--border-color); border-radius:12px; margin-bottom:10px; background:var(--bg-primary,#fff); }
   .cd-rev p { margin:6px 0 4px; line-height:1.55; overflow-wrap:anywhere; }
@@ -328,6 +333,15 @@
             <p class="cd-note" style="margin-top:-4px;">Every piece below was drawn by hand in the same <%= course.category.toLowerCase() %> style you will learn.</p>
             <div class="cd-show">
               <% showcase.forEach(function (a) { %><a href="<%= a.href %>"><img src="<%= pic(a.image, 'c_fill,g_auto,w_360,h_450') %>" alt="<%= a.title %>" loading="lazy"><span><%= a.title %></span></a><% }) %>
+            </div>
+          </div>
+        <% } %>
+
+        <% if (typeof works !== 'undefined' && works.length) { %>
+          <div class="cd-sec" id="student-work"><h2>Work by our students</h2>
+            <p class="cd-note" style="margin-top:-4px;">Shared with each student's permission.</p>
+            <div class="cd-show cd-stud">
+              <% works.forEach(function (w) { %><figure><img src="<%= pic(w.image, 'c_fill,g_auto,w_360,h_360') %>" alt="Sketch by <%= w.name %>" loading="lazy"><figcaption><b><%= w.name %></b><% if (w.note) { %><span><%= w.note %></span><% } %></figcaption></figure><% }) %>
             </div>
           </div>
         <% } %>
