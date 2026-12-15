@@ -25,6 +25,8 @@
         <p class="le-help">The links at the top of your website. Rename, reorder, remove or add. A <em>Dropdown</em> shows a small list of links under one name. <em>Shop (auto)</em> automatically lists your art categories.</p>
         <div id="navEditor"></div>
         <button type="button" class="btn btn-ghost btn-sm" id="addNav">+ Add Menu Item</button>
+        <button type="button" class="btn btn-gold btn-sm" id="useRecommendedNav">Use the recommended menu</button>
+        <p class="le-help" id="recommendedNavHelp" style="margin-top:8px;">The recommended menu has six items: Home, Art Collections, Custom Artwork, Learn (courses and workshops), Our Journey and More. It fits on a laptop and a phone. Your current menu is only replaced after you press <strong>Save All Changes</strong>.</p>
 
         <div class="le-grid2" style="margin-top:20px;">
           <div class="form-group"><label>Orange/Gold Button Text (top right)</label>
@@ -197,6 +199,11 @@
       navBox.appendChild(block);
     });
   }
+  document.getElementById('useRecommendedNav').onclick = function () {
+    nav.length = 0;
+    (CFG.recommendedNav || []).forEach(function (it) { nav.push(it); });
+    renderNav();
+  };
   document.getElementById('addNav').onclick = function () {
     if (nav.length >= 12) return alert('You can have up to 12 menu items.');
     nav.push({ type: 'link', label: 'New Link', url: '/', children: [] }); renderNav();
