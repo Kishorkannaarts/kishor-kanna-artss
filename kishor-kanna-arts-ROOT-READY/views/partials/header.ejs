@@ -12,7 +12,7 @@
   const _ogImage = (typeof pageImage !== 'undefined' && pageImage) ? pageImage : (settings.og_image_url || settings.logo_url || '');
   const _isAdminPath = currentPath.indexOf('/admin') === 0;
   const _is404 = typeof pageTitle !== 'undefined' && pageTitle === 'Page Not Found';
-  const _noIndex = _isAdminPath || currentPath === '/track-order' || currentPath.indexOf('/verify-certificate') === 0 || _is404;
+  const _noIndex = _isAdminPath || currentPath === '/track-order' || currentPath.indexOf('/verify-certificate') === 0 || _is404 || (typeof noindexPage !== 'undefined' && noindexPage === true);
 %>
 <meta name="description" content="<%= _desc %>">
 <link rel="canonical" href="<%= _canonical %>">
