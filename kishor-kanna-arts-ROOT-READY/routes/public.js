@@ -70,6 +70,14 @@ module.exports = function registerPublicRoutes(app) {
       { loc: '/terms', priority: '0.3', changefreq: 'yearly' }
     ];
     if (res.locals.settings.courses_enabled) staticUrls.push({ loc: '/courses', priority: '0.6', changefreq: 'weekly' });
+    // Art-style pages and the workshops page: listed only while a published course fits them.
+    if (res.locals.settings.courses_enabled) {
+      try {
+        const pub = await courseAccess.publishedCourses();
+        Object.keys(courseAccess.LANDINGS).forEach(k => { if (courseAccess.landingFor(k, pub)) staticUrls.push({ loc: '/courses/' + k, priority: '0.6', changefreq: 'monthly' }); });
+        if (courseAccess.upcomingWorkshops(pub).length) staticUrls.push({ loc: '/workshops', priority: '0.5', changefreq: 'weekly' });
+      } catch (e) { /* the sitemap still works without them */ }
+    }
 
     const artworks = db.normalize(await db.find('artworks', {}, { created_at: -1 }));
     const posts = db.normalize(await db.find('posts', { published: true }, { created_at: -1 }));
@@ -214,7 +222,10 @@ module.exports = function registerPublicRoutes(app) {
     try { referBanner = refer.buildReferBanner(referral.referralSettingsFrom(res.locals.settings)); }
     catch (e) { console.error('Refer & Earn banner skipped: ' + (e && e.message)); }
 
-    res.render('index', { featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions, howItWorks, portfolioStrip, portfolioTotal, portfolioLink, referBanner });
+    // Homepage "Art Courses & Academy" and "Upcoming workshops": filled only when Courses are on and something is published. Never stops the page.
+    let academy = { journey: [], workshops: [], total: 0 };
+    try { academy = await courseAccess.homeAcademy(res.locals.settings); } catch (e) { /* the two sections simply stay hidden */ }
+    res.render('index', { academy, featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions, howItWorks, portfolioStrip, portfolioTotal, portfolioLink, referBanner });
   }));
 
   // The Portfolio page: a photo wall using the Portfolio photos (separate from the Shop photos). Price and size come from

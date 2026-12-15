@@ -102,12 +102,31 @@ module.exports = function registerAcademyRoutes(app) {
         if (c) mine[c.id] = { percent: c.lesson_count ? Math.min(100, Math.round((e.completed || []).length / c.lesson_count * 100)) : 0 };
       });
     }
-    res.render('courses', { submitted: false, error: null, courses, mine, category, categories });
+    res.render('courses', { submitted: false, error: null, courses, mine, category, categories, landing: null, journey: category ? [] : courseAccess.journeyCards(all) });
+  }));
+
+  // Art workshops: live and in-person batches that have not finished. With none, the page says so and offers the waitlist
+  // (so a menu link to it never lands on an error), and it is kept out of search results until there is a date.
+  app.get('/workshops', ah(async (req, res) => {
+    const all = await loadPublishedCourses();
+    const workshops = courseAccess.upcomingWorkshops(all);
+    res.render('workshops', { workshops, noindexPage: workshops.length === 0 });
   }));
 
   app.get('/courses/:slug', ah(async (req, res, next) => {
     const course = db.normalize(await db.findOne('courses', { slug: req.params.slug, status: 'published' }));
-    if (!course) return next();
+    if (!course) {
+      // Not a course: it may be an art-style page such as /courses/graphite-art (only while a published course fits it).
+      const all = courseAccess.LANDINGS[req.params.slug] ? await loadPublishedCourses() : [];
+      const landing = courseAccess.landingFor(req.params.slug, all);
+      if (!landing) return next();
+      const mine = {};
+      if (sess(req)) {
+        const enrols = (await db.find('course_enrollments', { customer_id: String(sess(req)), status: 'paid' }, { created_at: -1 })).filter(e => courseAccess.isOpen(e));
+        enrols.forEach(e => { const c = landing.courses.find(x => x.id === String(e.course_id)); if (c) mine[c.id] = { percent: c.lesson_count ? Math.min(100, Math.round((e.completed || []).length / c.lesson_count * 100)) : 0 }; });
+      }
+      return res.render('courses', { submitted: false, error: null, courses: landing.courses, mine, category: '', categories: [], landing, journey: [] });
+    }
     decorate(course);
     await attachFacts([course]);
     course.batches = course.batches.map(publicBatch);
