@@ -16,7 +16,7 @@
     <h1 class="section-title go-h1"><%= occasion.label %></h1>
     <p class="go-line"><%= occasion.line %></p>
     <% if (_from) { %><p class="go-from">Prices start at <b><%= _from %></b></p><% } %>
-    <div class="go-actions"><a class="btn btn-primary" href="<%= orderHref %>">Order a <%= occasion.label %></a></div>
+    <div class="go-actions"><a class="btn btn-primary" href="<%= orderHref %>">Order your <%= occasion.label %></a></div>
   </div>
 </section>
 
@@ -53,9 +53,9 @@
 <% if (cards.length) { %>
 <section class="go-block pfg">
   <div class="container">
-    <h2 class="go-h2">Our work</h2>
+    <h2 class="go-h2"><%= taggedOnly ? 'Hand-made for this occasion' : 'Our work' %></h2>
     <%- include('partials/portfolio-grid', { cards: cards }) %>
-    <p class="go-more"><a href="/portfolio">See everything in the Shop</a></p>
+    <p class="go-more"><a href="/our-portfolio">Explore our full portfolio</a></p>
   </div>
 </section>
 <% } %>
