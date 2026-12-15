@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Course Reviews | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script>
+<style>
+  .cr-filter { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 16px; }
+  .cr-filter a { padding:7px 14px; border-radius:999px; border:1px solid var(--border-strong); color:var(--text); text-decoration:none; font-size:.86rem; }
+  .cr-filter a.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .cr-card { padding:14px 16px; border:1px solid var(--border); border-radius:10px; background:var(--panel); margin-bottom:12px; }
+  .cr-card p { margin:8px 0; line-height:1.55; overflow-wrap:anywhere; }
+  .cr-meta { font-size:.84rem; color:var(--muted); }
+  .cr-stars { color:var(--accent); letter-spacing:.08em; }
+  .cr-act { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .cr-act form { margin:0; }
+  .cr-act button { padding:8px 14px; min-height:38px; }
+</style></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'course-reviews' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Course Reviews</h1></div>
+    <%- include('partials/page-help') %>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">
+      Only students who joined a course and started learning can write a review. It shows on the course page after you approve it.
+    </p>
+    <div class="cr-filter">
+      <% [['pending', 'Waiting'], ['approved', 'Approved'], ['hidden', 'Hidden'], ['all', 'All']].forEach(function (f) { %>
+        <a href="/admin/course-reviews?filter=<%= f[0] %>" class="<%= filter === f[0] ? 'on' : '' %>"><%= f[1] %> (<%= counts[f[0]] %>)</a>
+      <% }) %>
+    </div>
+    <% rows.forEach(function (r) { %>
+      <div class="cr-card">
+        <div><span class="cr-stars" role="img" aria-label="<%= r.rating %> out of 5"><%= '★'.repeat(Math.max(0, Math.min(5, r.rating || 0))) %></span> <b><%= r.rating %>/5</b> · <%= r.course_title %></div>
+        <p><%= r.text %></p>
+        <div class="cr-meta"><%= r.name %> · <%= r.created_at ? new Date(r.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '' %> · <%= r.status === 'approved' ? 'Showing on the website' : (r.status === 'hidden' ? 'Hidden' : 'Waiting for you') %></div>
+        <div class="cr-act">
+          <% if (r.status !== 'approved') { %><form method="POST" action="/admin/course-reviews/<%= r.id %>/approve"><input type="hidden" name="filter" value="<%= filter %>"><button class="btn btn-success btn-sm" type="submit">Approve</button></form><% } %>
+          <% if (r.status !== 'hidden') { %><form method="POST" action="/admin/course-reviews/<%= r.id %>/hide"><input type="hidden" name="filter" value="<%= filter %>"><button class="btn btn-ghost btn-sm" type="submit">Hide</button></form><% } %>
+          <form method="POST" action="/admin/course-reviews/<%= r.id %>/delete" data-confirm="Delete this review for good?"><input type="hidden" name="filter" value="<%= filter %>"><button class="btn btn-danger btn-sm" type="submit">Delete</button></form>
+        </div>
+      </div>
+    <% }) %>
+    <% if (!rows.length) { %><p style="color:var(--muted);">No reviews here yet.</p><% } %>
+  </div>
+</div>
+</body></html>

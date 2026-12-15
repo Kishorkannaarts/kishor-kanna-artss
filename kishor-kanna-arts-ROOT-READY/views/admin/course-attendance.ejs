@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Attendance | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script>
+<style>
+  .at-pick { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin:6px 0 16px; }
+  .at-pick label { display:block; font-size:.84rem; color:var(--muted); margin-bottom:4px; }
+  .at-pick select, .at-pick input { padding:9px 10px; background:var(--panel-2); color:var(--text); border:1px solid var(--border-strong); border-radius:6px; max-width:100%; }
+  .at-row { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--panel); margin-bottom:8px; min-height:48px; }
+  .at-row input { width:22px; height:22px; flex:none; }
+  .at-row span { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .at-row small { color:var(--muted); white-space:nowrap; }
+  .at-ok { padding:10px 14px; border-radius:8px; background:var(--ok-bg, #e6f4e7); color:var(--ok-ink, #1b5e20); margin-bottom:12px; }
+  .at-bad { padding:10px 14px; border-radius:8px; background:var(--bad-bg); color:var(--bad-ink); margin-bottom:12px; }
+</style></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'courses' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Attendance · <%= course.title %></h1></div>
+    <%- include('partials/page-help') %>
+    <p style="margin:-6px 0 14px;"><a href="/admin/courses/<%= course.id %>">&larr; Back to the course</a></p>
+    <% if (msg === 'saved') { %><div class="at-ok">Attendance saved.</div><% } %>
+    <% if (msg === 'baddate') { %><div class="at-bad">Please choose today or an earlier date. You cannot mark a class that has not happened yet.</div><% } %>
+
+    <% if (!batch) { %>
+      <p style="color:var(--muted);">This course has no batch yet. Add a batch on the course page first, then come back here to mark who came to each class.</p>
+    <% } else { %>
+      <form class="at-pick" method="GET" action="/admin/courses/<%= course.id %>/attendance">
+        <div><label for="atb">Batch</label>
+          <select id="atb" name="batch"><% batches.forEach(function (b) { %><option value="<%= b.id %>" <%= b.id === batch.id ? 'selected' : '' %>><%= b.title %></option><% }) %></select></div>
+        <div><label for="atd">Class date</label><input id="atd" type="date" name="date" value="<%= date %>" max="<%= today %>"></div>
+        <button class="btn btn-ghost" type="submit">Show</button>
+      </form>
+
+      <% if (!students.length) { %>
+        <p style="color:var(--muted);">No paid students in this batch yet.</p>
+      <% } else { %>
+        <form method="POST" action="/admin/courses/<%= course.id %>/attendance">
+          <input type="hidden" name="batch_id" value="<%= batch.id %>">
+          <input type="hidden" name="date" value="<%= date %>">
+          <p style="margin:0 0 10px;"><b>Class on <%= prettyDate(date) %></b> · tick everyone who came<%= saved ? ' (already saved, you can change it)' : '' %></p>
+          <% students.forEach(function (st) { %>
+            <label class="at-row">
+              <input type="checkbox" name="present" value="<%= st.id %>" <%= st.here ? 'checked' : '' %>>
+              <span><b><%= st.name %></b><% if (st.email) { %> <small><%= st.email %></small><% } %></span>
+              <small><%= st.held ? st.present + ' of ' + st.held + (st.held === 1 ? ' class' : ' classes') : 'No classes marked yet' %></small>
+            </label>
+          <% }) %>
+          <button class="btn btn-primary" type="submit" style="margin-top:8px;">Save Attendance</button>
+        </form>
+      <% } %>
+    <% } %>
+  </div>
+</div>
+</body></html>

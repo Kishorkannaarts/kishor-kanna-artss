@@ -84,6 +84,24 @@
           <% COURSE_TRACKS.forEach(t => { %><option value="<%= t %>" <%= course.track === t ? 'selected' : '' %>><%= t %></option><% }) %>
         </select>
       </div>
+      <div class="form-group"><label>Art style</label>
+        <select name="category"><option value="">Not chosen</option>
+          <% COURSE_CATEGORIES.forEach(ct => { %><option value="<%= ct %>" <%= course.category === ct ? 'selected' : '' %>><%= ct %></option><% }) %>
+        </select>
+        <small>Students can filter the Courses page by art style. The course page also shows your finished artwork in this style.</small>
+      </div>
+      <div class="form-group"><label>Language the course is taught in</label><input type="text" name="language" value="<%= course.language || '' %>" maxlength="40" placeholder="e.g. Telugu and English"></div>
+      <div class="form-group"><label>Materials students need (one per line)</label><textarea name="materials" rows="4" maxlength="1500" placeholder="HB, 2B and 6B pencils&#10;A4 drawing paper&#10;Kneaded eraser"><%= course.materials || '' %></textarea></div>
+      <div class="form-group"><label>How many days students can watch after paying</label><input type="text" name="access_days" inputmode="numeric" value="<%= course.access_days ? course.access_days : '' %>" placeholder="Leave blank = lifetime access">
+        <small>Example: type 365 for one year. After that, the student can still open their certificate and can enrol again. Their progress is kept.</small>
+      </div>
+      <div class="form-group"><label>Teacher name (leave blank to use your artist name)</label><input type="text" name="instructor_name" value="<%= course.instructor_name || '' %>" maxlength="80"></div>
+      <div class="form-group"><label>About the teacher (leave blank to use your About text)</label><textarea name="instructor_bio" rows="3" maxlength="800"><%= course.instructor_bio || '' %></textarea></div>
+      <div class="form-group"><label>Questions and answers (one per line, write it as: Question | Answer)</label><textarea name="faqs_text" rows="4" maxlength="4000" placeholder="Do I need any drawing experience? | No, we start from the very basics."><%= course.faqs_text || '' %></textarea></div>
+      <div class="form-group"><label>Google title (optional, up to 70 letters)</label><input type="text" name="meta_title" value="<%= course.meta_title || '' %>" maxlength="70" placeholder="e.g. Learn Graphite Portrait Drawing Online | Kishor Kanna Arts"></div>
+      <div class="form-group"><label>Google description (optional, up to 160 letters)</label><textarea name="meta_description" rows="2" maxlength="160"><%= course.meta_description || '' %></textarea>
+        <small>Note: if you change the course title, the web address of the course page also changes.</small>
+      </div>
       <div class="form-group"><label>Cover image <%= course.thumbnail_url ? '(current one shown below, upload to replace)' : '' %></label>
         <% if (course.thumbnail_url) { %><img src="<%= course.thumbnail_url %>" alt="" style="max-width:160px; display:block; margin-bottom:6px; border-radius:8px;"><% } %>
         <input type="file" name="thumbnail" accept="image/*">
@@ -198,6 +216,7 @@
                   <select name="status"><option value="open" <%= !b.closed ? 'selected' : '' %>>Open for enrolment</option><option value="closed" <%= b.closed ? 'selected' : '' %>>Closed (hidden, no new students)</option></select></div>
                 <button class="btn btn-primary btn-sm" type="submit">Save Batch</button>
               </form>
+              <p style="margin:0 0 10px;"><a href="/admin/courses/<%= course.id %>/attendance?batch=<%= b.id %>">Mark attendance for this batch &rarr;</a></p>
               <form class="del" action="/admin/courses/<%= course.id %>/batches/<%= b.id %>/delete" method="POST" data-confirm="Delete this batch? Students who already paid keep their access.">
                 <button class="btn btn-danger btn-sm" type="submit">Delete this batch</button>
               </form>

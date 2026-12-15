@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Course Reports | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script>
+<style>
+  .cp-tot { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:6px 0 20px; }
+  .cp-tot div { padding:14px; border:1px solid var(--border); border-radius:10px; background:var(--panel); }
+  .cp-tot b { display:block; font-size:1.5rem; }
+  .cp-tot span { font-size:.84rem; color:var(--muted); }
+  .cp-bar { height:8px; border-radius:99px; background:var(--panel-3); overflow:hidden; min-width:70px; }
+  .cp-bar span { display:block; height:100%; background:var(--ok-badge); }
+  h2.cp-h { font-size:1.05rem; margin:22px 0 10px; }
+  td.num, th.num { text-align:right; white-space:nowrap; }
+</style></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'course-reports' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Course Reports</h1></div>
+    <%- include('partials/page-help') %>
+    <% const rupee = function (n) { return '₹' + (Number(n) || 0).toLocaleString('en-IN'); }; %>
+    <div class="cp-tot">
+      <div><b><%= report.totals.students %></b><span>Different students</span></div>
+      <div><b><%= rupee(report.totals.income) %></b><span>Course income</span></div>
+      <div><b><%= report.totals.pending %></b><span>Unpaid attempts</span></div>
+    </div>
+
+    <h2 class="cp-h">Each course</h2>
+    <div style="overflow-x:auto;">
+    <table>
+      <tr><th>Course</th><th class="num">Students</th><th class="num">Income</th><th>Finished</th><th class="num">Reviews</th></tr>
+      <% report.rows.forEach(function (r) { %>
+        <tr>
+          <td><a href="/admin/courses/<%= r.id %>"><%= r.title %></a><% if (r.status !== 'published') { %> <small style="color:var(--muted);">(<%= r.status || 'draft' %>)</small><% } %></td>
+          <td class="num"><%= r.students %></td>
+          <td class="num"><%= rupee(r.income) %></td>
+          <td><div class="cp-bar" role="img" aria-label="<%= r.completionPct %> percent finished"><span style="width:<%= r.completionPct %>%"></span></div><small><%= r.completed %> of <%= r.students %> (<%= r.completionPct %>%)</small></td>
+          <td class="num"><%= r.reviews ? '★ ' + r.rating.toFixed(1) + ' (' + r.reviews + ')' : '-' %></td>
+        </tr>
+      <% }) %>
+      <% if (!report.rows.length) { %><tr><td colspan="5">No courses yet.</td></tr><% } %>
+    </table>
+    </div>
+
+    <h2 class="cp-h">Last 12 months</h2>
+    <div style="overflow-x:auto;">
+    <table>
+      <tr><th>Month</th><th class="num">New enrolments</th><th class="num">Income</th></tr>
+      <% report.monthly.slice().reverse().forEach(function (m) { %>
+        <tr><td><%= m.label %></td><td class="num"><%= m.enrolments %></td><td class="num"><%= rupee(m.income) %></td></tr>
+      <% }) %>
+    </table>
+    </div>
+  </div>
+</div>
+</body></html>
