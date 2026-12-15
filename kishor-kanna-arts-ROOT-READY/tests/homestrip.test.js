@@ -324,7 +324,7 @@ test('admin Site Layout: saving the menu marks it as the admin\'s own (so a dele
   assert.equal(last('nav_items_json'), '');
 });
 
-test('banner button and footer "Portfolio" link open the Portfolio page; every Shop link stays on the Shop', () => {
+test('banner button and footer "Portfolio" link open the Portfolio page; the Shop menu stays on the Shop', () => {
   // The banner's buttons are drawn from the Homepage Builder's hero settings (tests/home-hero.test.js renders the banner and
   // checks the finished links); here: the standard links are the Portfolio page and the order form, never the Shop.
   const hero = read('views/partials/home/hero.ejs');
@@ -337,7 +337,8 @@ test('banner button and footer "Portfolio" link open the Portfolio page; every S
   const footer = read('views/partials/footer.ejs');
   assert.ok(footer.includes('<a href="/our-portfolio">Portfolio</a>'));
   assert.ok(!footer.includes('<a href="/portfolio">Portfolio</a>'));
-  assert.ok(footer.includes('<a href="/portfolio?category=<%= encodeURIComponent(cat) %>">'));      // "Our Services" art-type links still open the Shop
+  assert.ok(footer.includes('<a href="/art/<%= String(cat)'));                                       // "Our Services" art-type links open that style's own page (tests/seo-style-pages.test.js)...
+  assert.ok(read('views/art-style.ejs').includes('href="/portfolio?category=<%= encodeURIComponent(_name) %>">See in the Shop'));  // ...which has a "See in the Shop" link
   const nav = read('views/partials/main-nav-links.ejs');
   assert.ok(nav.includes('href="/portfolio?category='));                                             // Shop menu: art types -> Shop
   assert.ok(nav.includes("item.url || '/portfolio'"));                                               // ...and "View All Portraits" -> Shop
