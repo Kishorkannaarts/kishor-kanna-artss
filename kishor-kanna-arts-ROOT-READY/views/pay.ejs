@@ -3,20 +3,20 @@
 <% var inr = function (m) { return '₹' + ((m || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }; %>
 <style>
   .pay-amount { text-align: center; margin: 4px 0 14px; }
-  .pay-amount small { display: block; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--text-secondary, #7a7168); }
-  .pay-amount b { display: block; font-size: 2rem; line-height: 1.15; color: var(--text-primary, #221a16); }
-  .pay-money { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; font-size: .86rem; color: var(--text-secondary, #7a7168); margin: 0 0 14px; }
-  .pay-money b { color: var(--text-primary, #221a16); }
+  .pay-amount small { display: block; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--text-secondary, #6F6B64); }
+  .pay-amount b { display: block; font-size: 2rem; line-height: 1.15; color: var(--text-primary, #0B0B0B); }
+  .pay-money { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; font-size: .86rem; color: var(--text-secondary, #6F6B64); margin: 0 0 14px; }
+  .pay-money b { color: var(--text-primary, #0B0B0B); }
   .pay-hold { background: #fff6e0; border: 1px solid #ecd9a4; color: #6b4e0a; border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; font-size: .9rem; }
   .pay-methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; align-items: start; }
-  .pay-box { border: 1px solid var(--border-color, #e8e1d6); border-radius: 12px; padding: 14px; text-align: center; background: var(--bg-primary, #fff); }
+  .pay-box { border: 1px solid var(--border-color, #E6E3DC); border-radius: 12px; padding: 14px; text-align: center; background: var(--bg-primary, #fff); }
   .pay-box h4 { margin: 0 0 10px; font-size: .95rem; }
   .pay-qr { width: 210px; max-width: 100%; margin: 0 auto; background: #fff; border-radius: 8px; line-height: 0; }
   .pay-qr svg { display: block; width: 100%; height: auto; }
   .pay-qr img { display: block; width: 100%; height: auto; border-radius: 8px; }
-  .pay-upi { background: var(--paper, #faf6f0); border: 1px dashed var(--gold, #c99a3a); border-radius: 10px; padding: 10px; font-size: 1.05rem; font-weight: 700; word-break: break-all; user-select: all; }
-  .pay-note { font-size: .84rem; color: var(--text-secondary, #7a7168); margin: 8px 0 0; }
-  .pay-total-note { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--paper, #faf6f0); font-size: .88rem; text-align: center; }
+  .pay-upi { background: var(--paper, #F8F7F4); border: 1px dashed var(--gold, #c99a3a); border-radius: 10px; padding: 10px; font-size: 1.05rem; font-weight: 700; word-break: break-all; user-select: all; }
+  .pay-note { font-size: .84rem; color: var(--text-secondary, #6F6B64); margin: 8px 0 0; }
+  .pay-total-note { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--paper, #F8F7F4); font-size: .88rem; text-align: center; }
   /* Messages to the customer (the public site had no style for these, so a "do not pay" warning looked like plain text). */
   .error-box, .success-box { border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; font-size: .92rem; line-height: 1.5; }
   .error-box { background: #fdecea; border: 1px solid #f3b8b1; color: #8a1f14; }
