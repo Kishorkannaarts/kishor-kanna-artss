@@ -1,5 +1,6 @@
-<% pageTitle = 'Studio Academy' %>
-<% pageDescription = `Online art courses, weekend workshops in Hyderabad and 1-on-1 mentorship with ${settings.site_name}.` %>
+<% const landing_ = (typeof landing !== 'undefined' && landing) ? landing : null; %>
+<% pageTitle = landing_ ? landing_.title : 'Online Art Courses | Studio Academy' %>
+<% pageDescription = landing_ ? landing_.description : `Online art courses, weekend workshops in Hyderabad and 1-on-1 mentorship with ${settings.site_name}.` %>
 <%- include('partials/header') %>
 
 <style>
@@ -29,6 +30,8 @@
   .ac-cats { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:0 0 20px; }
   .ac-cats a { padding:7px 16px; min-height:36px; display:inline-flex; align-items:center; border:1px solid var(--border-color); border-radius:99px; text-decoration:none; font-size:.88rem; color:inherit; background:var(--bg-primary,#fff); }
   .ac-cats a.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .ac-journey { margin:0 0 34px; }
+  .ac-h2 { text-align:center; font-size:1.45rem; margin:0 0 16px; }
   .ac-form-card { max-width:560px; margin:0 auto; text-align:center; }
   .ac-form { margin-top:22px; display:grid; gap:10px; text-align:left; }
   .ac-form input, .ac-form select { padding:13px 14px; border-radius:10px; border:1px solid var(--border-color); font:inherit; background:#fff; }
@@ -44,17 +47,31 @@
 <section class="section">
   <div class="ac-wrap">
     <div class="ac-hero">
-      <p class="ac-eyebrow"><%= settings.site_name %> Studio Academy</p>
-      <h1>Learn Art, Step by Step</h1>
-      <p class="sub">Watch structured video lessons at your own pace, taught by the artist behind every portrait.</p>
+      <% if (landing_) { %>
+        <p class="ac-eyebrow"><a href="/courses" style="color:inherit;">&larr; All art courses</a></p>
+        <h1><%= landing_.h1 %></h1>
+        <p class="sub"><%= landing_.intro %></p>
+      <% } else { %>
+        <p class="ac-eyebrow"><%= settings.site_name %> Academy</p>
+        <h1>Learn Art. Create Beautiful Things.</h1>
+        <p class="sub">Develop your artistic skills through structured lessons, practical exercises and guidance from the artist.</p>
+        <p style="margin:18px 0 0;"><a class="btn btn-gold" href="#courses">Explore Art Courses</a></p>
+      <% } %>
     </div>
-    <% const cats = (typeof categories !== 'undefined' && categories) ? categories : []; const curCat = (typeof category !== 'undefined') ? category : ''; %>
-    <% if (cats.length > 1) { %>
+    <% const cats = (typeof categories !== 'undefined' && categories) ? categories : []; const curCat = (typeof category !== 'undefined') ? category : ''; const jr = (typeof journey !== 'undefined' && journey && journey.length > 1) ? journey : []; %>
+    <% if (jr.length) { %>
+      <div class="ac-journey">
+        <h2 class="ac-h2">Choose Your Learning Journey</h2>
+        <%- include('partials/journey-cards', { journey: jr }) %>
+      </div>
+    <% } %>
+    <% if (!jr.length && cats.length > 1) { %>
       <nav class="ac-cats" aria-label="Choose an art style">
         <a href="/courses" class="<%= curCat ? '' : 'on' %>">All</a>
         <% cats.forEach(function (ct) { %><a href="/courses?category=<%= encodeURIComponent(ct) %>" class="<%= curCat === ct ? 'on' : '' %>"><%= ct %></a><% }) %>
       </nav>
     <% } %>
+    <% if (jr.length) { %><h2 class="ac-h2" id="courses">All Courses</h2><% } else { %><span id="courses"></span><% } %>
     <div class="ac-grid">
       <% courses.forEach(c => {
            const nextBatch = c.is_live ? c.batches.find(b => b.upcoming && !b.closed) : null;

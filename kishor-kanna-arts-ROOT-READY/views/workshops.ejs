@@ -1,0 +1,67 @@
+<% pageTitle = 'Art Workshops' %>
+<% pageDescription = 'Live online and in-person art workshops with ' + settings.site_name + '. See the dates, the price and the seats left.' %>
+<%- include('partials/header') %>
+<style>
+  .ws-wrap { max-width:860px; margin:0 auto; padding:0 20px; }
+  .ws-list { display:grid; gap:14px; margin-top:22px; }
+  .ws-card { display:grid; grid-template-columns:84px 1fr auto; gap:16px; align-items:center; padding:14px 16px; border:1px solid var(--border-color); border-radius:16px; background:var(--bg-primary,#fff); text-decoration:none; color:inherit; transition:transform .2s, box-shadow .2s; }
+  .ws-card:hover { transform:translateY(-3px); box-shadow:0 10px 24px rgba(34,26,22,.12); text-decoration:none; }
+  .ws-date { text-align:center; padding:10px 6px; border-radius:12px; background:var(--paper); border:1px solid var(--border-color); line-height:1.15; }
+  .ws-date b { display:block; font-size:1.6rem; font-family:var(--font-display); }
+  .ws-date span { font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; color:var(--text-secondary); }
+  .ws-main { min-width:0; }
+  .ws-main h3 { margin:0 0 3px; font-size:1.1rem; line-height:1.3; }
+  .ws-main p { margin:0; font-size:.88rem; color:var(--text-secondary); line-height:1.45; overflow-wrap:anywhere; }
+  .ws-side { text-align:right; white-space:nowrap; }
+  .ws-side b { display:block; font-size:1.05rem; }
+  .ws-side small { color:var(--text-secondary); }
+  .ws-empty { text-align:center; padding:26px 18px; border:1px dashed var(--border-color); border-radius:16px; margin-top:22px; }
+  @media (max-width:600px) {
+    .ws-card { grid-template-columns:64px 1fr; gap:12px; padding:12px; }
+    .ws-side { grid-column:1 / -1; display:flex; justify-content:space-between; align-items:baseline; text-align:left; border-top:1px solid var(--border-color); padding-top:8px; }
+    .ws-date b { font-size:1.3rem; }
+  }
+</style>
+<%
+  const monthDay = function (iso) {
+    if (!iso) return { d: '·', m: 'Soon' };
+    const dt = new Date(iso + 'T00:00:00Z');
+    return { d: String(dt.getUTCDate()), m: dt.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' }) };
+  };
+%>
+<section class="section">
+  <div class="ws-wrap">
+    <div style="text-align:center;">
+      <p class="ac-eyebrow" style="letter-spacing:.14em;font-size:.74rem;text-transform:uppercase;color:var(--text-secondary);margin:0 0 10px;"><%= settings.site_name %> Academy</p>
+      <h1>Art Workshops</h1>
+      <p class="sub">Learn with the artist in a small group, online or in person. Pick a date and reserve your seat.</p>
+    </div>
+    <% if (workshops.length) { %>
+      <div class="ws-list">
+        <% workshops.forEach(function (w) { const md = monthDay(w.start_date); %>
+          <a class="ws-card" href="/courses/<%= w.course_slug %>#batches">
+            <div class="ws-date"><b><%= md.d %></b><span><%= md.m %></span></div>
+            <div class="ws-main">
+              <h3><%= w.course_title %></h3>
+              <p><%= w.batch_title ? w.batch_title + ' · ' : '' %><%= w.mode_label %><%= w.when ? ' · ' + w.when : '' %></p>
+              <% if (w.schedule_text) { %><p>🕒 <%= w.schedule_text %></p><% } %>
+              <% if (!w.is_online && w.venue) { %><p>📍 <%= w.venue %></p><% } %>
+            </div>
+            <div class="ws-side">
+              <b><%= w.price %></b>
+              <small><%= w.full ? 'Batch full' : (w.seats_left !== null && w.seats_left !== undefined ? w.seats_left + ' seat' + (w.seats_left === 1 ? '' : 's') + ' left' : 'Seats available') %> &rarr;</small>
+            </div>
+          </a>
+        <% }) %>
+      </div>
+    <% } else { %>
+      <div class="ws-empty">
+        <p style="margin:0 0 12px;"><b>New workshop dates are coming soon.</b></p>
+        <p style="margin:0 0 16px;color:var(--text-secondary);">Join the list and you will hear first when the next workshop opens.</p>
+        <a class="btn btn-gold" href="/courses#waitlist">Get Notified</a>
+      </div>
+    <% } %>
+    <p style="text-align:center;margin-top:26px;"><a href="/courses">See all art courses &rarr;</a></p>
+  </div>
+</section>
+<%- include('partials/footer') %>
