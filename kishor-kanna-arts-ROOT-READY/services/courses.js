@@ -585,6 +585,42 @@ async function homeAcademy(settings) {
   return { journey: journeyCards(courses), workshops: upcomingWorkshops(courses, 3), total: courses.length };
 }
 
+// ---------- Student artwork: shown on the website only with the student's permission, and only after the owner approves it ----------
+// A sketch lives on the student's enrolment (submissions[]). `share: true` is the student's permission. When the owner approves it,
+// a copy is kept in `student_works` (the only thing the public pages read), so withdrawing or hiding just deletes that copy.
+const workKey = (enrolId, at) => String(enrolId) + ':' + String(at);
+// 'off' no permission given; 'waiting' permission given and the owner has not decided; 'live' shown on the website; 'hidden' the owner chose not to show it
+function shareState(sb) {
+  if (!sb || sb.share !== true) return 'off';
+  if (sb.show === true) return 'live';
+  if (sb.hidden === true) return 'hidden';
+  return 'waiting';
+}
+// Approved student work, newest first. Work of a course that is no longer published is not shown.
+async function studentWorks(opts) {
+  const o = opts || {};
+  const q = { status: 'live' };
+  if (o.courseId) q.course_id = String(o.courseId);
+  let rows = db.normalize(await db.find('student_works', q, { approved_at: -1 }));
+  if (!rows.length) return [];
+  const courses = db.normalize(await db.find('courses', { status: 'published' }));
+  const byId = Object.fromEntries(courses.map(c => [String(c.id), c]));
+  rows = rows.filter(r => byId[String(r.course_id)] && r.image_url);
+  if (o.limit) rows = rows.slice(0, o.limit);
+  return rows.map(r => ({ id: r.id, image: r.image_url, name: r.student_name || 'Student', note: r.note || '', course_title: byId[String(r.course_id)].title, course_slug: byId[String(r.course_id)].slug, approved_at: r.approved_at || '' }));
+}
+// What the homepage section needs. Nothing at all while Courses are switched off.
+async function homeStudents(settings) {
+  if (!settings || settings.courses_enabled !== 'on') return { works: [], total: 0 };
+  const all = await studentWorks();
+  return { works: all.slice(0, 8), total: all.length };
+}
+// Stop showing one sketch (the student withdrew, or the owner hid it).
+async function removeStudentWork(enrolId, at) {
+  const rows = await db.find('student_works', { key: workKey(enrolId, at) });
+  for (const r of rows) await db.deleteById('student_works', String(r._id));
+}
+
 module.exports = {
   // plain helpers
   prettyDate, dateRange, cleanDate, istToday, formatMinutes, priceAfterCoupon, parseAmount, lessonEmbedUrl,
@@ -597,5 +633,7 @@ module.exports = {
   categoryFromArtText, REVIEW_NAME, reviewSummary, loadApprovedReviews, certNumber, issueCertificate, findCertificate,
   showcaseFor, courseForArt, attendanceSummary, buildCourseReport, istMonth,
   // academy pages
-  LANDINGS, LANDING_OF_CATEGORY, publishedCourses, landingFor, journeyCards, upcomingWorkshops, homeAcademy
+  LANDINGS, LANDING_OF_CATEGORY, publishedCourses, landingFor, journeyCards, upcomingWorkshops, homeAcademy,
+  // student artwork
+  workKey, shareState, studentWorks, homeStudents, removeStudentWork
 };
