@@ -88,8 +88,19 @@
       <div class="form-group"><label>Text Color</label><input type="color" name="theme_ink" value="<%= settings.theme_ink || '#0B0B0B' %>"></div>
 <h3 style="margin-top:24px;">Courses &amp; Live Classes</h3>
       <div class="form-group">
-        <label><input type="checkbox" name="courses_enabled" <%= settings.courses_enabled === 'on' ? 'checked' : '' %>> Show "Courses" in the main menu</label>
+        <label style="display:flex; gap:10px; align-items:flex-start; cursor:pointer;"><input type="checkbox" style="width:auto; flex:none; margin-top:4px;" name="courses_enabled" <%= settings.courses_enabled === 'on' ? 'checked' : '' %>><span>Show "Courses" in the main menu</span></label>
         <small style="color:var(--muted); display:block; margin-top:4px;">Turn this on when you're ready to publicly announce the waitlist page. Leave it off while you're still preparing.</small>
+      </div>
+
+      <h3 style="margin-top:24px;">Automatic reminders (email)</h3>
+      <input type="hidden" name="auto_remind_form" value="1">
+      <div class="form-group">
+        <label style="display:flex; gap:10px; align-items:flex-start; cursor:pointer;"><input type="checkbox" style="width:auto; flex:none; margin-top:4px;" name="auto_remind_payment" <%= settings.auto_remind_payment !== 'off' ? 'checked' : '' %>><span>Remind a customer once when their payment has not arrived after 1 day</span></label>
+        <small style="color:var(--muted); display:block; margin-top:4px;">Sent only for an advance or balance you ask for from now on, and never more than one email per payment. Nothing is sent to past orders.</small>
+      </div>
+      <div class="form-group">
+        <label style="display:flex; gap:10px; align-items:flex-start; cursor:pointer;"><input type="checkbox" style="width:auto; flex:none; margin-top:4px;" name="auto_remind_review" <%= settings.auto_remind_review !== 'off' ? 'checked' : '' %>><span>Ask for a review once, 7 days after an order is delivered</span></label>
+        <small style="color:var(--muted); display:block; margin-top:4px;">Uses your own "review request" wording in Email Templates. Sent only for orders delivered from now on. Customers who unsubscribed are skipped, and so is any order where you already pressed "ask for a review".</small>
       </div>
 
       <h3 style="margin-top:24px;">Analytics &amp; Ads (optional)</h3>

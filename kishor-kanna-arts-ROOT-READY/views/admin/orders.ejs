@@ -104,6 +104,7 @@
           <div>
             <span class="oc-code"><%= o.order_code %></span>
             <span class="oc-date">Placed <%= o._placed || o.created_at %></span>
+            <% if (o.traffic_source && o.traffic_source.source) { %><span class="oc-date" title="Where this customer came from">· via <%= o.traffic_source.source %></span><% } %>
           </div>
           <span class="badge <%= statusBadgeClass(o.status) %>"><%= o.status %></span>
         </div>

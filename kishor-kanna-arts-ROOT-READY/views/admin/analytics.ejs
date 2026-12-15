@@ -73,6 +73,32 @@
         <% } %>
       </div>
     </div>
+
+    <div class="chart-row">
+      <div class="chart-card" id="order-sources" style="grid-column:1 / -1;">
+        <h2 style="font-size:1.1rem;">Where Orders Come From</h2>
+        <% if (sources.rows.length) { %>
+          <div class="chart-hbars">
+            <% sources.rows.forEach(r => { %>
+              <div class="chart-hbar-row">
+                <div class="chart-hbar-label"><%= r.source %></div>
+                <div class="chart-hbar-track"><div class="chart-hbar-fill" style="width:<%= Math.round((r.count / sources.max) * 100) %>%;"></div></div>
+                <div class="chart-hbar-value"><%= r.count %> · <%= r.percent %>%</div>
+              </div>
+            <% }) %>
+          </div>
+          <p style="color:var(--muted); font-size:0.85rem; margin-top:10px;">
+            Counts every order and price request saved since tracking began, leaving out cancelled ones (<%= sources.recorded %> so far).
+            <% if (sources.before) { %><%= sources.before %> older order<%= sources.before === 1 ? '' : 's' %> have no source saved and are not counted.<% } %>
+            "Direct or unknown" means the customer typed your address, or opened it from an app that hides where the link was.
+          </p>
+        <% } else { %>
+          <p style="color:var(--muted);">Nothing yet. From now on every new order remembers where the customer came from (Instagram, Google, a friend's link and so on).</p>
+          <% if (sources.before) { %><p style="color:var(--muted); font-size:0.85rem;"><%= sources.before %> older order<%= sources.before === 1 ? '' : 's' %> have no source saved.</p><% } %>
+        <% } %>
+        <p style="color:var(--muted); font-size:0.85rem;">Tip: put <b>?utm_source=instagram</b> at the end of the link in your Instagram bio (use facebook, whatsapp, youtube and so on for other places) and the order will show that name.</p>
+      </div>
+    </div>
   </div>
 </div>
 </body></html>
