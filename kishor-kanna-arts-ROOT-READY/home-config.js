@@ -38,6 +38,7 @@ const SECTION_DEFS = [
   { key: 'reviews',     label: 'Customer reviews',             info: 'Reviews come from Admin > Reviews / Comments.', hasHead: true, hasSub: true },
   { key: 'refer',       label: 'Refer & Earn banner',          info: 'A slim banner that invites customers to share their code and opens the Refer & Earn page. The friend discount and the reward come from Admin > Referrals & Wallet, and the banner hides itself while both are 0.', hasHead: true },
   { key: 'gallery',    label: 'Customer gallery',             info: 'Photos come from Admin > Customer Gallery.', hasHead: true, hasSub: true },
+  { key: 'students',    label: 'Student artwork',              info: 'Work by your students, shown only with each student\'s permission and after you approve it (Admin > Student Artwork). It stays hidden until there is some.', hasHead: true, hasSub: true },
   { key: 'blog',        label: 'Blog posts',                   info: 'Posts come from Admin > Blog.', hasHead: true, hasSub: true },
   { key: 'faq',         label: 'FAQ',                          info: 'Questions come from Admin > FAQs.', hasHead: true },
   { key: 'instagram',   label: 'Instagram gallery',            info: 'Photos come from Admin > Instagram Gallery.', hasHead: true, hasSub: true },
@@ -66,6 +67,7 @@ function defaultText(key, s) {
     case 'blocks':     return { heading: 'More From Us', sub: '' };
     case 'videos':     return { heading: pick('videos_heading', 'Watch the Art Come Alive'), sub: pick('videos_sub', 'Experience the passion, precision, and creativity behind every handcrafted portrait.') };
     case 'reviews':    return { heading: pick('reviews_heading', 'Loved by Our Customers'), sub: pick('reviews_sub', 'What our customers say') };
+    case 'students':   return { heading: 'Student Artwork', sub: 'Work by our students, shared with their permission.' };
     case 'refer':      return { heading: refer.buildReferCopy({}).tagline, sub: '' };
     case 'gallery':    return { heading: 'Customer Gallery', sub: 'Real portraits, in real homes — shared by the people who ordered them.' };
     case 'blog':       return { heading: 'From the Blog', sub: 'Tips, stories, and behind-the-scenes' };
