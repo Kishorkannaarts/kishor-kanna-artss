@@ -1,0 +1,18 @@
+<%# A small, quiet card under the order buttons: "Interested in learning this art style?" Only shown when a course of the same style is published. %>
+<% if (typeof courseHint !== 'undefined' && courseHint) { %>
+  <a class="learn-card" href="/courses/<%= courseHint.slug %>">
+    <span class="learn-card-ico" aria-hidden="true">🎓</span>
+    <span class="learn-card-txt">
+      <b>Interested in learning this art style?</b>
+      <small><%= courseHint.count > 1 ? courseHint.count + ' ' + courseHint.category.toLowerCase() + ' courses' : courseHint.title %><%= courseHint.price ? ' · ' + courseHint.price : '' %> &rarr;</small>
+    </span>
+  </a>
+  <style>
+    .learn-card { display:flex; align-items:center; gap:12px; margin:16px 0 0; padding:12px 14px; border:1px solid var(--border-color); border-radius:14px; text-decoration:none; color:inherit; background:var(--bg-secondary, var(--paper)); min-height:56px; }
+    .learn-card:hover { border-color:var(--accent); }
+    .learn-card-ico { font-size:1.5rem; flex:none; }
+    .learn-card-txt { min-width:0; line-height:1.35; }
+    .learn-card-txt b { display:block; font-size:.95rem; }
+    .learn-card-txt small { color:var(--text-secondary); overflow-wrap:anywhere; }
+  </style>
+<% } %>
