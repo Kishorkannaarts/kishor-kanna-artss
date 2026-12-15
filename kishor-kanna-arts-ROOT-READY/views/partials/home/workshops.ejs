@@ -1,9 +1,9 @@
 <% if (typeof academy !== 'undefined' && academy && academy.workshops && academy.workshops.length) { %>
 <style>
   #workshops .hw-list { display:grid; gap:10px; max-width:820px; margin:0 auto; }
-  #workshops .hw-row { display:grid; grid-template-columns:60px 1fr auto; gap:14px; align-items:center; padding:10px 14px; border:1px solid var(--border-color,#E8E1D6); border-radius:14px; background:var(--bg-primary,#fff); text-decoration:none; color:inherit; transition:transform .2s, box-shadow .2s; }
-  #workshops .hw-row:hover { transform:translateY(-2px); box-shadow:0 8px 20px rgba(34,26,22,.1); text-decoration:none; }
-  #workshops .hw-date { text-align:center; line-height:1.1; padding:8px 4px; border-radius:10px; background:var(--paper,#faf6f0); border:1px solid var(--border-color,#E8E1D6); }
+  #workshops .hw-row { display:grid; grid-template-columns:60px 1fr auto; gap:14px; align-items:center; padding:10px 14px; border:1px solid var(--border-color,#E6E3DC); border-radius:14px; background:var(--bg-primary,#fff); text-decoration:none; color:inherit; transition:transform .2s, box-shadow .2s; }
+  #workshops .hw-row:hover { transform:translateY(-2px); box-shadow:0 8px 20px rgba(11,11,11,.1); text-decoration:none; }
+  #workshops .hw-date { text-align:center; line-height:1.1; padding:8px 4px; border-radius:10px; background:var(--paper,#F8F7F4); border:1px solid var(--border-color,#E6E3DC); }
   #workshops .hw-date b { display:block; font-size:1.3rem; font-family:var(--font-display); }
   #workshops .hw-date span { font-size:.68rem; letter-spacing:.08em; text-transform:uppercase; color:var(--text-secondary); }
   #workshops .hw-main { min-width:0; }
@@ -11,9 +11,9 @@
   #workshops .hw-main small { color:var(--text-secondary); font-size:.82rem; line-height:1.4; }
   #workshops .hw-side { text-align:right; white-space:nowrap; font-size:.82rem; color:var(--text-secondary); }
   #workshops .hw-side b { display:block; color:var(--text-primary); font-size:.98rem; }
-  @media (max-width:560px) { #workshops .hw-row { grid-template-columns:52px 1fr; gap:10px; padding:10px; } #workshops .hw-side { grid-column:1 / -1; display:flex; justify-content:space-between; border-top:1px solid var(--border-color,#E8E1D6); padding-top:6px; text-align:left; } }
+  @media (max-width:560px) { #workshops .hw-row { grid-template-columns:52px 1fr; gap:10px; padding:10px; } #workshops .hw-side { grid-column:1 / -1; display:flex; justify-content:space-between; border-top:1px solid var(--border-color,#E6E3DC); padding-top:6px; text-align:left; } }
 </style>
-<section class="section" id="workshops" style="background:var(--paper,#faf6f0);">
+<section class="section" id="workshops" style="background:var(--paper,#F8F7F4);">
   <div class="container">
     <h2><%= sec.heading %></h2>
     <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>

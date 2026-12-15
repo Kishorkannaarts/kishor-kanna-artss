@@ -14,9 +14,9 @@
 <style>
 .rfb {
   --rfb-gold: var(--gold, #c99a3a); --rfb-gold-2: var(--color-gold-light, #E4C878);
-  --rfb-accent: var(--accent, #b5451b); --rfb-accent-dark: var(--accent-dark, #8c3413);
-  --rfb-ink: var(--text-primary, #221a16); --rfb-mute: var(--text-secondary, #7A7168);
-  --rfb-bg: var(--bg-primary, #fff); --rfb-bg2: var(--bg-secondary, #faf6f0); --rfb-line: var(--border-color, #E8E1D6);
+  --rfb-accent: var(--accent, #8F6A14); --rfb-accent-dark: var(--accent-dark, #6E500E);
+  --rfb-ink: var(--text-primary, #0B0B0B); --rfb-mute: var(--text-secondary, #6F6B64);
+  --rfb-bg: var(--bg-primary, #fff); --rfb-bg2: var(--bg-secondary, #F8F7F4); --rfb-line: var(--border-color, #E6E3DC);
   --rfb-label: var(--rfb-accent);
   --rfb-soft: #f3e7c8; --rfb-glow: rgba(201, 154, 58, .22);
   max-width: 1040px; margin: 0 auto; text-align: left; color: var(--rfb-ink);
@@ -25,7 +25,7 @@
   .rfb {
     --rfb-soft: color-mix(in srgb, var(--rfb-gold) 20%, var(--rfb-bg));
     --rfb-glow: color-mix(in srgb, var(--rfb-gold) 22%, transparent);
-    --rfb-mute: color-mix(in srgb, var(--text-secondary, #7A7168) 72%, var(--text-primary, #221a16));
+    --rfb-mute: color-mix(in srgb, var(--text-secondary, #6F6B64) 72%, var(--text-primary, #0B0B0B));
   }
 }
 /* the red-brown accent is too dim on the dark page, so small labels use the light gold there */
@@ -35,7 +35,7 @@ section.section.rfb-section { padding: 22px 0; }
 
 .rfb-card {
   position: relative; overflow: hidden; display: grid; gap: 14px; grid-template-areas: "copy" "ticket" "cta"; padding: 20px 18px 18px;
-  border: 1px solid var(--rfb-line); border-radius: var(--radius-lg, 24px); box-shadow: var(--shadow-soft, 0 4px 24px rgba(34, 26, 22, .06));
+  border: 1px solid var(--rfb-line); border-radius: var(--radius-lg, 24px); box-shadow: var(--shadow-soft, 0 4px 24px rgba(11, 11, 11, .06));
   background: radial-gradient(110% 90% at 100% 0%, var(--rfb-glow), transparent 62%), radial-gradient(90% 80% at 0% 100%, var(--rfb-glow), transparent 60%), linear-gradient(180deg, var(--rfb-bg), var(--rfb-bg2));
 }
 .rfb-copy { grid-area: copy; min-width: 0; }
