@@ -6,6 +6,7 @@ const courseAccess = require('../services/courses');
 const pricing = require('../services/pricing');
 const seoData = require('../services/seo-data');
 const gifts = require('../services/gifts');
+const browse = require('../services/portfolio-browse');
 const mailer = require('../mailer');
 const referral = require('../referral');
 const refer = require('../services/refer');
@@ -86,12 +87,15 @@ module.exports = function registerPublicRoutes(app) {
     }
 
     const artworks = db.normalize(await db.find('artworks', {}, { created_at: -1 }));
+    // Every Portfolio photo's own page (/our-portfolio/<id>): a photo without a picture has no page, so it is left out.
+    const portfolioPages = db.normalize(await db.find('portfolio_items', {}, { created_at: -1 }, 1000)).filter(p => p && p.id && p.image_url);
     const posts = db.normalize(await db.find('posts', { published: true }, { created_at: -1 }));
     const sitemapCourses = res.locals.settings.courses_enabled ? db.normalize(await db.find('courses', { status: 'published' }, { created_at: -1 })) : [];
 
     const urlEntries = [
       ...staticUrls.map(u => ({ loc: base + u.loc, priority: u.priority, changefreq: u.changefreq, lastmod: today })),
       ...artworks.map(a => ({ loc: `${base}/portfolio/${a.id}`, priority: '0.6', changefreq: 'monthly', lastmod: (a.created_at ? new Date(a.created_at).toISOString().split('T')[0] : today) })),
+      ...portfolioPages.map(p => ({ loc: `${base}${portfolioItemHref(p.id)}`, priority: '0.6', changefreq: 'monthly', lastmod: (p.created_at ? new Date(p.created_at).toISOString().split('T')[0] : today) })),
       ...sitemapCourses.map(c => ({ loc: `${base}/courses/${c.slug}`, priority: '0.6', changefreq: 'monthly', lastmod: (c.created_at ? new Date(c.created_at).toISOString().split('T')[0] : today) })),
       ...posts.map(p => ({ loc: `${base}/blog/${p.slug}`, priority: '0.5', changefreq: 'monthly', lastmod: (p.created_at ? new Date(p.created_at).toISOString().split('T')[0] : today) }))
     ];
@@ -244,7 +248,8 @@ module.exports = function registerPublicRoutes(app) {
   // The Portfolio page: a photo wall using the Portfolio photos (separate from the Shop photos). Price and size come from
   // the same Pricing grid as the Shop; there is no order button - tapping a photo opens the order form for it.
   app.get('/our-portfolio', ah(async (req, res) => {
-    const [raw, services] = await Promise.all([db.find('portfolio_items', {}, { created_at: -1 }, 300), getAllServices()]);
+    const safeList = async (fn) => { try { const v = await fn(); return Array.isArray(v) ? v : []; } catch (e) { return []; } };   // a filter list that cannot be read must never stop the page
+    const [raw, services, artTypes, occasionList] = await Promise.all([db.find('portfolio_items', {}, { created_at: -1 }, 300), getAllServices(), safeList(() => db.getArtTypes()), safeList(() => db.getOccasions())]);
     const ownPhotos = db.normalize(raw).filter(function (p) { return p && p.image_url; });
     let items;
     if (ownPhotos.length) {
@@ -255,18 +260,36 @@ module.exports = function registerPublicRoutes(app) {
       const shop = withGridPrices(db.normalize(shopRaw), services).filter(function (a) { return a && a.image; });
       items = shop.filter(function (a) { return a.featured; }).concat(shop.filter(function (a) { return !a.featured; })).map(artworkAsPortfolioItem);
     }
-    res.render('our-portfolio', { items });
+    // Filter chips: art style and occasion (photos are ticked in Admin > Portfolio Photos). A wrong or made-up choice in the address is ignored.
+    const styleList = browse.styleChips(items, artTypes);
+    const occasionChoices = browse.occasionChips(items, occasionList);
+    const style = browse.cleanChoice(req.query.style, styleList);
+    const occasion = browse.cleanChoice(req.query.occasion, occasionChoices);
+    const filters = {
+      style, occasion,
+      allHref: browse.hrefFor('', ''),
+      styles: styleList.map(n => ({ name: n, on: n === style, href: browse.hrefFor(n === style ? '' : n, occasion) })),
+      occasions: occasionChoices.map(o => ({ name: o.name, emoji: o.emoji, on: o.name === occasion, href: browse.hrefFor(style, o.name === occasion ? '' : o.name) })),
+      clearStyleHref: browse.hrefFor('', occasion), clearOccasionHref: browse.hrefFor(style, '')
+    };
+    res.render('our-portfolio', { items: browse.filterItems(items, { style, occasion }), totalAll: items.length, filters });
   }));
 
   // One Portfolio photo's own page: the big photo, art type, size, the Pricing-grid price and the Order button.
   app.get('/our-portfolio/:id', ah(async (req, res) => {
     const found = db.normalize(await db.findById('portfolio_items', req.params.id));
     if (!found || !found.image_url) return res.status(404).render('404');
-    const [services, rawMore] = await Promise.all([getAllServices(), db.find('portfolio_items', {}, { created_at: -1 }, 9)]);
+    const safeList = async (fn) => { try { const v = await fn(); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+    const [services, rawPool, artTypes, occasionList] = await Promise.all([getAllServices(), db.find('portfolio_items', {}, { created_at: -1 }, 80), safeList(() => db.getArtTypes()), safeList(() => db.getOccasions())]);
     const item = withGridPrices(found, services);
-    const more = withGridPrices(db.normalize(rawMore).filter(function (p) { return p && p.image_url && p.id !== item.id; }), services)
-      .slice(0, 4).map(function (p) { return Object.assign({}, p, { href: portfolioItemHref(p.id) }); });
-    res.render('our-portfolio-item', { item, orderHref: portfolioOrderHref(item.category, item.size), more, courseHint: await courseHintFor(res, item.category) });
+    // Similar work: the photos that share the most ticked occasions, then the same art style, then the newest.
+    const pool = db.normalize(rawPool).filter(function (p) { return p && p.image_url; });
+    const sim = browse.similar(item, pool, 4);
+    const more = withGridPrices(sim.items, services).map(function (p) { return Object.assign({}, p, { href: portfolioItemHref(p.id) }); });
+    // Links to the gift pages this photo is ticked for, and to its art style page (only when that page exists).
+    const occasionLinks = occasionList.filter(function (o) { return gifts.hasTag(item, o.name); }).map(function (o) { return { name: o.name, emoji: o.emoji, href: '/gifts/' + slugify(o.name) }; });
+    const styleHref = item.category && artTypes.some(function (t) { return String(t).trim().toLowerCase() === String(item.category).trim().toLowerCase(); }) ? '/art/' + slugify(item.category) : '';
+    res.render('our-portfolio-item', { item, orderHref: portfolioOrderHref(item.category, item.size), more, similarFound: sim.related, occasionLinks, styleHref, courseHint: await courseHintFor(res, item.category) });
   }));
 
   app.get('/portfolio', ah(async (req, res) => {
