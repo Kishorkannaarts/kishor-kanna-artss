@@ -6,22 +6,22 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Invoice <%= order.order_code %> | <%= settings.site_name %></title>
 <style>
-  body { font-family: 'Segoe UI', Arial, sans-serif; color: #221a16; max-width: 720px; margin: 40px auto; padding: 0 20px; }
-  .invoice-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #b5451b; padding-bottom: 20px; margin-bottom: 24px; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #0B0B0B; max-width: 720px; margin: 40px auto; padding: 0 20px; }
+  .invoice-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #8F6A14; padding-bottom: 20px; margin-bottom: 24px; }
   .invoice-head h1 { font-size: 1.6rem; margin: 0 0 4px; }
   .invoice-head .muted { color: #6b6058; font-size: 0.9rem; }
   .invoice-meta { text-align: right; }
   .cols { display: flex; justify-content: space-between; gap: 24px; margin-bottom: 28px; flex-wrap: wrap; }
-  .cols h4 { margin: 0 0 6px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: #b5451b; }
+  .cols h4 { margin: 0 0 6px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: #8F6A14; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
   th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e5ded6; font-size: 0.92rem; }
   th { color: #6b6058; font-weight: 600; font-size: 0.82rem; text-transform: uppercase; }
   .totals { width: 100%; max-width: 260px; margin-left: auto; }
   .totals tr td { border: none; padding: 6px 8px; }
-  .totals .grand td { border-top: 2px solid #221a16; font-weight: 700; font-size: 1.05rem; }
+  .totals .grand td { border-top: 2px solid #0B0B0B; font-weight: 700; font-size: 1.05rem; }
   .print-bar { text-align: right; margin-bottom: 20px; }
-  .btn { background: #b5451b; color: #fff; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; text-decoration: none; display: inline-block; }
-  .totals .due td { font-weight: 700; color: #b5451b; }
+  .btn { background: #8F6A14; color: #fff; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; text-decoration: none; display: inline-block; }
+  .totals .due td { font-weight: 700; color: #8F6A14; }
   .footnote { margin-top: 32px; font-size: 0.8rem; color: #6b6058; text-align: center; }
   /* Only the shop owner sees this box (Admin > Orders > Invoice). It never prints and the customer never gets it. */
   .send-box { border: 1px solid #e5ded6; background: #fbf7f2; border-radius: 12px; padding: 16px 18px; margin: 0 0 26px; }
@@ -60,8 +60,8 @@
     var _money = (typeof money !== 'undefined' && money) ? money : null;
   %>
   <div class="print-bar">
-    <% if (_mode === 'admin') { %><a class="btn" href="/admin/orders" style="background:transparent; color:#b5451b; border:1px solid #b5451b; margin-right:8px;">Back to Orders</a>
-    <% } else if (_mode === 'customer') { %><a class="btn" href="/account/dashboard" style="background:transparent; color:#b5451b; border:1px solid #b5451b; margin-right:8px;">Back to Orders</a><% } %>
+    <% if (_mode === 'admin') { %><a class="btn" href="/admin/orders" style="background:transparent; color:#8F6A14; border:1px solid #8F6A14; margin-right:8px;">Back to Orders</a>
+    <% } else if (_mode === 'customer') { %><a class="btn" href="/account/dashboard" style="background:transparent; color:#8F6A14; border:1px solid #8F6A14; margin-right:8px;">Back to Orders</a><% } %>
     <button class="btn" type="button" id="printBtn">Print / Save as PDF</button>
   </div>
 
@@ -169,7 +169,7 @@
       <tr><td><strong>Date</strong></td><td><%= new Date(order.delivered_at || order.artwork_sent_at || order.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) %></td></tr>
     </table>
     <div style="margin-top:34px;">
-      <div style="border-top:1px solid #221a16; width:220px; margin:0 auto; padding-top:6px; font-family:Georgia,serif; font-style:italic;"><%= settings.site_name %></div>
+      <div style="border-top:1px solid #0B0B0B; width:220px; margin:0 auto; padding-top:6px; font-family:Georgia,serif; font-style:italic;"><%= settings.site_name %></div>
       <div style="font-size:.78rem; color:#6b6058;">Artist signature</div>
     </div>
   </div>
