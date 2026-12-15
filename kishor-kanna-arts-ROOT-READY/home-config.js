@@ -29,6 +29,8 @@ const SECTION_DEFS = [
   { key: 'occasions',   label: 'Gift occasions',               info: 'The occasions come from Admin > Shop Categories & Sizes.', hasHead: true, hasSub: true },
   { key: 'beforeafter', label: 'Before & After',               info: 'Shows artworks that have a "before" photo.', hasHead: true, hasSub: true },
   { key: 'why',         label: 'Why choose us (cards)',        info: 'Edit, add and remove the cards below.', hasHead: true, hasSub: true },
+  { key: 'academy',     label: 'Art Courses & Academy',        info: 'One card per art style that has a published course (Admin > Courses). It stays hidden until Courses are turned on and a course is published.', hasHead: true, hasSub: true },
+  { key: 'workshops',   label: 'Upcoming workshops',           info: 'The next live or in-person batches from Admin > Courses. It stays hidden when there are none.', hasHead: true, hasSub: true },
   { key: 'artist',      label: 'Meet the artist',              info: 'Photo and bio come from Admin > Meet the Artist.', hasHead: true },
   { key: 'how',         label: 'How it works (steps)',         info: 'The steps come from Admin > Homepage Content.', hasHead: true, hasSub: true },
   { key: 'blocks',      label: 'More from us (content blocks)', info: 'The cards come from Admin > Custom Content Blocks.', hasHead: true, hasSub: true },
@@ -57,6 +59,8 @@ function defaultText(key, s) {
     case 'occasions':  return { heading: 'Find the Perfect Gift for Every Occasion', sub: 'A handcrafted portrait makes every moment unforgettable' };
     case 'beforeafter':return { heading: 'Before & After', sub: 'Drag the slider to see the photo become the artwork' };
     case 'why':        return { heading: pick('why_heading', 'Why Thousands Trust ' + (s.site_name || 'Us')), sub: '' };
+    case 'academy':    return { heading: 'Learn Art. Create Beautiful Things.', sub: 'Structured lessons, practical exercises and guidance from the artist.' };
+    case 'workshops':  return { heading: 'Upcoming Workshops', sub: 'Join the artist for a live class, online or in person.' };
     case 'artist':     return { heading: pick('artist_heading', 'Meet the Artist'), sub: '' };
     case 'how':        return { heading: 'From Your Photo to a Masterpiece', sub: 'Simple 5-step order process' };
     case 'blocks':     return { heading: 'More From Us', sub: '' };

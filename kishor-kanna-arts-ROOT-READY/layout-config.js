@@ -77,6 +77,20 @@ function defaultNav() {
     { type: 'dropdown', label: 'More', url: '', children: MORE_LINKS.map(l => ({ label: l.label, url: l.url })) }
   ];
 }
+// The recommended menu with the Learn dropdown (used by the "Use the recommended menu" button in Admin > Site Layout).
+function recommendedNav() {
+  return [
+    { type: 'link', label: 'Home', url: '/', children: [] },
+    { type: 'shop', label: 'Art Collections', url: '/portfolio', children: [] },
+    { type: 'link', label: 'Custom Artwork', url: '/order', children: [] },
+    { type: 'dropdown', label: 'Learn', url: '', children: [{ label: 'Art Courses & Academy', url: '/courses' }, { label: 'Workshops', url: '/workshops' }] },
+    { type: 'link', label: 'Our Journey', url: '/about', children: [] },
+    { type: 'dropdown', label: 'More', url: '', children: [
+      { label: 'Track Order', url: '/track-order' }, { label: 'Contact', url: '/contact' },
+      { label: 'About Us', url: '/about' }, { label: 'Blog', url: '/blog' }, { label: 'Refer & Earn', url: '/refer-and-earn' }, { label: 'Gallery', url: '/gallery' }
+    ] }
+  ];
+}
 function defaultStats(settings) {
   const s = settings || {};
   const pick = (k, d) => (s[k] && String(s[k]).trim()) || d;
@@ -158,7 +172,7 @@ function readList(settings, key, sanitize, fallback) {
 
 function getNav(settings) {
   const nav = readList(settings, 'nav_items_json', sanitizeNav, defaultNav);
-  if (settings && settings.courses_enabled === 'on' && !nav.some(i => i.url === '/courses')) {
+  if (settings && settings.courses_enabled === 'on' && !nav.some(i => i.url === '/courses' || (Array.isArray(i.children) && i.children.some(c => c && c.url === '/courses')))) {
     const moreIdx = nav.findIndex(i => i.type === 'dropdown');
     const courseItem = { type: 'link', label: 'Courses', url: '/courses', children: [] };
     if (moreIdx !== -1) nav.splice(moreIdx, 0, courseItem);
@@ -196,7 +210,7 @@ function parseCountable(value) {
 
 module.exports = {
   ICONS, iconSvg, DISPLAY_FONTS, BODY_FONTS, FONT_SCALES, getFonts,
-  defaultNav, defaultStats, defaultPromises,
+  defaultNav, recommendedNav, defaultStats, defaultPromises,
   cleanText, cleanUrl, cleanIcon,
   sanitizeNav, sanitizeStats, sanitizePromises,
   getNav, getStats, getPromises, parseCountable
