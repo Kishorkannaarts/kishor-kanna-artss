@@ -114,7 +114,7 @@ module.exports = function registerPublicRoutes(app) {
     const [
       featuredRaw, testimonialsRaw, videosRaw, services, offers, blocks,
       recentPosts, beforeAfterRaw, galleryPhotosRaw, instagramPhotosRaw,
-      artTypes, categoryCardsRaw, faqsRaw, occasions, howItWorks, stripRaw, artworkTotal, portfolioRaw, portfolioCount
+      artTypes, categoryCardsRaw, faqsRaw, occasions, howItWorks, stripRaw, artworkTotal, portfolioRaw, portfolioCount, occasionPhotosRaw
     ] = await Promise.all([
       db.find('artworks', { featured: true }, { created_at: -1 }, 8),
       db.find('testimonials', { approved: true }, { created_at: -1 }, 6),
@@ -134,10 +134,15 @@ module.exports = function registerPublicRoutes(app) {
       db.find('artworks', {}, { created_at: -1 }, 30),
       db.count('artworks'),
       db.find('portfolio_items', {}, { created_at: -1 }, 30),
-      db.count('portfolio_items')
+      db.count('portfolio_items'),
+      db.find('portfolio_items', { occasion_tags: { $exists: true } }, { created_at: -1 }, 80)   // photos ticked for a gift occasion: their picture on the home cards
     ]);
 
     const featured = withGridPrices(db.normalize(featuredRaw), services);
+
+    // A gift card shows the newest photo ticked for it (Admin > Portfolio Photos); no ticked photo = the emoji, as before.
+    const occasionCovers = gifts.coversFor(occasions, db.normalize(occasionPhotosRaw));
+    const occasionCards = (occasions || []).map(o => ({ ...o, cover: occasionCovers[o.name] || '' }));
 
     // Auto-scrolling portfolio strip. Normally it shows the Portfolio photos (Admin > Portfolio Photos), newest first;
     // a tap opens that photo's own page (with the Order button). Until the first Portfolio photo is added it shows
@@ -233,7 +238,7 @@ module.exports = function registerPublicRoutes(app) {
     try { academy = await courseAccess.homeAcademy(res.locals.settings); } catch (e) { /* the two sections simply stay hidden */ }
     let students = { works: [], total: 0 };
     try { students = await courseAccess.homeStudents(res.locals.settings); } catch (e) { /* the student artwork section simply stays hidden */ }
-    res.render('index', { academy, students, featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions, howItWorks, portfolioStrip, portfolioTotal, portfolioLink, referBanner });
+    res.render('index', { academy, students, featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions: occasionCards, howItWorks, portfolioStrip, portfolioTotal, portfolioLink, referBanner });
   }));
 
   // The Portfolio page: a photo wall using the Portfolio photos (separate from the Shop photos). Price and size come from
@@ -420,15 +425,23 @@ module.exports = function registerPublicRoutes(app) {
 
     // The shop's own finished work (Admin > Portfolio Photos first, then Shop artworks), in whole rows of 4, 8 at most.
     const photos = withGridPrices(db.normalize(allPhotos), services).filter(p => p && p.image_url)
-      .map(p => ({ href: portfolioItemHref(p.id), image: p.image_url, title: p.title || p.category, category: p.category, size: p.size, price: p.price }));
+      .map(p => ({ href: portfolioItemHref(p.id), image: p.image_url, title: p.title || p.category, category: p.category, size: p.size, price: p.price, tagged: gifts.hasTag(p, occ.name) }));
     const pieces = withGridPrices(db.normalize(allArtworks), services).filter(a => a && a.image)
       .map(a => ({ href: '/portfolio/' + a.id, image: a.image, title: a.title || a.category, category: a.category, size: a.size, price: a.price, artwork_mode: a.artwork_mode, sold: !!a.sold }));
-    const cards = photos.concat(pieces);
-    const shown = cards.length < 4 ? cards.length : Math.min(8, cards.length - (cards.length % 4));
+    // Photos ticked for this occasion (Admin > Portfolio Photos) come first. With a whole row of them (4+) the page shows only those; with fewer
+    // they lead and the rest of our work fills the row, so the page is never empty.
+    const taggedCards = photos.filter(c => c.tagged);
+    const cards = taggedCards.concat(photos.filter(c => !c.tagged), pieces);
+    const taggedOnly = taggedCards.length >= 4;
+    const pool = taggedOnly ? taggedCards : cards;
+    const shown = pool.length < 4 ? pool.length : Math.min(8, pool.length - (pool.length % 4));
+    // Art styles that have a photo ticked for this occasion are listed first (the rest keep their usual order).
+    const featuredTypes = new Set(taggedCards.map(c => String(c.category || '').trim().toLowerCase()));
+    styles.sort((a, b) => (featuredTypes.has(a.name.toLowerCase()) ? 0 : 1) - (featuredTypes.has(b.name.toLowerCase()) ? 0 : 1));
 
     res.render('gift-occasion', {
-      occasion: { name: occ.name, emoji: occ.emoji, slug: slugify(occ.name), label: gifts.labelFor(occ.name), line: gifts.lineFor(occ.name) },
-      styles, fromPrice, cards: cards.slice(0, shown), totalCards: cards.length,
+      occasion: { name: occ.name, emoji: occ.emoji, slug: slugify(occ.name), label: gifts.labelFor(occ.name), line: gifts.pickLine(occ.name, occ.line) },
+      styles, fromPrice, cards: pool.slice(0, shown), totalCards: pool.length, taggedOnly,
       others: occasions.filter(o => o.name !== occ.name).map(o => ({ name: o.name, emoji: o.emoji, slug: slugify(o.name) })),
       orderHref: '/order?occasion=' + encodeURIComponent(occ.name)
     });
