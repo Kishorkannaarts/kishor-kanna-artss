@@ -93,7 +93,7 @@
       </div>
 
       <h3 style="margin-top:24px;">Automatic reminders (email)</h3>
-      <input type="hidden" name="auto_remind_form" value="1">
+      <input type="hidden" name="auto_remind_form" value="2">
       <div class="form-group">
         <label style="display:flex; gap:10px; align-items:flex-start; cursor:pointer;"><input type="checkbox" style="width:auto; flex:none; margin-top:4px;" name="auto_remind_payment" <%= settings.auto_remind_payment !== 'off' ? 'checked' : '' %>><span>Remind a customer once when their payment has not arrived after 1 day</span></label>
         <small style="color:var(--muted); display:block; margin-top:4px;">Sent only for an advance or balance you ask for from now on, and never more than one email per payment. Nothing is sent to past orders.</small>
@@ -101,6 +101,11 @@
       <div class="form-group">
         <label style="display:flex; gap:10px; align-items:flex-start; cursor:pointer;"><input type="checkbox" style="width:auto; flex:none; margin-top:4px;" name="auto_remind_review" <%= settings.auto_remind_review !== 'off' ? 'checked' : '' %>><span>Ask for a review once, 7 days after an order is delivered</span></label>
         <small style="color:var(--muted); display:block; margin-top:4px;">Uses your own "review request" wording in Email Templates. Sent only for orders delivered from now on. Customers who unsubscribed are skipped, and so is any order where you already pressed "ask for a review".</small>
+      </div>
+
+      <div class="form-group">
+        <label style="display:flex; gap:10px; align-items:flex-start; cursor:pointer;"><input type="checkbox" style="width:auto; flex:none; margin-top:4px;" name="auto_remind_quote" <%= settings.auto_remind_quote !== 'off' ? 'checked' : '' %>><span>Remind a customer once when they have not answered their quote after 2 days</span></label>
+        <small style="color:var(--muted); display:block; margin-top:4px;">Only for quotes you send from now on, and only while the quote is still valid. The email has the price, what is included and the same private link. One reminder per quote.</small>
       </div>
 
       <h3 style="margin-top:24px;">Analytics &amp; Ads (optional)</h3>

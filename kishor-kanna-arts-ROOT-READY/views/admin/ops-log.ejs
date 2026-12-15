@@ -9,11 +9,28 @@
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;"><%= intro %></p>
     <% if (flash) { %><div class="alert alert-success" style="margin-bottom:12px;"><%= flash %></div><% } %>
     <%- formHtml %>
+    <% var _stack = (typeof stack !== 'undefined' && stack); %>
+    <% if (_stack) { %>
+    <style>
+      /* A list that needs every column (status, price form) is shown as one card per row on a phone, so nothing hides off to the right. */
+      @media (max-width: 780px) {
+        table.ops-stack, table.ops-stack tbody { display: block; background: none; }
+        table.ops-stack .ops-head { display: none; }
+        table.ops-stack tr { display: block; margin: 0 0 12px; padding: 6px 0; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+        table.ops-stack td { display: block; padding: 6px 14px; border-bottom: 0; }
+        table.ops-stack td::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+        table.ops-stack td form { flex-direction: column; align-items: stretch; }
+        table.ops-stack td form input { width: 100% !important; min-width: 0 !important; box-sizing: border-box; }
+        table.ops-stack td form label { flex-wrap: nowrap; }
+        table.ops-stack td form label input { width: 70px !important; }
+      }
+    </style>
+    <% } %>
     <div style="overflow-x:auto;">
-    <table>
-      <tr><% cols.forEach(c => { %><th><%= c %></th><% }) %></tr>
+    <table<%- _stack ? ' class="ops-stack"' : '' %>>
+      <tr class="ops-head"><% cols.forEach(c => { %><th><%= c %></th><% }) %></tr>
       <% rows.forEach(r => { %>
-        <tr><% r.forEach(cell => { %><td><% if (cell && typeof cell === 'object') { %><%- cell.html %><% } else { %><%= cell %><% } %></td><% }) %></tr>
+        <tr><% r.forEach((cell, i) => { %><td data-label="<%= cols[i] %>"><% if (cell && typeof cell === 'object') { %><%- cell.html %><% } else { %><%= cell %><% } %></td><% }) %></tr>
       <% }) %>
       <% if (!rows.length) { %><tr><td colspan="<%= cols.length %>" style="color:var(--muted);">Nothing here yet.</td></tr><% } %>
     </table>
