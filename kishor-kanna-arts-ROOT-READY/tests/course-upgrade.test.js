@@ -674,7 +674,7 @@ test('the new routes are loaded by server.js, so the site-wide security-token ch
   assert.match(server, /require\('\.\/routes\/academy-extras'\)\(app\)/);
   const extras = read('routes/academy-extras.js');
   assert.ok(!/app\.(all|route)\(|Router\(/.test(extras), 'plain app.get / app.post only, so the token check wraps them');
-  assert.equal((extras.match(/app\.post\(/g) || []).length, 5);
+  assert.equal((extras.match(/app\.post\(/g) || []).length, 7);   // review, 3 review actions, attendance, student artwork approve and hide
 });
 
 test('only the owner can reach the new admin pages and actions', async () => {
