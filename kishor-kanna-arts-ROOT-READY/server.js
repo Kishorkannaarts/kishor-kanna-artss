@@ -242,6 +242,7 @@ app.locals.COUNTRIES = pricing.COUNTRIES;
 require('./routes/public')(app);
 require('./routes/orders')(app);
 require('./routes/academy')(app);
+require('./routes/academy-extras')(app);
 require('./routes/webhooks')(app);
 require('./routes/account')(app);
 require('./routes/privacy')(app);

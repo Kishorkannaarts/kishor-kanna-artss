@@ -459,6 +459,9 @@ Give a gift they'll treasure forever — a custom hand-made portrait from {{site
   await db.collection('course_waitlist').createIndex({ email: 1 }, { background: true });
   // Live batches: listed per course on every course page, and counted for seats left.
   await db.collection('course_batches').createIndex({ course_id: 1, start_date: 1 }, { background: true });
+  await db.collection('course_reviews').createIndex({ course_id: 1, status: 1 }, { background: true });
+  await db.collection('course_certificates').createIndex({ number: 1 }, { unique: true, background: true });
+  await db.collection('course_attendance').createIndex({ batch_id: 1, date: 1 }, { background: true });
   await db.collection('course_enrollments').createIndex({ payment_link_id: 1 }, { background: true });
 
   console.log('[db] MongoDB connected and schema ready');
