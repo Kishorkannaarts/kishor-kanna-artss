@@ -1,0 +1,23 @@
+<% if (typeof students !== 'undefined' && students && students.works && students.works.length) { %>
+<style>
+  #students .st-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; max-width:1000px; margin:0 auto; }
+  #students .st-card { margin:0; border:1px solid var(--border-color,#E6E3DC); border-radius:14px; overflow:hidden; background:var(--bg-primary,#fff); }
+  #students .st-card img { display:block; width:100%; aspect-ratio:1/1; object-fit:cover; }
+  #students .st-card figcaption { padding:8px 10px 10px; font-size:.8rem; line-height:1.4; color:var(--text-secondary); }
+  #students .st-card figcaption b { display:block; color:var(--text-primary); font-size:.86rem; }
+  #students .st-card figcaption span { display:block; margin-top:2px; overflow-wrap:anywhere; }
+  @media (max-width:760px) { #students .st-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } }
+</style>
+<section class="section" id="students">
+  <div class="container">
+    <h2><%= sec.heading %></h2>
+    <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
+    <div class="st-grid">
+      <% students.works.forEach(function (w) { %>
+        <figure class="st-card"><a href="/courses/<%= w.course_slug %>" style="display:block;color:inherit;text-decoration:none;"><img src="<%= typeof cld === 'function' ? cld(w.image, 'c_fill,g_auto,w_420,h_420') : w.image %>" alt="Sketch by <%= w.name %>" loading="lazy"></a>
+          <figcaption><b><%= w.name %></b><% if (w.note) { %><span><%= w.note %></span><% } else { %><span><%= w.course_title %></span><% } %></figcaption></figure>
+      <% }) %>
+    </div>
+  </div>
+</section>
+<% } %>
