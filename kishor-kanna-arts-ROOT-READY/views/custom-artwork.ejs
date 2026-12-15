@@ -1,0 +1,192 @@
+<% pageTitle = 'Custom Artwork Enquiry'; %>
+<% pageDescription = `Something special that is not on our price list? Tell ${settings.site_name} your idea and get a price for your custom hand-made artwork.`; %>
+<%- include('partials/header') %>
+
+<div class="container" style="padding-top:18px;">
+  <% crumbs = [{ name: 'Home', url: '/' }, { name: 'Custom Artwork' }]; %>
+  <%- include('partials/breadcrumbs') %>
+</div>
+
+<section class="section ca" style="padding-top:8px;">
+  <div class="container">
+    <h1 class="section-title">Custom Artwork</h1>
+    <p class="sub">Something special that is not on our price list? Tell us your idea and we will send you a price.</p>
+
+    <% if (success) { %>
+      <div class="ca-box">
+        <div class="alert alert-success ca-done">
+          <p>Thank you! We have your request. Your request ID is:</p>
+          <p><span class="ca-code"><%= success %></span></p>
+          <p>Save this ID. You need it (with your phone number) to follow your request on the <a href="/track-order">Track Order</a> page.</p>
+          <p><b>What happens next</b></p>
+          <ol>
+            <li>We look at your idea and your photo.</li>
+            <li>We email you a price and what is included.</li>
+            <li>You accept it online if you are happy. Nothing starts and nothing is charged until you do.</li>
+          </ol>
+          <p>If you have more photos, send them on WhatsApp and quote your request ID.</p>
+        </div>
+      </div>
+    <% } else { %>
+      <div class="ca-choose">
+        <a class="ca-pick" href="/order">
+          <strong>A standard portrait?</strong>
+          <span>Prices are shown, no waiting for a quote. Order in about a minute.</span>
+          <em>See prices and order &rarr;</em>
+        </a>
+        <div class="ca-pick ca-here">
+          <strong>Something special?</strong>
+          <span>For example a big group of people, a size that is not on our list, several portraits as one order, or a special idea.</span>
+          <em>Fill in the form below &darr;</em>
+        </div>
+      </div>
+
+      <div class="form-box ca-box">
+        <% if (error) { %><div class="alert alert-error" role="alert"><%= error %></div><% } %>
+        <form method="POST" action="/custom-artwork" enctype="multipart/form-data" id="caForm">
+          <input type="hidden" name="checkout_token" value="<%= old.checkout_token || '' %>">
+          <input type="hidden" name="compressed_image_data" id="caCompressed">
+          <div style="position:absolute; left:-9999px;" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+
+          <h2 class="ca-h2">Your idea</h2>
+          <div class="form-group">
+            <label for="caIdea">What would you like us to make?</label>
+            <textarea id="caIdea" name="idea" rows="5" minlength="20" maxlength="1500" required placeholder="Tell us who or what is in the artwork, where it will hang, and anything special you have in mind."><%= old.idea || '' %></textarea>
+          </div>
+          <div class="form-group">
+            <label for="caStyle">Art style</label>
+            <select id="caStyle" name="art_type">
+              <option value="">Not sure, please advise</option>
+              <% (artTypes || []).forEach(function (t) { %><option value="<%= t %>" <%= String(old.art_type || '') === String(t) ? 'selected' : '' %>><%= t %></option><% }) %>
+            </select>
+          </div>
+          <div class="ca-two">
+            <div class="form-group">
+              <label for="caSize">Size <small>(optional)</small></label>
+              <input id="caSize" type="text" name="size_wanted" maxlength="60" value="<%= old.size_wanted || '' %>" placeholder="e.g. A1">
+            </div>
+            <div class="form-group">
+              <label for="caPeople">People <small>(optional)</small></label>
+              <input id="caPeople" type="text" name="people" maxlength="20" inputmode="numeric" value="<%= old.people || '' %>" placeholder="e.g. 6">
+            </div>
+          </div>
+          <div class="ca-two">
+            <div class="form-group">
+              <label for="caBudget">Budget <small>(optional)</small></label>
+              <input id="caBudget" type="text" name="budget" maxlength="40" value="<%= old.budget || '' %>" placeholder="e.g. ₹10,000">
+            </div>
+            <div class="form-group">
+              <label for="caNeeded">Needed by <small>(optional)</small></label>
+              <input id="caNeeded" type="date" name="needed_by" value="<%= old.needed_by || '' %>">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="caPhoto">Reference photo <small>(optional)</small></label>
+            <input id="caPhoto" type="file" name="reference_image" accept="image/*">
+            <small class="ca-note" id="caPhotoNote">You can send more photos on WhatsApp later.</small>
+          </div>
+
+          <h2 class="ca-h2">Your details</h2>
+          <div class="form-row">
+            <div class="form-group"><label for="caName">Full name</label><input id="caName" type="text" name="name" autocomplete="name" maxlength="80" value="<%= old.name || '' %>" required></div>
+            <div class="form-group"><label for="caPhone">Phone number</label><input id="caPhone" type="tel" name="phone" autocomplete="tel" inputmode="tel" pattern="\+?[0-9]{7,15}" maxlength="16" placeholder="With country code if outside India" value="<%= old.phone || '' %>" required></div>
+          </div>
+          <div class="form-group"><label for="caEmail">Email <small>(we send your price here)</small></label><input id="caEmail" type="email" name="email" autocomplete="email" inputmode="email" value="<%= old.email || '' %>" required></div>
+          <div class="ca-two">
+            <div class="form-group">
+              <label for="caCountry">Country</label>
+              <select id="caCountry" name="country" required>
+                <% (typeof COUNTRIES !== 'undefined' ? COUNTRIES : ['India']).forEach(function (c) { %><option value="<%= c %>" <%= String(old.country || 'India') === c ? 'selected' : '' %>><%= c %></option><% }) %>
+              </select>
+            </div>
+            <div class="form-group"><label for="caCity">City <small>(optional)</small></label><input id="caCity" type="text" name="city" autocomplete="address-level2" maxlength="60" value="<%= old.city || '' %>"></div>
+          </div>
+          <p class="ca-note">We ask for your full delivery address only after you accept the price.</p>
+
+          <button class="btn btn-primary ca-send" type="submit">Send my request</button>
+          <p class="ca-note" style="margin-top:10px;">Free to ask. You pay nothing until you accept our price.</p>
+        </form>
+      </div>
+    <% } %>
+  </div>
+</section>
+
+<style>
+  .ca-box { max-width: 760px; margin: 18px auto 0; }
+  .ca-done p { margin: 0 0 10px; color: inherit; }
+  .ca-done ol { text-align: left; margin: 0 0 10px; padding-left: 1.4em; }
+  .ca-code { font-family: inherit; font-weight: 700; font-size: 1.35rem; letter-spacing: .02em; color: inherit; word-break: break-all; }
+  .ca-choose { max-width: 760px; margin: 18px auto 0; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 640px) { .ca-choose { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .ca-pick { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-secondary, #f7f2ea); color: var(--text-primary); text-decoration: none; }
+  .ca-pick span { color: var(--text-secondary); font-size: .92rem; line-height: 1.45; }
+  .ca-pick em { font-style: normal; font-weight: 600; color: var(--accent); }
+  a.ca-pick:hover, a.ca-pick:focus-visible { border-color: var(--accent); outline: none; }
+  .ca-here { border-color: var(--accent); }
+  .ca-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+  .ca-two input, .ca-two select { min-width: 0; width: 100%; box-sizing: border-box; }
+  /* on a phone the "standard portrait" box is one slim line and the page goes straight to the form */
+  @media (max-width: 639px) {
+    .ca-here, .ca-pick span { display: none; }
+    .ca-pick { padding: 10px 14px; flex-direction: row; justify-content: space-between; align-items: center; gap: 10px; }
+    .ca-pick strong { font-size: .95rem; }
+    .ca-pick em { white-space: nowrap; font-size: .92rem; }
+    .ca-two { gap: 0 10px; }
+    .ca-two input, .ca-two select { padding-left: 10px; padding-right: 8px; font-size: .95rem; }
+    .ca-two input[type="date"] { font-size: .85rem; padding-right: 4px; }
+  }
+  .ca-h2 { margin: 20px 0 10px; font-size: 1.15rem; }
+  .ca-h2:first-of-type { margin-top: 0; }
+  .ca textarea { width: 100%; box-sizing: border-box; }
+  .ca-note { display: block; color: var(--text-secondary); font-size: .88rem; line-height: 1.45; }
+  .ca-send { width: 100%; margin-top: 14px; }
+  @media (min-width: 640px) { .ca-send { width: auto; min-width: 220px; } }
+</style>
+
+<script>
+// Makes the reference photo smaller before it is sent (phone photos can be very large). If anything goes wrong the original file is sent as it is.
+(function () {
+  var input = document.getElementById('caPhoto');
+  var hidden = document.getElementById('caCompressed');
+  var note = document.getElementById('caPhotoNote');
+  if (!input || !hidden || !window.FileReader) return;
+  input.addEventListener('change', function () {
+    hidden.value = '';
+    var file = input.files && input.files[0];
+    if (!file) return;
+    if (note) note.textContent = 'Getting your photo ready...';
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var max = 1600, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+          var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          hidden.value = c.toDataURL('image/jpeg', 0.85);
+          if (note) note.textContent = 'Photo ready: ' + file.name;
+        } catch (e) { hidden.value = ''; if (note) note.textContent = 'Photo chosen: ' + file.name; }
+      };
+      img.onerror = function () { hidden.value = ''; if (note) note.textContent = 'Photo chosen: ' + file.name; };
+      img.src = reader.result;
+    };
+    reader.onerror = function () { if (note) note.textContent = 'Photo chosen: ' + file.name; };
+    reader.readAsDataURL(file);
+  });
+})();
+</script>
+
+<% if (success && typeof lead !== 'undefined' && lead) { %>
+<script>
+// Tells Google Analytics and Meta Pixel (only if you have added their IDs in Settings) that a price request was just sent.
+// Nothing personal is sent: no name, phone, email or request ID. It fires once per request, even if the page is reloaded.
+(function () {
+  var L = <%- safeJson({ type: lead.type, code: lead.code, value: lead.value }) %>;
+  try { if (sessionStorage.getItem('kka_lead_' + L.code)) return; sessionStorage.setItem('kka_lead_' + L.code, '1'); } catch (e) {}
+  try { if (typeof gtag === 'function') gtag('event', 'generate_lead', { currency: 'INR', value: L.value || 0, lead_type: L.type }); } catch (e) {}
+  try { if (typeof fbq === 'function') fbq('track', 'Lead', { currency: 'INR', value: L.value || 0, content_category: L.type }); } catch (e) {}
+})();
+</script>
+<% } %>
+
+<%- include('partials/footer') %>
