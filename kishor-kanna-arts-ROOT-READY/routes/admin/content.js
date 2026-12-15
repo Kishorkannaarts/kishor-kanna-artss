@@ -2,6 +2,7 @@
 const db = require('../../db');
 const homeConfig = require('../../home-config');
 const mailer = require('../../mailer');
+const gifts = require('../../services/gifts');
 const siteLayout = require('../../layout-config');
 const { ah, csrfCheck, getAllServices, memoryUpload, parseJsonField, requireAdmin, slugify, uploadImage, videoEmbedUrl, withGridPrices } = require('../../services/helpers');
 
@@ -149,7 +150,8 @@ module.exports = function registerAdminContentRoutes(app) {
   app.get('/admin/portfolio-photos', requireAdmin, ah(async (req, res) => {
     const services = await getAllServices();
     const items = withGridPrices(db.normalize(await db.find('portfolio_items', {}, { created_at: -1 })), services);
-    res.render('admin/portfolio-photos', { items, msg: String(req.query.msg || '').slice(0, 200), err: String(req.query.err || '').slice(0, 200) });
+    const occasions = (await db.getOccasions()).map(o => ({ name: o.name, emoji: o.emoji }));
+    res.render('admin/portfolio-photos', { items, occasions, msg: String(req.query.msg || '').slice(0, 200), err: String(req.query.err || '').slice(0, 200) });
   }));
 
   app.post('/admin/portfolio-photos/add', requireAdmin, memoryUpload.array('images', 20), csrfCheck, ah(async (req, res) => {
@@ -157,6 +159,7 @@ module.exports = function registerAdminContentRoutes(app) {
     const size = matchOf(res.locals.sizes, req.body.size);
     const title = String(req.body.title || '').trim().slice(0, 80);
     const files = req.files || [];
+    const tags = gifts.cleanTags(req.body.occasion_tags, await db.getOccasions());
     if (!category) return res.redirect(back('err', 'Choose an art type.'));
     if (!size) return res.redirect(back('err', 'Choose a size.'));
     if (!files.length) return res.redirect(back('err', 'Choose at least one photo.'));
@@ -165,7 +168,7 @@ module.exports = function registerAdminContentRoutes(app) {
       let url = null;
       try { url = await uploadImage(f, 'portfolio'); } catch (e) { url = null; }
       if (!url) { skipped++; continue; }
-      await db.insertOne('portfolio_items', { image_url: url, title, category, size });
+      await db.insertOne('portfolio_items', { image_url: url, title, category, size, occasion_tags: tags });
       added++;
     }
     if (!added) return res.redirect(back('err', 'The photos could not be saved. Use JPG, PNG or WebP photos, and check that photo storage (Cloudinary) is set up.'));
@@ -176,7 +179,10 @@ module.exports = function registerAdminContentRoutes(app) {
     const category = matchOf(res.locals.artTypes, req.body.category);
     const size = matchOf(res.locals.sizes, req.body.size);
     if (!category || !size) return res.redirect(back('err', 'Choose an art type and a size.'));
-    await db.updateById('portfolio_items', req.params.id, { title: String(req.body.title || '').trim().slice(0, 80), category, size });
+    const change = { title: String(req.body.title || '').trim().slice(0, 80), category, size };
+    // Only change the ticked occasions when the form really had the tick boxes (an old page left open must not clear them).
+    if (req.body.occasion_form === '1') change.occasion_tags = gifts.cleanTags(req.body.occasion_tags, await db.getOccasions());
+    await db.updateById('portfolio_items', req.params.id, change);
     res.redirect(back('msg', 'Saved.'));
   }));
 
