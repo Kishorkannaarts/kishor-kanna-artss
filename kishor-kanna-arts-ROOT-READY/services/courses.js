@@ -505,6 +505,86 @@ async function uniqueSlug(title, ignoreId) {
   }
 }
 
+// ================================================================== Academy pages (hub, art-style landing pages, workshops, homepage)
+// One landing page per art style, plus one for beginners. A landing page exists ONLY while at least one published course fits it.
+const LANDINGS = {
+  'graphite-art': { category: 'Graphite', name: 'Graphite', title: 'Pencil Portrait Drawing Course Online', h1: 'Pencil Portrait Drawing Course',
+    intro: 'Learn realistic graphite pencil portraits step by step: proportions, light and shadow, and smooth skin tones, taught by the artist.',
+    description: 'Learn pencil portrait drawing with structured lessons, practical exercises and feedback from the artist. See the course, price and what you will learn.' },
+  'charcoal-art': { category: 'Charcoal', name: 'Charcoal', title: 'Charcoal Drawing Classes Online', h1: 'Charcoal Drawing Classes',
+    intro: 'Bold, dramatic charcoal portraits. Learn to build deep darks, soft edges and strong contrast, one lesson at a time.',
+    description: 'Charcoal drawing classes with structured lessons and guidance from the artist. See the course, price and what you will learn.' },
+  'watercolour-art': { category: 'Watercolour', name: 'Watercolour', title: 'Watercolour Painting Course', h1: 'Watercolour Painting Course',
+    intro: 'Learn to control water and pigment: layering, blending and colour mixing for portraits and everyday subjects.',
+    description: 'Watercolour painting course with structured lessons and guidance from the artist. See the course, price and what you will learn.' },
+  'canvas-art': { category: 'Canvas', name: 'Canvas', title: 'Canvas Painting Classes', h1: 'Canvas Painting Classes',
+    intro: 'Paint on canvas with confidence: planning the composition, mixing colour and finishing a piece you are proud to display.',
+    description: 'Canvas painting classes with structured lessons and guidance from the artist. See the course, price and what you will learn.' },
+  'beginners': { level: 'Beginner', name: 'Beginners', title: 'Drawing Classes for Beginners', h1: 'Drawing Classes for Beginners',
+    intro: 'Never drawn before? These courses start from the very basics and go slowly, with clear steps you can follow at your own pace.',
+    description: 'Drawing classes for beginners: start from the basics with structured lessons and guidance from the artist.' }
+};
+const LANDING_OF_CATEGORY = { Graphite: 'graphite-art', Charcoal: 'charcoal-art', Watercolour: 'watercolour-art', Canvas: 'canvas-art' };
+
+// Every published course, with lessons, batches and prices filled in. Meeting links are removed: this is for public pages.
+async function publishedCourses(today = istToday()) {
+  const rows = db.normalize(await db.find('courses', { status: 'published' }, { created_at: -1 })).map(decorate);
+  await attachFacts(rows, today);
+  rows.forEach(c => {
+    const strip = ({ meeting_link, ...rest }) => rest;
+    c.batches = c.batches.map(strip);
+    c.open_batches = c.open_batches.map(strip);
+  });
+  return rows;
+}
+
+// The page a landing address shows, or null when the address is not a landing page or no published course fits it.
+function landingFor(slug, courses) {
+  const def = LANDINGS[String(slug || '')];
+  if (!def) return null;
+  const list = (courses || []).filter(c => def.category ? c.category === def.category : (def.level ? c.level === def.level : false));
+  return list.length ? Object.assign({ slug }, def, { courses: list }) : null;
+}
+
+// "Choose your learning journey": one card per art style that has a published course.
+function journeyCards(courses) {
+  const out = [];
+  COURSE_CATEGORIES.filter(cat => LANDING_OF_CATEGORY[cat]).forEach(cat => {
+    const list = (courses || []).filter(c => c.category === cat);
+    if (!list.length) return;
+    const prices = list.map(c => (c.buyable ? Number(c.price_amount) : NaN)).filter(n => Number.isFinite(n) && n > 0);
+    const withPic = list.find(c => c.thumbnail_url);
+    out.push({
+      category: cat, slug: LANDING_OF_CATEGORY[cat], href: '/courses/' + LANDING_OF_CATEGORY[cat], count: list.length,
+      from: prices.length ? Math.min.apply(null, prices) : null, image: withPic ? withPic.thumbnail_url : '',
+      live: list.some(c => c.is_live), level: list.length === 1 ? list[0].level : ''
+    });
+  });
+  return out;
+}
+
+// Live and in-person batches that have not finished, soonest first. Used by /workshops and the homepage.
+function upcomingWorkshops(courses, limit) {
+  const rows = [];
+  (courses || []).filter(c => c.is_live).forEach(c => {
+    (c.batches || []).filter(b => b.upcoming && !b.closed).forEach(b => rows.push({
+      course_id: c.id, course_title: c.title, course_slug: c.slug, thumbnail_url: c.thumbnail_url || '', price: c.display_price || '',
+      level: c.level || '', category: c.category || '', batch_title: b.title || '', start_date: b.start_date || '', when: b.when || '',
+      mode_label: b.mode_label, is_online: b.is_online, venue: b.venue || '', schedule_text: b.schedule_text || '',
+      seats_left: b.seats_left, open: b.open, full: b.full
+    }));
+  });
+  rows.sort((a, b) => String(a.start_date || '9999').localeCompare(String(b.start_date || '9999')));
+  return limit ? rows.slice(0, limit) : rows;
+}
+
+// Everything the two homepage sections need. Nothing at all when Courses are switched off.
+async function homeAcademy(settings) {
+  if (!settings || settings.courses_enabled !== 'on') return { journey: [], workshops: [], total: 0 };
+  const courses = await publishedCourses();
+  return { journey: journeyCards(courses), workshops: upcomingWorkshops(courses, 3), total: courses.length };
+}
+
 module.exports = {
   // plain helpers
   prettyDate, dateRange, cleanDate, istToday, formatMinutes, priceAfterCoupon, parseAmount, lessonEmbedUrl,
@@ -515,5 +595,7 @@ module.exports = {
   // course details, access period, reviews, certificates (academy upgrade)
   COURSE_CATEGORIES, parseLines, parseFaqs, parseAccessDays, accessLabel, accessUntil, isOpen, pickOpen, activeEnrollment,
   categoryFromArtText, REVIEW_NAME, reviewSummary, loadApprovedReviews, certNumber, issueCertificate, findCertificate,
-  showcaseFor, courseForArt, attendanceSummary, buildCourseReport, istMonth
+  showcaseFor, courseForArt, attendanceSummary, buildCourseReport, istMonth,
+  // academy pages
+  LANDINGS, LANDING_OF_CATEGORY, publishedCourses, landingFor, journeyCards, upcomingWorkshops, homeAcademy
 };
