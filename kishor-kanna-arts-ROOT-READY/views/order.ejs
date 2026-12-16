@@ -185,7 +185,7 @@
                 <div class="form-group"><label>Full Name</label><input type="text" name="name" autocomplete="name" value="<%= old.name || '' %>" required></div>
                 <div class="form-group"><label>Phone Number</label><input type="tel" name="phone" id="phoneInput" autocomplete="tel" inputmode="tel" pattern="\+?[0-9]{7,15}" maxlength="16" placeholder="Mobile, with country code if outside India" value="<%= old.phone || '' %>" required></div>
               </div>
-              <div class="form-group"><label>Email <small style="font-weight:400;opacity:.75;">(for order updates and tracking)</small></label><input type="email" name="email" autocomplete="email" inputmode="email" value="<%= old.email || '' %>" required></div>
+              <div class="form-group"><label>Email <small style="font-weight:400;opacity:.75;">(for order updates and tracking)</small></label><input type="email" name="email" autocomplete="email" inputmode="email" value="<%= old.email || '' %>" required><small class="email-note" style="display:block; margin-top:4px; opacity:.75; font-size:.8rem; line-height:1.4;">If you leave before finishing, we may send you one reminder with a link to continue. You can unsubscribe from it.</small></div>
               <input type="hidden" name="estimated_price" id="estimatedPriceInput">
               <input type="hidden" name="discount_percent_applied" id="discountAppliedInput">
               <input type="hidden" name="preset_price" id="presetPriceInput" value="<%= typeof presetPrice !== 'undefined' ? presetPrice : '' %>">
@@ -895,7 +895,7 @@
       const emailField = orderForm.elements['email'];
       if (!emailField || !/^\S+@\S+\.\S+$/.test(emailField.value.trim())) return;
       const payload = {};
-      ['name','phone','email','art_type','size','frame','faces_count','country','delivery_date','notes','address_line','city','state','pincode'].forEach(k => {
+      ['name','phone','email','art_type','size','frame','faces_count','country','occasion','delivery_date','city','state','pincode'].forEach(k => {
         const f = orderForm.elements[k]; if (f) payload[k] = f.value;
       });
       payload.estimated_price = estimatedPriceInput.value || '';
