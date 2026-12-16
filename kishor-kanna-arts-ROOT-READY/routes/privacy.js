@@ -66,3 +66,4 @@ module.exports = function registerPrivacyRoutes(app) {
   }));
 };
 module.exports.unsubUrl = unsubUrl;
+module.exports.unsubToken = unsubToken;

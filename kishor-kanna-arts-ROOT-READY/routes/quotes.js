@@ -141,6 +141,9 @@ module.exports = function registerQuoteRoutes(app) {
       throw e;
     }
 
+    // They sent their request: no "you did not finish your order" reminder for them later (same as a placed order).
+    try { await (await db.getDB()).collection('order_progress').updateOne({ email: email.trim().toLowerCase() }, { $set: { converted: true } }); } catch (e) { /* the request is saved; this is only a tidy-up */ }
+
     const s = res.locals.settings || {};
     const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
     const data = { name, order_code, art_type, size: 'Custom', notes, track_url: trackUrl, site_name: s.site_name };

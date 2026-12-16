@@ -6,7 +6,8 @@ const mailer = require('../mailer');
 const notify = require('../notify');
 const referral = require('../referral');
 const { FACE_LABELS, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, findOrderByCodeAndPhone, genOrderCode, getAllServices, usesUpload, getBuyableOriginal, originalAvailability, originalUnavailableText, getPricedCommission, commissionOverridePrice, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
-const { loginLimiter, trackLimiter, uploadLimiter } = require('../services/limiters');
+const { loginLimiter, trackLimiter, uploadLimiter, progressLimiter } = require('../services/limiters');
+const recovery = require('../services/order-recovery');
 const pricing = require('../services/pricing');
 const invoiceSvc = require('../services/invoice');
 const trackauth = require('../services/trackauth');
@@ -44,7 +45,8 @@ async function referralFormInfo(req, customerRecord) {
 module.exports = function registerOrdersRoutes(app) {
 
 
-  app.get('/order', ah(async (req, res) => {
+  // The order form. The same page also opens from the private link in the "you did not finish" email (/order/resume/<code>).
+  const showOrderForm = ah(async (req, res) => {
     const blocked = await db.find('blocked_dates', {}, { date: 1 });
     const services = await getAllServices();
     const activeOffer = await db.findOne('offers', { active: true });
@@ -57,6 +59,26 @@ module.exports = function registerOrdersRoutes(app) {
     old.country = canonicalCountry(req.query.country) || 'India';
     // Only an occasion from the homepage list is kept (the occasion pages and cards send it here).
     if (req.query.occasion) old.occasion = await gifts.pickOccasion(req.query.occasion, db);
+    // The private link from the reminder email brings their earlier answers back. A wrong or old link just shows the empty form.
+    // Nothing from the saved row is shown unless the code matches, and the page is kept out of search engines and caches.
+    if (req.params && req.params.token !== undefined) {
+      res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' });
+      try {
+        if (recovery.looksLikeToken(req.params.token)) {
+          const mdbR = await db.getDB();
+          const saved = await mdbR.collection('order_progress').findOne({ resume_token_hash: recovery.hashToken(req.params.token), converted: false });
+          if (saved && Date.parse(saved.resume_expires_at) > Date.now()) {
+            const back = recovery.prefillFrom(saved);
+            if (back.frame) back.frame = pricing.core.normalizeFrame(back.frame);
+            if (back.faces_count && !res.locals.pricingCfg.subjects[back.faces_count]) delete back.faces_count;
+            if (back.country) back.country = canonicalCountry(back.country) || 'India';
+            if (back.occasion) back.occasion = await gifts.pickOccasion(back.occasion, db);
+            if (!back.occasion) delete back.occasion;
+            Object.assign(old, back);
+          }
+        }
+      } catch (e) { console.error('[order] could not use a continue link:', e && e.message); }
+    }
     // Prefill contact + delivery address fields when they arrive as query params —
     // this is how "Use for New Order" on a saved address links here.
     ['name', 'phone', 'email', 'address_line', 'city', 'state', 'pincode'].forEach(f => {
@@ -101,7 +123,9 @@ module.exports = function registerOrdersRoutes(app) {
     }
     Object.assign(res.locals, await referralFormInfo(req, loggedInRecord));
     res.render('order', { success: null, error: unavailableNotice, blockedDates: blocked.map(r => r.date), old, services, offerDiscount, presetPrice });
-  }));
+  });
+  app.get('/order', showOrderForm);
+  app.get('/order/resume/:token', showOrderForm);
 
    app.post('/order', uploadLimiter, usesUpload((req, res, next) => {
     memoryUpload.single('reference_image')(req, res, (err) => {
@@ -491,27 +515,27 @@ module.exports = function registerOrdersRoutes(app) {
   }));
 
   // ---- Abandoned order recovery: silent auto-save while the customer fills the form ----
-  // Fired on a debounce from order.ejs once an email address is present. Upserts
-  // on email so re-saving just overwrites the same row instead of piling up
-  // duplicates. Never blocks or errors visibly to the customer — this is a
-  // best-effort background save, not part of the actual order submission.
-  app.post('/order/save-progress', express.json(), ah(async (req, res) => {
-    const email = String(req.body.email || '').trim().toLowerCase();
-    if (!email || !/^\S+@\S+\.\S+$/.test(email)) return res.json({ saved: false });
-    const { name, phone, art_type, size, delivery_date, notes, address_line, city, state, pincode, estimated_price, frame, faces_count, country, occasion, coupon_code } = req.body;
+  // Fired on a debounce from order.ejs once an email address is present. Upserts on email so re-saving overwrites the same row.
+  // Never blocks or errors visibly to the customer: this is a best-effort background save, not part of the order itself.
+  // Safety (services/order-recovery.js): rate limited, everything cleaned and capped, nothing saved for an address that has unsubscribed,
+  // and typing an address again never earns it a second reminder inside 14 days.
+  app.post('/order/save-progress', progressLimiter, express.json(), ah(async (req, res) => {
+    const row = recovery.cleanProgress(req.body);
+    if (!row) return res.json({ saved: false });
     const mdb = await db.getDB();
+    if (await mdb.collection('email_optouts').findOne({ email: row.email })) return res.json({ saved: false });
+    const now = Date.now();
+    const existing = await mdb.collection('order_progress').findOne({ email: row.email });
     await mdb.collection('order_progress').updateOne(
-      { email },
+      { email: row.email },
       {
-        $set: {
-          email, name, phone, art_type, size, delivery_date, notes,
-          address_line, city, state, pincode, estimated_price, frame, faces_count, country, occasion, coupon_code,
+        $set: Object.assign(row, {
           customer_id: (req.session && req.session.customerId) || null,
-          updated_at: new Date().toISOString(),
-          // Re-engaging (editing the form again) earns a fresh reminder window.
-          reminder_sent: false
-        },
-        $setOnInsert: { created_at: new Date().toISOString(), converted: false }
+          updated_at: new Date(now).toISOString(),
+          // Editing the form again earns a fresh reminder, unless this address was reminded in the last 14 days.
+          reminder_sent: !recovery.rearm(existing, now)
+        }),
+        $setOnInsert: { created_at: new Date(now).toISOString(), converted: false }
       },
       { upsert: true }
     );
