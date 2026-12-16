@@ -594,7 +594,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
   app.get('/admin/abandoned-orders', requireAdmin, ah(async (req, res) => {
     const mdb = await db.getDB();
     const rows = await mdb.collection('order_progress').find({ converted: false }).sort({ updated_at: -1 }).limit(200).toArray();
-    res.render('admin/abandoned-orders', { rows: db.normalize(rows) });
+    res.render('admin/abandoned-orders', { rows: db.normalize(rows), notice: String(req.query.msg || '').slice(0, 200) });
   }));
 
   app.post('/admin/abandoned-orders/settings', requireAdmin, ah(async (req, res) => {
@@ -606,11 +606,16 @@ module.exports = function registerAdminOrdersRoutes(app) {
   app.post('/admin/abandoned-orders/:id/send-now', requireAdmin, ah(async (req, res) => {
     const mdb = await db.getDB();
     const p = await mdb.collection('order_progress').findOne({ _id: new db.ObjectId(req.params.id) });
+    let msg = 'That saved order was not found.';
     if (p) {
-      const settings = await db.getAllSettings();
-      await sendAbandonedReminder(p, settings);
+      try {
+        const sent = await sendAbandonedReminder(p, await db.getAllSettings());
+        msg = sent ? 'Reminder sent to ' + p.email + '.' : 'Not sent: ' + p.email + ' has unsubscribed.';
+      } catch (e) {
+        msg = 'Not sent: ' + (e && e.message ? e.message : 'the email could not be sent') + '.';
+      }
     }
-    res.redirect('/admin/abandoned-orders');
+    res.redirect('/admin/abandoned-orders?msg=' + encodeURIComponent(msg));
   }));
 
   // ---- Gift Reminders ----
