@@ -33,12 +33,15 @@ const loginLimiter = rateLimit({
 
 const trackLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: 'Too many lookups. Please wait a few minutes and try again.' });
 const uploadLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 15, standardHeaders: true, legacyHeaders: false, message: 'Too many order attempts. Please wait a few minutes and try again.' });
+// The silent "save what they typed" call of the order form: a real customer sends a handful of these, a script sends hundreds.
+const progressLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false, message: { saved: false } });
 const contactLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, message: 'Too many submissions. Please try again later.' });
 
 module.exports = {
   trackLimiter,
   uploadLimiter,
   contactLimiter,
+  progressLimiter,
   generalLimiter,
   chatLimiter,
   loginLimiter
