@@ -359,6 +359,7 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const routes = read('routes/orders.js');
 const trackPage = read('views/track-order.ejs');
 const partial = read('views/partials/track-journey.ejs');
+const awPartial = read('views/partials/artwork-review.ejs');   // the finished-artwork box (moved out of the page so it can come first)
 const markup = (src) => src.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<%[\s\S]*?%>/g, '');
 
 // EJS silently drops a stray "%>" in plain text, which would break the page on the live site: tags must strictly alternate.
@@ -408,37 +409,39 @@ test('the tracking page shows the journey, keeps the simple tracker as a fallbac
   assert.match(trackPage, /include\('partials\/track-journey', \{ journey: journey \}\)/);
   assert.match(trackPage, /class="tracker-wrap"/, 'old tracker still there for the fallback');
   assert.match(trackPage, /id="order-details"/);
-  assert.match(trackPage, /id="artwork-review"/);
+  assert.match(awPartial, /id="artwork-review"/);
+  assert.match(trackPage, /include\('partials\/artwork-review', \{ top: (true|false) \}\)/);
   assert.match(partial, /href="#order-details"/);
   // the "Review & approve" button points at the same anchor
   const href = J(base('Artwork Completed', { final_artwork_image: FINAL })).steps[3].action.href;
   assert.equal(href, '#artwork-review');
-  assert.ok(trackPage.includes('id="' + href.slice(1) + '"'));
+  assert.ok(awPartial.includes('id="' + href.slice(1) + '"'));
 });
 
 test('the finished artwork is shown whole (never cropped or zoomed) and gets a side-by-side layout on wide screens', () => {
-  const img = trackPage.split('\n').find((l) => l.includes('alt="Your finished artwork"'));
+  const img = awPartial.split('\n').find((l) => l.includes('alt="Your finished artwork"'));
   assert.ok(img, 'finished artwork image found');
   assert.match(img, /object-fit:\s*contain/);
   assert.match(img, /aspect-ratio:\s*auto/);
   assert.match(img, /transform:\s*none !important/);
   assert.match(img, /height:\s*auto/);
   assert.match(img, /max-height:\s*80vh/);
-  assert.match(trackPage, /class="aw-grid"/);
-  assert.match(trackPage, /@media \(min-width: 760px\)/);
-  assert.match(trackPage, /\.aw-grid\.is-wide \{ display: block; \}/, 'landscape photos stay stacked and big');
+  assert.match(awPartial, /class="aw-grid"/);
+  assert.match(awPartial, /@media \(min-width: 760px\)/);
+  assert.match(awPartial, /\.aw-grid\.is-wide \{ display: block; \}/, 'landscape photos stay stacked and big');
   // everything that was inside the box before (confirm, adjustment, code check) is still inside it
-  const body = trackPage.slice(trackPage.indexOf('class="aw-body"'), trackPage.indexOf('id="artwork-review"') + 6000);
+  const body = awPartial.slice(awPartial.indexOf('class="aw-body"'));
   for (const needle of ['/track-order/confirm', '/track-order/revision', '/track-order/otp/send', '/track-order/otp/verify']) assert.ok(body.includes(needle), needle);
 });
 
 test('nothing the site security policy would block: no blob: pictures, no inline on...= handlers', () => {
-  assert.ok(!/blob:/.test(trackPage) && !/blob:/.test(partial));
+  assert.ok(!/blob:/.test(trackPage) && !/blob:/.test(partial) && !/blob:/.test(awPartial));
   assert.ok(!/\son[a-z]+\s*=\s*["']/i.test(markup(trackPage)), 'track-order.ejs');
+  assert.ok(!/\son[a-z]+\s*=\s*["']/i.test(markup(awPartial)), 'artwork-review.ejs');
   assert.ok(!/\son[a-z]+\s*=\s*["']/i.test(markup(partial)), 'track-journey.ejs');
   // resized pictures go through the site helper only when it exists, and every picture can fall back to the original
   assert.match(partial, /typeof cld === 'function'/);
-  assert.match(trackPage, /typeof cld === 'function'/);
+  assert.match(awPartial, /typeof cld === 'function'/);
   assert.equal((partial.match(/<img /g) || []).length, (partial.match(/data-full=/g) || []).length, 'every picture has its original as a fallback');
 });
 
