@@ -1,0 +1,113 @@
+<%#
+  "How big is it?" Real sizes drawn to scale on a wall above a sofa (services/size-scene.js). Only sizes whose measurements are known are drawn.
+  Locals: svId (unique id), svSizes (list of size names), svDefault (size to show first), svImage (picture inside the frame, optional),
+          svSync (CSS selector of a size <select> to follow and to set, optional), svOrderBase (order link to add &size=... to, optional), svWide (side by side on a laptop).
+  Draws nothing when no size can be drawn, so it is safe to include anywhere.
+%>
+<%
+  var _svId = (typeof svId !== 'undefined' && svId) ? String(svId).replace(/[^A-Za-z0-9_-]/g, '') : 'sv1';
+  var _sv = (typeof sizeScene === 'function' && typeof svSizes !== 'undefined' && svSizes) ? sizeScene(svSizes) : null;
+  var _svDef = null;
+  if (_sv) {
+    _svDef = _sv.items.find(function (i) { return typeof svDefault !== 'undefined' && String(i.label).toLowerCase() === String(svDefault || '').toLowerCase(); }) || _sv.items[Math.floor(_sv.items.length / 2)];
+  }
+  var _svImg = (typeof svImage !== 'undefined' && svImage) ? String(svImage) : '';
+  var _svOrder = (typeof svOrderBase !== 'undefined' && svOrderBase) ? String(svOrderBase) : '';
+  var _svSync = (typeof svSync !== 'undefined' && svSync) ? String(svSync) : '';
+  var _svCap = function (i) { return i.label + ' is ' + i.cm + ' (' + i.inch + ').'; };
+%>
+<% if (_sv) { %>
+<div class="sv<%= (typeof svWide !== 'undefined' && svWide) ? ' sv-wide' : '' %>" id="<%= _svId %>" data-sync="<%= _svSync %>">
+  <div class="sv-wall" style="aspect-ratio: <%= _sv.wall.ratio %>;" role="img" aria-label="Artwork sizes drawn to scale above a sofa">
+    <span class="sv-floor"></span>
+    <span class="sv-sofa" style="left: <%= _sv.sofa.leftPct %>%; width: <%= _sv.sofa.widthPct %>%; height: <%= _sv.sofa.heightPct %>%;"><i class="sv-arm sv-l"></i><i class="sv-seat"></i><i class="sv-arm sv-r"></i></span>
+    <% _sv.items.forEach(function (it) { %>
+      <span class="sv-fr<%= it.label === _svDef.label ? ' on' : '' %>" data-size="<%= it.label %>" style="left: <%= it.leftPct %>%; bottom: <%= it.bottomPct %>%; width: <%= it.widthPct %>%; height: <%= it.heightPct %>%;"><% if (_svImg) { %><img src="<%= _svImg %>" alt="" loading="lazy" decoding="async"><% } %></span>
+    <% }) %>
+    <span class="sv-lbl" style="bottom: calc(<%= _sv.items[_sv.items.length - 1].bottomPct %>% - 1.7em);"><%= _svDef.label %> · <%= _svDef.cm %></span>
+  </div>
+  <div class="sv-side">
+    <div class="sv-chips">
+      <% _sv.items.forEach(function (it) { %>
+        <button type="button" class="sv-chip" data-size="<%= it.label %>" data-cap="<%= _svCap(it) %>" data-lbl="<%= it.label %> · <%= it.cm %>" data-href="<%= _svOrder ? _svOrder + (_svOrder.indexOf('?') > -1 ? '&' : '?') + 'size=' + encodeURIComponent(it.label) : '' %>" aria-pressed="<%= it.label === _svDef.label ? 'true' : 'false' %>"><b><%= it.label %></b><small><%= it.cm %></small></button>
+      <% }) %>
+    </div>
+    <p class="sv-cap"><span class="sv-cap-text" aria-live="polite"><%= _svCap(_svDef) %></span> <% if (_svOrder) { %><a class="sv-order" href="<%= _svOrder + (_svOrder.indexOf('?') > -1 ? '&' : '?') + 'size=' + encodeURIComponent(_svDef.label) %>">Order <%= _svDef.label %> &rarr;</a><% } %></p>
+    <p class="sv-note">Drawn to scale: a sofa about 1.9 m wide, artwork hung at eye level. A frame makes it a little bigger.</p>
+  </div>
+</div>
+<style>
+  .size-more { margin: 0 0 14px; }
+  .size-more > summary { cursor: pointer; padding: 6px 0; font-weight: 600; color: var(--accent); }
+  .size-more[open] > summary { margin-bottom: 8px; }
+  .sv { display: grid; gap: 12px; }
+  .sv-wall { position: relative; width: 100%; box-sizing: border-box; overflow: hidden; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-secondary, #f7f2ea); }
+  .sv-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 4%; background: var(--border-color); opacity: .7; }
+  .sv-sofa { position: absolute; bottom: 2%; border-radius: 10px 10px 4px 4px; background: var(--border-color); background: color-mix(in srgb, var(--text-secondary) 38%, var(--bg-secondary, #f7f2ea)); }
+  .sv-arm { position: absolute; bottom: 0; width: 9%; height: 72%; border-radius: 8px 8px 3px 3px; background: rgba(0, 0, 0, .14); }
+  .sv-l { left: 0; } .sv-r { right: 0; }
+  .sv-seat { position: absolute; left: 9%; right: 9%; bottom: 0; height: 46%; border-radius: 6px 6px 0 0; background: rgba(0, 0, 0, .1); }
+  .sv-fr { position: absolute; box-sizing: border-box; border: 1px dashed var(--text-secondary); opacity: .6; background: transparent; }
+  .sv-fr img { display: none; width: 100%; height: 100%; object-fit: cover; }
+  .sv-fr.on { opacity: 1; z-index: 2; border: 2px solid var(--text-primary); background: var(--bg-primary, #fff); box-shadow: 0 3px 10px rgba(0, 0, 0, .28); }
+  .sv-fr.on img { display: block; }
+  .sv-lbl { position: absolute; left: 0; right: 0; text-align: center; z-index: 3; font-size: .72rem; line-height: 1.2; color: var(--text-secondary); }
+  .sv-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; }
+  .sv-chip { box-sizing: border-box; min-height: 48px; padding: 8px 10px; text-align: left; font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary, #f7f2ea); }
+  .sv-chip b { display: block; line-height: 1.25; }
+  .sv-chip small { display: block; color: var(--text-secondary); line-height: 1.3; }
+  .sv-chip:hover, .sv-chip:focus-visible { border-color: var(--accent); outline: none; }
+  .sv-chip[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .sv-cap { margin: 10px 0 0; line-height: 1.5; }
+  .sv-cap a { font-weight: 600; white-space: nowrap; }
+  .sv-note { margin: 4px 0 0; font-size: .82rem; color: var(--text-secondary); }
+  @media (min-width: 860px) { .sv-wide { grid-template-columns: minmax(0, 560px) minmax(0, 1fr); align-items: center; gap: 28px; } .sv-wide .sv-side { max-width: 520px; } .sv-wide .sv-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sv-wide .sv-cap { font-size: 1.02rem; } }
+</style>
+<script>
+(function () {
+  var root = document.getElementById('<%= _svId %>');
+  if (!root) return;
+  var frames = root.querySelectorAll('.sv-fr'), chips = root.querySelectorAll('.sv-chip');
+  var cap = root.querySelector('.sv-cap-text'), link = root.querySelector('.sv-order'), lbl = root.querySelector('.sv-lbl');
+  var selector = root.getAttribute('data-sync');
+  var sel = null;
+  try { sel = selector ? document.querySelector(selector) : null; } catch (e) { sel = null; }
+  function show(size) {
+    var found = false;
+    Array.prototype.forEach.call(frames, function (f) { var on = f.getAttribute('data-size') === size; f.classList.toggle('on', on); if (on) found = true; });
+    Array.prototype.forEach.call(chips, function (c) {
+      var on = c.getAttribute('data-size') === size;
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (on) {
+        cap.textContent = c.getAttribute('data-cap');
+        if (lbl) lbl.textContent = c.getAttribute('data-lbl');
+        if (link && c.getAttribute('data-href')) { link.href = c.getAttribute('data-href'); link.textContent = 'Order ' + size + ' →'; }
+      }
+    });
+    return found;
+  }
+  Array.prototype.forEach.call(chips, function (c) {
+    c.addEventListener('click', function () {
+      var size = c.getAttribute('data-size');
+      show(size);
+      if (sel) {
+        var opt = Array.prototype.find.call(sel.options, function (o) { return o.value === size && !o.disabled; });
+        if (opt && sel.value !== opt.value) { sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+      }
+    });
+  });
+  if (sel) {
+    var follow = function () {
+      if (!show(sel.value)) {
+        Array.prototype.forEach.call(chips, function (c) { c.setAttribute('aria-pressed', 'false'); });
+        Array.prototype.forEach.call(frames, function (f) { f.classList.remove('on'); });
+        cap.textContent = sel.value + ' is not drawn here. Choose another size to compare.';
+        if (lbl) lbl.textContent = '';
+      }
+    };
+    sel.addEventListener('change', follow);
+    follow();
+  }
+})();
+</script>
+<% } %>
