@@ -50,6 +50,10 @@
         <form action="/order" method="POST" enctype="multipart/form-data" id="orderForm">
           <input type="hidden" name="checkout_token" value="<%= (typeof old !== 'undefined' && old && old.checkout_token) ? old.checkout_token : newCheckoutToken() %>">
           <div id="orderFields">
+            <div class="rv-back" id="backToReview" hidden>
+              <span>You are changing your order.</span>
+              <button type="button" class="btn btn-gold" id="backToReviewBtn">Back to review →</button>
+            </div>
 
             <!-- STEP 1: Art type + size + contact -->
             <div class="wizard-panel active" data-panel="1">
@@ -282,26 +286,72 @@
 
           <!-- STEP 4: Review -->
           <div id="orderPreview" class="wizard-panel" data-panel="4" style="display:none;">
+            <style>
+              .rv-card { background: var(--bg-secondary,#f7f7f7); border: 1px solid var(--border-color,#e6e3dc); border-radius: 12px; padding: 10px 14px 6px; margin-bottom: 12px; }
+              .rv-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 4px; }
+              .rv-head h4 { margin: 0; font-size: .95rem; }
+              .rv-edit { appearance: none; background: none; border: 1px solid var(--border-color,#d8d3c8); color: var(--accent,#8F6A14); border-radius: 999px; padding: 4px 14px; font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; }
+              .rv-edit:hover, .rv-edit:focus-visible { border-color: var(--accent,#8F6A14); }
+              .rv-list { margin: 0; }
+              .rv-row { display: grid; grid-template-columns: minmax(90px, 34%) minmax(0, 1fr); gap: 2px 12px; padding: 6px 0; border-top: 1px solid var(--border-color,#e6e3dc); font-size: .92rem; }
+              .rv-row dt { color: var(--text-secondary,#777); }
+              .rv-row dd { margin: 0; overflow-wrap: anywhere; }
+              .rv-row dd small { display: block; margin-top: 2px; color: var(--text-secondary,#777); }
+              .rv-photo { display: block; max-width: 140px; max-height: 140px; border-radius: 8px; }
+              .rv-total { display: block; margin-top: 6px; }
+              .rv-back { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border-color,#e6e3dc); border-radius: 12px; background: var(--bg-secondary,#f7f7f7); font-size: .9rem; }
+              .rv-back[hidden] { display: none; }
+              @media (max-width: 420px) { .rv-row { grid-template-columns: minmax(0, 1fr); } .rv-row dt { font-size: .8rem; } }
+            </style>
             <h3 style="margin-top:0;">Review Your Order</h3>
-            <p style="color:var(--text-secondary,#777); font-size:0.9rem;">Please check everything below before confirming.</p>
-            <div style="background:var(--bg-secondary,#f7f7f7); border-radius:8px; padding:16px; margin-bottom:16px;">
-              <img id="pv_photo" alt="Your uploaded photo preview" style="display:none; max-width:160px; border-radius:8px; margin-bottom:12px;">
-              <table style="width:100%; border-collapse:collapse; font-size:0.92rem;">
-                <tr><td style="padding:6px 0; color:var(--text-secondary,#777); width:40%;">Name</td><td id="pv_name" style="padding:6px 0;"></td></tr>
-                <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Phone</td><td id="pv_phone" style="padding:6px 0;"></td></tr>
-                <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Email</td><td id="pv_email" style="padding:6px 0;"></td></tr>
-                <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Art Type / Size</td><td id="pv_art" style="padding:6px 0;"></td></tr>
-                <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Frame</td><td id="pv_frame" style="padding:6px 0;"></td></tr>
-                <tr id="pv_express_row" style="display:none;"><td style="padding:6px 0; color:var(--text-secondary,#777);">Priority</td><td style="padding:6px 0;">Express priority</td></tr>
-                <tr id="pv_custom_row" style="display:none;"><td style="padding:6px 0; color:var(--text-secondary,#777);">Custom requirements</td><td style="padding:6px 0;">Yes — see notes</td></tr>
-                <tr id="pv_faces_row"><td style="padding:6px 0; color:var(--text-secondary,#777);">People in portrait</td><td id="pv_faces" style="padding:6px 0;"></td></tr>
-                <tr><td style="padding:6px 0; color:var(--text-secondary,#777); vertical-align:top;">Price</td><td style="padding:6px 0;"><table id="pv_breakdown" style="width:100%; border-collapse:collapse; font-size:0.9rem;"></table><strong id="pv_price"></strong></td></tr>
-                <tr id="pv_coupon_row" style="display:none;"><td style="padding:6px 0; color:var(--text-secondary,#777);">Coupon</td><td id="pv_coupon" style="padding:6px 0;"></td></tr>
-                <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Delivery Address</td><td id="pv_address" style="padding:6px 0;"></td></tr>
-                <tr><td style="padding:6px 0; color:var(--text-secondary,#777);">Delivery Date</td><td id="pv_date" style="padding:6px 0;"></td></tr>
-                <tr id="pv_notes_row" style="display:none;"><td style="padding:6px 0; color:var(--text-secondary,#777); vertical-align:top;">Notes</td><td id="pv_notes" style="padding:6px 0;"></td></tr>
-              </table>
-            </div>
+            <p style="color:var(--text-secondary,#777); font-size:0.9rem; margin-top:-6px;">Please check everything below. Tap <b>Edit</b> on any part to change it.</p>
+
+            <section class="rv-card" aria-labelledby="rvArtH">
+              <div class="rv-head"><h4 id="rvArtH">Your artwork</h4><button type="button" class="rv-edit" data-edit="1" aria-label="Edit your artwork choices">Edit</button></div>
+              <dl class="rv-list">
+                <div class="rv-row"><dt>Art type / size</dt><dd id="pv_art"></dd></div>
+                <div class="rv-row"><dt>Frame</dt><dd id="pv_frame"></dd></div>
+                <div class="rv-row" id="pv_faces_row"><dt>People in portrait</dt><dd id="pv_faces"></dd></div>
+                <div class="rv-row" id="pv_occasion_row" style="display:none;"><dt>Gift for</dt><dd id="pv_occasion"></dd></div>
+                <div class="rv-row" id="pv_custom_row" style="display:none;"><dt>Custom requirements</dt><dd>Yes — see notes</dd></div>
+              </dl>
+            </section>
+
+            <section class="rv-card" id="pv_photo_card" aria-labelledby="rvPhotoH">
+              <div class="rv-head"><h4 id="rvPhotoH">Photo &amp; notes</h4><button type="button" class="rv-edit" data-edit="2" aria-label="Edit your photo and notes">Edit</button></div>
+              <dl class="rv-list">
+                <div class="rv-row" id="pv_photo_row"><dt>Your photo</dt><dd><img id="pv_photo" class="rv-photo" alt="Your uploaded photo preview" style="display:none;"><span id="pv_nophoto" style="display:none;">No photo added yet. You can send it on WhatsApp after ordering.</span></dd></div>
+                <div class="rv-row" id="pv_notes_row" style="display:none;"><dt>Notes</dt><dd id="pv_notes"></dd></div>
+                <div class="rv-row" id="pv_gift_row" style="display:none;"><dt>Gift message</dt><dd id="pv_gift"></dd></div>
+              </dl>
+            </section>
+
+            <section class="rv-card" aria-labelledby="rvYouH">
+              <div class="rv-head"><h4 id="rvYouH">Your details</h4><button type="button" class="rv-edit" data-edit="1" aria-label="Edit your name, phone and email">Edit</button></div>
+              <dl class="rv-list">
+                <div class="rv-row"><dt>Name</dt><dd id="pv_name"></dd></div>
+                <div class="rv-row"><dt>Phone</dt><dd id="pv_phone"></dd></div>
+                <div class="rv-row"><dt>Email</dt><dd id="pv_email"></dd></div>
+              </dl>
+            </section>
+
+            <section class="rv-card" aria-labelledby="rvDelH">
+              <div class="rv-head"><h4 id="rvDelH">Delivery</h4><button type="button" class="rv-edit" data-edit="3" aria-label="Edit your delivery address and date">Edit</button></div>
+              <dl class="rv-list">
+                <div class="rv-row"><dt>Address</dt><dd id="pv_address"></dd></div>
+                <div class="rv-row" id="pv_express_row" style="display:none;"><dt>Priority</dt><dd>Express priority</dd></div>
+                <div class="rv-row"><dt>Preferred date</dt><dd id="pv_date"></dd></div>
+                <div class="rv-row" id="pv_ready_row" style="display:none;"><dt>Ready to ship</dt><dd id="pv_ready"></dd></div>
+              </dl>
+            </section>
+
+            <section class="rv-card" aria-labelledby="rvPriceH">
+              <div class="rv-head"><h4 id="rvPriceH">Price</h4><button type="button" class="rv-edit" data-edit="1" aria-label="Edit the choices that set your price">Edit</button></div>
+              <dl class="rv-list">
+                <div class="rv-row" style="display:block;"><table id="pv_breakdown" style="width:100%; border-collapse:collapse; font-size:0.9rem;"></table><strong id="pv_price" class="rv-total"></strong></div>
+                <div class="rv-row" id="pv_coupon_row" style="display:none;"><dt>Coupon</dt><dd id="pv_coupon"></dd></div>
+              </dl>
+            </section>
             <p class="sub" id="paymentNote" style="margin:0 0 10px;">Nothing is charged now. After we confirm your order you will get the UPI payment details by email and WhatsApp.<% if (typeof originalArtwork !== 'undefined' && originalArtwork) { %> This original is reserved for you once we confirm.<% } %></p>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
               <button class="btn btn-outline" type="button" id="editOrderBtn">← Edit Details</button>
@@ -832,66 +882,94 @@
   const reviewOrderBtn = document.getElementById('reviewOrderBtn');
   const editOrderBtn = document.getElementById('editOrderBtn');
 
+  const backBar = document.getElementById('backToReview');
+  // 'Sat, 26 Dec 2026' from '2026-12-26' (India's calendar day; no time zone shift).
+  function dayText(v) {
+    try { return new Date(v + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); } catch (e) { return v; }
+  }
+  // Tap "Edit" on a review card: back to the step that holds those fields, with a shortcut to come straight back.
+  function editFromReview(n) {
+    orderPreview.style.display = 'none';
+    orderFields.style.display = 'block';
+    backBar.hidden = false;
+    goToStep(n);
+  }
+  document.querySelectorAll('.rv-edit').forEach(function (b) { b.addEventListener('click', function () { editFromReview(parseInt(b.dataset.edit, 10)); }); });
+  // "Back to review": check the three steps in order. A missing required field sends them to that step, otherwise the review is built again.
+  function backToReview() {
+    for (const n of ['1', '2', '3']) {
+      const panel = document.querySelector('.wizard-panel[data-panel="' + n + '"]');
+      const bad = Array.prototype.find.call(panel.querySelectorAll('input, select, textarea'), function (f) { return !f.disabled && f.willValidate && !f.checkValidity(); });
+      if (bad) { goToStep(parseInt(n, 10)); bad.reportValidity(); return; }
+    }
+    if (reviewOrderBtn.disabled) { goToStep(3); return; }   // the chosen delivery date is not possible: the warning is on the Delivery step
+    reviewOrderBtn.click();
+  }
+  document.getElementById('backToReviewBtn').addEventListener('click', backToReview);
+
   if (reviewOrderBtn) reviewOrderBtn.addEventListener('click', function () {
     if (!orderForm.reportValidity()) return;
 
-    document.getElementById('pv_name').textContent = orderForm.name.value;
-    document.getElementById('pv_phone').textContent = orderForm.phone.value;
-    document.getElementById('pv_email').textContent = orderForm.email.value || '—';
-    document.getElementById('pv_art').textContent = artTypeSelect.value + ' / ' + sizeSelect.value;
-    document.getElementById('pv_frame').textContent = (frameSelect && frameSelect.value === 'With Frame') ? 'With frame' : 'Without frame';
-    document.getElementById('pv_express_row').style.display = (expressCheck && expressCheck.checked) ? '' : 'none';
-    document.getElementById('pv_custom_row').style.display = (customReqCheck && customReqCheck.checked) ? '' : 'none';
-    const pvFacesRow = document.getElementById('pv_faces_row');
-    if (facesSelect) { pvFacesRow.style.display = ''; document.getElementById('pv_faces').textContent = facesSelect.options[facesSelect.selectedIndex].text; } else { pvFacesRow.style.display = 'none'; }
+    const set = function (id, text) { document.getElementById(id).textContent = text; };
+    const show = function (id, on) { document.getElementById(id).style.display = on ? '' : 'none'; };
+    set('pv_name', orderForm.name.value);
+    set('pv_phone', orderForm.phone.value);
+    set('pv_email', orderForm.email.value || '—');
+    set('pv_art', artTypeSelect.value + ' / ' + sizeSelect.value);
+    set('pv_frame', (frameSelect && frameSelect.value === 'With Frame') ? 'With frame' : 'Without frame');
+    show('pv_express_row', expressCheck && expressCheck.checked);
+    show('pv_custom_row', customReqCheck && customReqCheck.checked);
+    if (facesSelect) { show('pv_faces_row', true); set('pv_faces', facesSelect.options[facesSelect.selectedIndex].text); } else { show('pv_faces_row', false); }
+    const occasionBox = orderForm.elements.occasion;
+    const occasion = occasionBox && occasionBox.value ? String(occasionBox.value).trim() : '';
+    show('pv_occasion_row', !!occasion); set('pv_occasion', occasion);
     const pvR = calcNow();
     const pvTable = document.getElementById('pv_breakdown');
     if (pvR.priceKnown) renderBreakdown(pvTable, pvR); else pvTable.textContent = '';
-    document.getElementById('pv_price').textContent = pvR.priceKnown ? 'Total ' + rupee(pvR.total) : 'To be confirmed — we will quote you before work starts';
+    set('pv_price', pvR.priceKnown ? 'Total ' + rupee(pvR.total) : 'To be confirmed — we will quote you before work starts');
 
     // The button always says the same thing: payment is by UPI after the shop confirms the order (see the note above it).
     document.getElementById('confirmOrderBtn').textContent = 'Confirm & Place Order';
 
-    const couponRow = document.getElementById('pv_coupon_row');
-    if (couponCodeInput.value) {
-      couponRow.style.display = '';
-      document.getElementById('pv_coupon').textContent = couponCodeInput.value + ' (' + couponDiscount + '% off)';
-    } else {
-      couponRow.style.display = 'none';
-    }
+    if (couponCodeInput.value) { show('pv_coupon_row', true); set('pv_coupon', couponCodeInput.value + ' (' + couponDiscount + '% off)'); } else { show('pv_coupon_row', false); }
 
     const addressParts = [orderForm.address_line.value, orderForm.city.value, orderForm.state.value, orderForm.pincode.value, countrySelect ? countrySelect.value : ''].filter(Boolean);
-    document.getElementById('pv_address').textContent = addressParts.join(', ');
-    document.getElementById('pv_date').textContent = dateInput.value || 'Not specified';
+    set('pv_address', addressParts.join(', '));
+    // The date they asked for, and the date we can really have it ready to ship (the same rule as the date box on the Delivery step).
+    set('pv_date', dateInput && dateInput.value ? dayText(dateInput.value) : 'No preference');
+    const rule = dateRule();
+    show('pv_ready_row', !!rule);
+    if (rule) set('pv_ready', rule.custom ? 'We confirm the date together with your price.' : 'About ' + rule.label + '. Your artwork begins once your advance payment is approved.');
 
-    const notesRow = document.getElementById('pv_notes_row');
-    if (orderForm.notes.value.trim()) {
-      notesRow.style.display = '';
-      document.getElementById('pv_notes').textContent = orderForm.notes.value;
-    } else {
-      notesRow.style.display = 'none';
-    }
+    const notes = orderForm.notes.value.trim();
+    show('pv_notes_row', !!notes); set('pv_notes', orderForm.notes.value);
+    const gift = orderForm.gift_message ? orderForm.gift_message.value.trim() : '';
+    show('pv_gift_row', !!gift); set('pv_gift', orderForm.gift_message ? orderForm.gift_message.value : '');
 
+    // The photo: the picture the customer sees on the Photo step (compressed copy first, else the chosen file). A ready-made original has no photo to send.
     const pvPhoto = document.getElementById('pv_photo');
     const fileInput = orderForm.querySelector('input[name="reference_image"]');
-    if (fileInput.files && fileInput.files[0]) {
-      const reader = new FileReader();
-      reader.onload = function (e) { pvPhoto.src = e.target.result; pvPhoto.style.display = 'block'; };
-      reader.readAsDataURL(fileInput.files[0]);
-    } else {
-      pvPhoto.style.display = 'none';
+    const chosenFile = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+    show('pv_photo_row', !IS_ORIGINAL);
+    pvPhoto.style.display = 'none';
+    document.getElementById('pv_nophoto').style.display = 'none';
+    if (!IS_ORIGINAL) {
+      if (compressedImageDataInput && compressedImageDataInput.value) { pvPhoto.src = compressedImageDataInput.value; pvPhoto.style.display = 'block'; }
+      else if (chosenFile) {
+        const reader = new FileReader();
+        reader.onload = function (e) { pvPhoto.src = e.target.result; pvPhoto.style.display = 'block'; };
+        reader.readAsDataURL(chosenFile);
+      } else { document.getElementById('pv_nophoto').style.display = 'inline'; }
     }
+    show('pv_photo_card', !IS_ORIGINAL || !!notes || !!gift);
 
+    backBar.hidden = true;
     orderFields.style.display = 'none';
     orderPreview.style.display = 'block';
     goToStep(4);
   });
 
-  if (editOrderBtn) editOrderBtn.addEventListener('click', function () {
-    orderPreview.style.display = 'none';
-    orderFields.style.display = 'block';
-    goToStep(3);
-  });
+  if (editOrderBtn) editOrderBtn.addEventListener('click', function () { editFromReview(3); });
 
   // ---- Submit: show a "please wait" overlay and stop double-submits ----
   const submitOverlay = document.getElementById('submitOverlay');
