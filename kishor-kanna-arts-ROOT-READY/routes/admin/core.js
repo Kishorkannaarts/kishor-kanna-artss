@@ -9,6 +9,7 @@ const { cleanNumber } = require('../../services/pure');
 const dashboard = require('../../services/dashboard');
 const traffic = require('../../services/traffic');
 const gifts = require('../../services/gifts');
+const readyBy = require('../../services/ready-by');
 
 module.exports = function registerAdminCoreRoutes(app) {
 
@@ -259,7 +260,23 @@ module.exports = function registerAdminCoreRoutes(app) {
 
   // ---- Calendar ----
   app.get('/admin/calendar', requireAdmin, ah(async (req, res) => {
-    res.render('admin/calendar', { blocked: await db.find('blocked_dates', {}, { date: 1 }) });
+    res.render('admin/calendar', {
+      blocked: await db.find('blocked_dates', {}, { date: 1 }),
+      ready: readyBy.settingsFrom(await db.getAllSettings()),
+      shown: await readyBy.forForm(db), // what customers see on the order form right now (null when switched off)
+      notice: String(req.query.msg || '').slice(0, 200)
+    });
+  }));
+
+  // "Ready by" numbers: how long a portrait takes and how many the artist can finish in a week. Whole numbers only; anything else is refused, nothing is changed.
+  app.post('/admin/calendar/lead-time', requireAdmin, ah(async (req, res) => {
+    const days = readyBy.wholeNumber(req.body.lead_days, null, 1, 120);
+    const cap = readyBy.wholeNumber(req.body.weekly_capacity, null, 1, 500);
+    if (days === null || cap === null) return res.redirect('/admin/calendar?msg=' + encodeURIComponent('Not saved. Please use whole numbers: days from 1 to 120, portraits per week from 1 to 500.'));
+    await db.setSetting('ready_by_enabled', req.body.enabled === '0' ? '0' : '1');
+    await db.setSetting('ready_by_lead_days', String(days));
+    await db.setSetting('ready_by_weekly_capacity', String(cap));
+    res.redirect('/admin/calendar?msg=' + encodeURIComponent('Saved.'));
   }));
 
   app.post('/admin/calendar/block', requireAdmin, ah(async (req, res) => {
