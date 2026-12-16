@@ -20,6 +20,25 @@ const STEPS = [
 ];
 const TOTAL = STEPS.length;
 
+// What the artist records in the Production Queue (Admin > Production Queue), in words for the customer. "Not started" (or anything else) shows nothing.
+// Shown inside the "In Progress" step only, and never for a ready-made original, so the customer sees real progress with no extra emails.
+const MAKING = [
+  { label: 'Sketching',   stages: ['Sketching'],                  text: 'Our artist has started with the first sketch of your piece.' },
+  { label: 'Main work',   stages: ['Painting'],                   text: 'Our artist is working on the main part of your piece by hand.' },
+  { label: 'Details',     stages: ['Detailing'],                  text: 'Our artist is adding the fine details that bring it to life.' },
+  { label: 'Finishing',   stages: ['Finishing / drying'],         text: 'Finishing touches are done and your piece is drying properly.' },
+  { label: 'Final check', stages: ['Ready for QC', 'QC passed'],  text: 'Our artist is giving your piece a last careful check before showing you its photo.' }
+];
+// { number (1-based), total, label, text, items: [{ label, state: 'done' | 'current' | 'todo' }] } for a recorded stage, otherwise null.
+function makingFor(stage) {
+  const at = MAKING.findIndex((m) => m.stages.indexOf(typeof stage === 'string' ? stage : '') !== -1);
+  if (at === -1) return null;
+  return {
+    number: at + 1, total: MAKING.length, label: MAKING[at].label, text: MAKING[at].text,
+    items: MAKING.map((m, i) => ({ label: m.label, state: i < at ? 'done' : (i === at ? 'current' : 'todo') }))
+  };
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const IST_OFFSET_MS = 330 * 60 * 1000;   // the shop and its customers are on Indian time (no daylight saving)
 
@@ -106,6 +125,7 @@ function words(key, state, c) {
       }
       if (state === 'done') return { title: 'Artwork created', text: 'Made by hand, with full care, by our artist.' };
       if (state === 'current') {
+        if (c.making) return { title: 'Your artwork is being created', text: c.making.text };
         if (f === 'Advance Payment Confirmed') return { title: 'Starting your artwork', text: 'Your advance is confirmed. Your artwork will start soon.' };
         if (f === 'Fully Paid') return { title: 'Your artwork is being created', text: 'Payment complete. Thank you! Our artist is working on your piece by hand.' };
         return { title: 'Your artwork is being created', text: 'Our artist is working on your piece by hand, with full care.' };
@@ -153,7 +173,7 @@ function pillFor(key, state, c) {
   switch (key) {
     case 'received': return 'Reviewing';
     case 'confirmed': return c.flow === 'Advance Payment Verification' ? 'Verifying' : 'Pay advance';
-    case 'progress': return c.flow === 'Advance Payment Confirmed' ? 'Starting' : 'Creating';
+    case 'progress': return c.making ? c.making.label : (c.flow === 'Advance Payment Confirmed' ? 'Starting' : 'Creating');
     case 'ready': return c.hasFinal ? 'Your approval' : 'Finishing';
     case 'approved': return c.flow === 'Balance Payment Pending' ? 'Pay balance' : (c.flow === 'Balance Payment Verification' ? 'Verifying' : 'Approved');
     case 'packed': return c.flow === 'Fully Paid' ? 'Next up' : 'Packing';
@@ -218,7 +238,12 @@ function buildJourney(order, opts) {
   const progressNote = text(o.progress_note, 400);
   const prefMs = toMs(o.delivery_date);
   const preferred = prefMs === null ? text(o.delivery_date, 40) : fmtDate(prefMs, nowMs);
-  const ctx = { flow, approved, courier, rejectNote, preferred, hasFinal: !!o.final_artwork_image, original: isOriginal, hasRef: !!o.reference_image };
+  // The artist's recorded stage, and the "ready to ship by" date we promised when the order was placed (services/ready-by.js). A date that has already passed is not shown.
+  const making = isOriginal ? null : makingFor(o.production_stage);
+  const todayIst = new Date(nowMs + IST_OFFSET_MS).toISOString().slice(0, 10);
+  const promisedDay = typeof o.ready_by_estimate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.ready_by_estimate) && toMs(o.ready_by_estimate + 'T00:00:00Z') !== null && o.ready_by_estimate >= todayIst ? o.ready_by_estimate : '';
+  const promised = isOriginal || !promisedDay ? '' : fmtDate(toMs(promisedDay + 'T00:00:00Z'), nowMs);
+  const ctx = { flow, approved, courier, rejectNote, preferred, hasFinal: !!o.final_artwork_image, original: isOriginal, hasRef: !!o.reference_image, making };
 
   // When each step was reached (null when we do not know - e.g. orders from before the workflow).
   const when = {
@@ -253,6 +278,10 @@ function buildJourney(order, opts) {
     };
     if (def.key === 'received' && chosen && chosen.title) {
       step.meta.push({ k: isOriginal ? 'You chose' : 'Based on', v: chosen.title });
+    }
+    if (def.key === 'progress' && state === 'current') {
+      if (making) step.stage = making;
+      if (promised) step.meta.push({ k: 'Aiming to ship by', v: promised });
     }
     if (def.key === 'progress' && (state === 'current' || state === 'done') && progressNote) {
       step.note = progressNote;
@@ -289,4 +318,4 @@ function buildJourney(order, opts) {
   };
 }
 
-module.exports = { buildJourney, STEPS, TOTAL, fmtDate, toMs };
+module.exports = { buildJourney, STEPS, TOTAL, MAKING, makingFor, fmtDate, toMs };
