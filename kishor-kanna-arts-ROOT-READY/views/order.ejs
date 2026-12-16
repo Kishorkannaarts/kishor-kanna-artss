@@ -110,6 +110,12 @@
                   </select>
                 </div>
               </div>
+              <% if (!_orig) { %>
+              <details class="size-more">
+                <summary>See how big each size is</summary>
+                <%- include('partials/size-visual', { svId: 'svOrder', svSizes: sizeOptions, svDefault: (old.size || sizeOptions[0]), svImage: '', svOrderBase: '', svWide: false, svSync: '#sizeSelect' }) %>
+              </details>
+              <% } %>
 
               <% if (!_orig) { %>
               <div class="form-group">

@@ -44,6 +44,18 @@
     <p class="as-note">Frame, extra people and delivery are added at the order step, and you see the full total before you pay. Delivery to your country is shown there too.</p>
   </div>
 </section>
+
+<%
+  var _svList = priced.map(function (p) { return p.size; });
+  var _svFirst = _svList.length > 1 ? _svList[1] : _svList[0];
+%>
+<section class="as-block as-sizeview">
+  <div class="container">
+    <h2 class="as-h2">How big is each size?</h2>
+    <%- include('partials/size-visual', { svId: 'svStyle', svSizes: _svList, svDefault: _svFirst, svImage: style.image ? cld(style.image, 'c_fill,g_auto,w_420,h_594') : '', svOrderBase: orderHref, svWide: true, svSync: '' }) %>
+    <p class="as-note">Need a size that is not here? <a href="/custom-artwork?art_type=<%= encodeURIComponent(_name) %>">Ask for a custom size</a>.</p>
+  </div>
+</section>
 <% } %>
 
 <% if (cards.length) { %>
@@ -52,6 +64,18 @@
     <h2 class="as-h2"><%= _name %> we have made</h2>
     <%- include('partials/portfolio-grid', { cards: cards }) %>
     <% if (totalCards > cards.length) { %><p class="as-more"><a href="/portfolio?category=<%= encodeURIComponent(_name) %>">See all <%= totalCards %> in the Shop</a></p><% } %>
+  </div>
+</section>
+<% } %>
+
+<% if (typeof giftLinks !== 'undefined' && giftLinks && giftLinks.length) { %>
+<section class="as-block as-gift">
+  <div class="container">
+    <h2 class="as-h2">Make it a gift</h2>
+    <p class="as-note as-gift-note">Hand-made from their photo, a gift they keep for life. Pick an occasion to see gift ideas.</p>
+    <p class="as-chips">
+      <% giftLinks.forEach(function (g) { %><a href="/gifts/<%= g.slug %>"><% if (g.emoji) { %><span aria-hidden="true"><%= g.emoji %></span> <% } %><%= g.name %></a><% }) %>
+    </p>
   </div>
 </section>
 <% } %>
@@ -68,6 +92,29 @@
     <div class="as-actions as-end"><a class="btn btn-primary" href="<%= orderHref %>">Order <%= _name %></a></div>
   </div>
 </section>
+<% } %>
+
+<% if (typeof faqs !== 'undefined' && faqs && faqs.length) { %>
+<section class="as-block as-faq">
+  <div class="container">
+    <h2 class="as-h2">Questions about <%= _name %></h2>
+    <div class="as-qa">
+      <% faqs.forEach(function (f) { %>
+        <details>
+          <summary><%= f.question %></summary>
+          <p><%= f.answer %></p>
+        </details>
+      <% }) %>
+    </div>
+  </div>
+</section>
+<script type="application/ld+json">
+<%- safeJson({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": faqs.map(function (f) { return { "@type": "Question", "name": f.question, "acceptedAnswer": { "@type": "Answer", "text": f.answer } }; })
+}) %>
+</script>
 <% } %>
 
 <%- include('partials/learn-card') %>
@@ -111,12 +158,25 @@
   .as-chips a { padding: 8px 14px; border: 1px solid var(--border-color); border-radius: 999px; color: inherit; text-decoration: none; background: var(--bg-secondary, #f7f2ea); }
   .as-chips a:hover, .as-chips a:focus-visible { border-color: var(--accent); outline: none; }
   .as-last { padding-bottom: 36px; }
+  .as-gift-note { margin: -6px 0 10px; font-size: .92rem; }
+  .as-gift .as-chips { gap: 8px; }
+  @media (max-width: 639px) { .as-gift .as-chips a { padding: 6px 12px; font-size: .94rem; } }
+  .as-qa { display: grid; gap: 10px; align-items: start; }
+  .as-qa details { border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-secondary, #f7f2ea); padding: 0 14px; }
+  .as-qa summary { cursor: pointer; padding: 12px 0; font-weight: 600; line-height: 1.4; list-style: none; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .as-qa summary::-webkit-details-marker { display: none; }
+  .as-qa summary::after { content: '+'; flex: none; font-size: 1.25rem; line-height: 1.1; color: var(--accent); }
+  .as-qa details[open] summary::after { content: '\2212'; }
+  .as-qa summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  .as-qa details[open] { border-color: var(--accent); }
+  .as-qa p { margin: 0 0 12px; color: var(--text-secondary); line-height: 1.55; }
   @media (min-width: 720px) {
     .as-hero-in { grid-template-columns: 1.1fr .9fr; gap: 30px; }
     .as-sizes { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
     .as-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; }
   }
   @media (min-width: 1040px) { .as-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (min-width: 860px) { .as-qa { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; } }
 </style>
 
 <%- include('partials/footer') %>
