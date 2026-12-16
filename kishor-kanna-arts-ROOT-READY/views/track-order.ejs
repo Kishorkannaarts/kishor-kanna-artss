@@ -33,6 +33,13 @@
           const percentComplete = order.status === 'Cancelled' ? 0 : Math.round(((currentIndex + 1) / pipeline.length) * 100);
         %>
 
+        <%
+          // A finished artwork waiting for the customer's approval comes FIRST, so nobody has to scroll past the progress icons to find it.
+          var _cancelled = order.status === 'Cancelled' || (hasJourney && (journey.mode === 'cancelled' || journey.mode === 'refund'));
+          var _awaiting = !!(order.final_artwork_image && !order.customer_confirmed && !_cancelled);
+        %>
+        <% if (_awaiting) { %><%- include('partials/artwork-review', { top: true }) %><% } %>
+
         <% if (hasJourney) { %>
           <%- include('partials/track-journey', { journey: journey }) %>
         <% } %>
@@ -122,82 +129,7 @@
               </div>
             <% } %>
 
-            <% if (order.final_artwork_image) { %>
-              <style>
-                /* Finished artwork: photo on the left and the words/buttons on the right on a laptop, stacked on a phone.
-                   A wide (landscape) photo is stacked even on a laptop so it can stay big (class set by the small script below). */
-                #artwork-review .aw-pic { display: block; margin: 0 0 14px; }
-                #artwork-review .aw-body > :first-child { margin-top: 0; }
-                @media (min-width: 760px) {
-                  #artwork-review .aw-grid { display: grid; grid-template-columns: minmax(0, min(46%, 360px)) minmax(0, 1fr); gap: 26px; align-items: start; }
-                  #artwork-review .aw-grid.is-wide { display: block; }
-                  #artwork-review .aw-pic { margin: 0; }
-                  #artwork-review .aw-grid.is-wide .aw-pic { margin: 0 0 14px; }
-                }
-              </style>
-              <div class="track-artwork-box" id="artwork-review" style="scroll-margin-top: calc(var(--header-h, 76px) + 12px);">
-                <h3 style="margin-top:0;">Your Finished Artwork</h3>
-                <div class="aw-grid">
-                <a class="aw-pic" href="<%= order.final_artwork_image %>" target="_blank" rel="noopener" title="Open the full-size photo"><img src="<%= typeof cld === 'function' ? cld(order.final_artwork_image, 'c_limit,w_1400') : order.final_artwork_image %>" alt="Your finished artwork" loading="lazy" decoding="async" style="width:auto; max-width:100%; height:auto; max-height:80vh; aspect-ratio:auto; object-fit:contain; transform:none !important; border-radius:var(--radius-md,10px); display:block;"></a>
-                <div class="aw-body">
-                <% if (order.final_artwork_note) { %><p style="margin-bottom:14px;"><%= order.final_artwork_note %></p><% } %>
-                <% if (order.customer_confirmed) { %>
-                  <div class="track-payment-box paid">✓ You confirmed this artwork on <%= new Date(order.customer_confirmed_at).toLocaleDateString() %>. <%= order.flow_status ? (order.balance_paid || order.flow_status === 'Fully Paid' ? "We'll proceed with packing & delivery!" : "We will now send you the final payment details.") : "We'll proceed with packing & delivery!" %></div>
-                <% } else { %>
-                  <p style="color:var(--text-secondary,#777); font-size:0.9rem; margin-bottom:10px;">Please review the photo above. If it looks good, tap the button below to confirm — we'll then proceed with packing &amp; delivery.</p>
-                  <% if (typeof otpNeeded !== 'undefined' && otpNeeded) { %>
-                    <div class="track-payment-box" style="margin-bottom:12px;">
-                      <p style="margin-bottom:8px;">🔒 For your security, verify it's you before confirming or requesting changes. We'll email a 6-digit code to <strong><%= maskedEmail %></strong>.</p>
-                      <% if (typeof otpMessage !== 'undefined' && otpMessage) { %><div class="alert <%= otpMessage.error ? 'alert-error' : 'alert-success' %>" style="margin-bottom:8px;"><%= otpMessage.error || otpMessage.ok %></div><% } %>
-                      <form action="/track-order/otp/send" method="POST" style="margin-bottom:8px;">
-                        <input type="hidden" name="order_code" value="<%= order.order_code %>"><input type="hidden" name="phone" value="<%= order.phone %>">
-                        <button class="btn btn-outline" type="submit">Email me a code</button>
-                      </form>
-                      <form action="/track-order/otp/verify" method="POST" style="display:flex; gap:8px; flex-wrap:wrap;">
-                        <input type="hidden" name="order_code" value="<%= order.order_code %>"><input type="hidden" name="phone" value="<%= order.phone %>">
-                        <input type="text" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="6-digit code" style="max-width:160px;">
-                        <button class="btn btn-gold" type="submit">Verify</button>
-                      </form>
-                    </div>
-                  <% } else { %>
-                  <form action="/track-order/confirm" method="POST">
-                    <input type="hidden" name="order_code" value="<%= order.order_code %>">
-                    <input type="hidden" name="phone" value="<%= order.phone %>">
-                    <button class="btn btn-gold" type="submit">✓ Confirm Artwork</button>
-                  </form>
-
-                  <% var _revs = Array.isArray(order.revision_requests) ? order.revision_requests : []; %>
-                  <% if (typeof revisionError !== 'undefined' && revisionError) { %><div class="alert alert-error" style="margin-top:12px;"><%= revisionError %></div><% } %>
-                  <% if (order.revision_pending) { %>
-                    <div class="track-payment-box" style="margin-top:12px;">✎ Your adjustment request was received. We'll send an updated photo soon.</div>
-                  <% } %>
-                  <% if (_revs.length < 3) { %>
-                  <details style="margin-top:14px;">
-                    <summary style="cursor:pointer; font-weight:600;">Request a minor adjustment (<%= 3 - _revs.length %> left)</summary>
-                    <form action="/track-order/revision" method="POST" style="margin-top:10px;">
-                      <input type="hidden" name="order_code" value="<%= order.order_code %>">
-                      <input type="hidden" name="phone" value="<%= order.phone %>">
-                      <textarea name="revision_message" rows="3" maxlength="1000" required placeholder="e.g. Please soften the shadow on the left cheek and brighten the eyes slightly." style="width:100%;"></textarea>
-                      <button class="btn btn-outline" type="submit" style="margin-top:8px;">Send Adjustment Request</button>
-                    </form>
-                  </details>
-                  <% } %>
-                  <% } /* end otp gate */ %>
-                <% } %>
-                </div>
-                </div>
-              </div>
-              <script>
-                (function () {
-                  try {
-                    var box = document.getElementById('artwork-review'); if (!box) return;
-                    var img = box.querySelector('.aw-pic img'), grid = box.querySelector('.aw-grid'); if (!img || !grid) return;
-                    var judge = function () { if (img.naturalWidth > img.naturalHeight * 1.08) grid.classList.add('is-wide'); };
-                    if (img.complete && img.naturalWidth) judge(); else img.addEventListener('load', judge, { once: true });
-                  } catch (e) { /* the two-column layout is only a nicety */ }
-                })();
-              </script>
-            <% } %>
+            <% if (order.final_artwork_image && !_awaiting) { %><%- include('partials/artwork-review', { top: false }) %><% } %>
           </div>
         </div>
 
