@@ -26,6 +26,7 @@ app.locals.siteLayout = siteLayout;
 app.locals.homeConfig = homeConfig;
 // One way to write money in every page: ₹1,500 (see services/money.js).
 app.locals.inr = require('./services/money').inr;
+app.locals.sizeScene = require('./services/size-scene').scene; // "How big is it?" picture (views/partials/size-visual.ejs)
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 
