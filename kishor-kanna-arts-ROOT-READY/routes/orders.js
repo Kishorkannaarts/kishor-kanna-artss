@@ -8,6 +8,7 @@ const referral = require('../referral');
 const { FACE_LABELS, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, findOrderByCodeAndPhone, genOrderCode, getAllServices, usesUpload, getBuyableOriginal, originalAvailability, originalUnavailableText, getPricedCommission, commissionOverridePrice, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
 const { loginLimiter, trackLimiter, uploadLimiter, progressLimiter } = require('../services/limiters');
 const recovery = require('../services/order-recovery');
+const readyBy = require('../services/ready-by');
 const pricing = require('../services/pricing');
 const invoiceSvc = require('../services/invoice');
 const trackauth = require('../services/trackauth');
@@ -47,6 +48,7 @@ module.exports = function registerOrdersRoutes(app) {
 
   // The order form. The same page also opens from the private link in the "you did not finish" email (/order/resume/<code>).
   const showOrderForm = ah(async (req, res) => {
+    res.locals.readyBy = await readyBy.forForm(db); // "ready to ship by about ..." (null when switched off)
     const blocked = await db.find('blocked_dates', {}, { date: 1 });
     const services = await getAllServices();
     const activeOffer = await db.findOne('offers', { active: true });
@@ -148,6 +150,7 @@ module.exports = function registerOrdersRoutes(app) {
       })().catch(next);
     });
   }), csrfCheck, ah(async (req, res) => {
+    res.locals.readyBy = await readyBy.forForm(db);
     let { name, phone, email, art_type, size, delivery_date, estimated_price, address_line, city, state, pincode, coupon_code, frame, occasion } = req.body;
     const pcfg = res.locals.pricingCfg;
     phone = cleanPhone(phone);
@@ -240,6 +243,14 @@ module.exports = function registerOrdersRoutes(app) {
     // Custom size (or an art type with no price yet) stays "to be confirmed" and is quoted manually.
     const priceAfterDiscount = quote.priceKnown ? quote.total : null;
 
+    // "Ready by": a delivery date earlier than we can finish is refused, with the earliest date, so we never promise what we cannot do.
+    // Custom work and originals get their date when the price is confirmed, so they are not held to the estimate.
+    const datable = !originalArtwork && !wantsCustom && quote.priceKnown;
+    const dateProblem = datable ? readyBy.tooEarlyMessage(delivery_date, res.locals.readyBy, wantsExpress) : '';
+    if (dateProblem) return fail(dateProblem);
+    const promised = datable && res.locals.readyBy ? (wantsExpress ? res.locals.readyBy.express : res.locals.readyBy.normal) : null;
+    res.locals.promisedReadyBy = promised ? { date: promised.date, label: promised.label } : null;
+
     // Fold the choices into the free-text notes field, so they show up
     // everywhere notes already do — admin, emails, tracking — with no schema change.
     const extraNoteParts = [];
@@ -316,7 +327,7 @@ module.exports = function registerOrdersRoutes(app) {
     try {
     // The token field is only written when there is one: the database saves an empty field as null, and its unique index
     // would then refuse every later order that also has no token. Commission orders are unlimited.
-    const orderDoc = { ...(checkoutToken ? { checkout_token: checkoutToken } : {}), checkout_fingerprint: fingerprint, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null, traffic_source: traffic.snapshot(req), occasion: occasionName || null, gift_message: giftMessage || null };
+    const orderDoc = { ...(checkoutToken ? { checkout_token: checkoutToken } : {}), ready_by_estimate: promised ? promised.date : null, checkout_fingerprint: fingerprint, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null, traffic_source: traffic.snapshot(req), occasion: occasionName || null, gift_message: giftMessage || null };
     try {
       newOrder = await db.insertOne('orders', orderDoc);
     } catch (first) {
