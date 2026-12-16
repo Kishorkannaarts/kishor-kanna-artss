@@ -4,6 +4,8 @@
 <% /* Friend (referral) discount facts come from routes/orders.js. Display only: the server recomputes the real price. */ %>
 <% const _friendPct = (typeof friendDiscount !== 'undefined' && Number(friendDiscount) > 0) ? Number(friendDiscount) : 0; %>
 <% const _guestPct = (!_friendPct && typeof referralGuestPercent !== 'undefined' && Number(referralGuestPercent) > 0) ? Number(referralGuestPercent) : 0; %>
+<% /* "Ready by" dates (services/ready-by.js). Not shown for original artworks, which ship from stock. */ %>
+<% const _rb = (typeof readyBy !== 'undefined' && readyBy && !(typeof originalArtwork !== 'undefined' && originalArtwork)) ? readyBy : null; %>
 <%- include('partials/header') %>
 
 <section class="section">
@@ -18,6 +20,10 @@
           <span class="order-code"><%= success %></span><br><br>
           Save this ID — you'll need it (with your phone number) to track your order on the
           <a href="/track-order">Track Order</a> page.
+          <% if (typeof promisedReadyBy !== 'undefined' && promisedReadyBy) { %>
+          <br><br>
+          <b>Ready to ship by about <%= promisedReadyBy.label %></b>, counted from today. Your artwork begins once your advance payment is approved, so paying soon keeps this date.
+          <% } %>
           <br><br>
           <b>What happens next</b>
           <ol style="text-align:left;margin:8px auto 0;max-width:520px;">
@@ -254,15 +260,16 @@
               </div>
               <% if (!_orig) { %>
               <div class="form-group" style="background:#fff8ec; border:1px solid #f0dcae; border-radius:8px; padding:12px 16px;">
-                <label style="display:flex; align-items:flex-start; gap:8px; font-weight:normal; cursor:pointer;">
+                <label style="display:flex; align-items:flex-start; gap:8px; font-weight:normal; cursor:pointer; color:#2b2417;">
                   <input type="checkbox" name="express" id="expressCheck" value="1" style="width:auto; margin-top:4px;" <%= old.express === '1' ? 'checked' : '' %>>
-                  <span><strong>Express priority<%= pricingCfg.expressFee ? ' (+' + _m(pricingCfg.expressFee) + ')' : '' %></strong><br><small>Need it for a birthday or anniversary? We'll move your portrait to the front of the queue.</small></span>
+                  <span><strong>Express priority<%= pricingCfg.expressFee ? ' (+' + _m(pricingCfg.expressFee) + ')' : '' %></strong><br><small>Need it for a birthday or anniversary? We'll move your portrait to the front of the queue.<% if (_rb && _rb.express.date < _rb.normal.date) { %> Ready to ship by about <%= _rb.express.label %>, instead of <%= _rb.normal.label %>.<% } %></small></span>
                 </label>
               </div>
               <% } %>
               <div class="form-group">
                 <label>Preferred Delivery Date</label>
-                <input type="date" name="delivery_date" id="deliveryDate" value="<%= old.delivery_date || '' %>">
+                <input type="date" name="delivery_date" id="deliveryDate" value="<%= old.delivery_date || '' %>"<% if (_rb) { %> min="<%= _rb.normal.date %>"<% } %>>
+                <% if (_rb) { %><small id="readyByNote" style="display:block; margin-top:4px; opacity:.85;">Ready to ship by about <%= _rb.normal.label %>. Your artwork begins once your advance payment is approved.<% if (_rb.busy) { %> We are busy right now, so this is a little later than usual.<% } %></small><% } %>
                 <small id="dateWarning" style="color:#a2231d; display:none;">That date isn't available — please pick another.</small>
               </div>
               <div class="wizard-nav">
@@ -509,19 +516,43 @@
   });
 
   const blockedDates = <%- safeJson(blockedDates || []) %>;
+  const readyBy = <%- safeJson(_rb ? { normal: _rb.normal, express: _rb.express } : null) %>;
   const dateInput = document.getElementById('deliveryDate');
   const warning = document.getElementById('dateWarning');
+  const readyNote = document.getElementById('readyByNote');
   const submitBtn = document.getElementById('reviewOrderBtn');
+  // Which "earliest date" applies right now: Express is sooner; custom work gets its date together with its price.
+  function dateRule() {
+    if (!readyBy) return null;
+    // Same rule as the server: custom work, custom size and art with no price yet get their date when we quote.
+    var priced = false;
+    try { priced = !!calcNow().priceKnown; } catch (e) { priced = false; }
+    if (IS_ORIGINAL || !priced || (customReqCheck && customReqCheck.checked)) return { custom: true };
+    return (expressCheck && expressCheck.checked) ? readyBy.express : readyBy.normal;
+  }
+  function checkDate() {
+    if (!dateInput) return;
+    var rule = dateRule(), v = dateInput.value, msg = '';
+    if (v && blockedDates.includes(v)) {
+      msg = "That date isn't available — please pick another.";
+    } else if (rule && !rule.custom && v && v < rule.date) {
+      msg = "We can't finish it that early. The earliest we can have it ready to ship is " + rule.label + '.';
+      if (expressCheck && !expressCheck.checked && v >= readyBy.express.date) msg += ' With Express priority it can be ready by ' + readyBy.express.label + '.';
+    }
+    dateInput.min = (rule && !rule.custom) ? rule.date : '';
+    if (readyNote && rule) {
+      readyNote.textContent = rule.custom
+        ? 'Custom work: we confirm the date together with your price.'
+        : 'Ready to ship by about ' + rule.label + '. Your artwork begins once your advance payment is approved.';
+    }
+    warning.textContent = msg;
+    warning.style.display = msg ? 'block' : 'none';
+    if (submitBtn) submitBtn.disabled = !!msg;
+  }
   if (dateInput) {
-    dateInput.addEventListener('change', function () {
-      if (blockedDates.includes(dateInput.value)) {
-        warning.style.display = 'block';
-        submitBtn.disabled = true;
-      } else {
-        warning.style.display = 'none';
-        submitBtn.disabled = false;
-      }
-    });
+    ['change', 'input'].forEach(function (ev) { dateInput.addEventListener(ev, checkDate); });
+    [expressCheck, customReqCheck, artTypeSelect, sizeSelect, frameSelect, countrySelect].forEach(function (el) { if (el) el.addEventListener('change', checkDate); });
+    checkDate();
   }
 
   // ---- Wizard step navigation ----
