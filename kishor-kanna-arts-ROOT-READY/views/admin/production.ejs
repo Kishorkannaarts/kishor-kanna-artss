@@ -7,7 +7,7 @@
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <div class="admin-topbar"><h1>Production Queue (<%= orders.length %>)</h1></div>
-    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Paid commission orders still being made. Overdue first, then by due date. Tick every QC item before marking an artwork “QC passed”.</p>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Paid commission orders still being made. Overdue first, then by due date. Tick every QC item before marking an artwork “QC passed”. Customers see the stage you pick here on their Track Order page, so keep it up to date.</p>
     <% if (msg) { %><div class="alert alert-success" style="margin-bottom:12px;"><%= msg %></div><% } %>
     <% orders.forEach(o => { %>
       <form method="POST" action="/admin/orders/<%= o.id %>/production" style="background:var(--panel); border:1px solid <%= o._overdue ? 'var(--danger)' : 'var(--border)' %>; border-radius:10px; padding:14px; margin-bottom:14px;">
