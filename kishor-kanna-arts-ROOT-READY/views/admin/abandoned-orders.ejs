@@ -8,7 +8,9 @@
   <div class="admin-main">
     <div class="admin-topbar"><h1>Abandoned Orders</h1></div>
     <%- include('partials/page-help') %>
-    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Customers who started the order form and gave an email but never finished. They're saved automatically as they type, and get one reminder email once they've gone quiet past the delay below.</p>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Customers who started the order form and gave an email but never finished. They're saved automatically as they type, and get one reminder email once they've gone quiet past the delay below. Each address gets at most one reminder in 14 days, nobody is reminded about something left more than 3 days ago, the email has an unsubscribe link, and saved answers are deleted a day after the order is placed (or after 30 days).</p>
+
+    <% if (typeof notice !== 'undefined' && notice) { %><div class="alert alert-success" role="status"><%= notice %></div><% } %>
 
     <form class="admin-form" action="/admin/abandoned-orders/settings" method="POST" style="display:flex; gap:16px; align-items:flex-end; flex-wrap:wrap; margin-bottom:24px;">
       <div class="form-group" style="margin-bottom:0;">
@@ -33,7 +35,7 @@
           <td><%= p.email || '—' %><br><small style="color:var(--muted);"><%= p.phone || '' %></small></td>
           <td><%= p.art_type || '—' %><% if (p.size) { %> / <%= p.size %><% } %></td>
           <td><%= p.updated_at ? new Date(p.updated_at).toLocaleString() : '—' %></td>
-          <td><span class="badge <%= p.reminder_sent ? 'badge-ok' : 'badge-new' %>"><%= p.reminder_sent ? 'Sent' : 'Pending' %></span></td>
+          <td><span class="badge <%= p.skipped || p.skipped_optout ? 'badge-new' : (p.reminder_sent ? 'badge-ok' : 'badge-new') %>"><%= p.skipped || p.skipped_optout ? 'Skipped' : (p.reminder_sent ? 'Sent' : 'Pending') %></span></td>
           <td class="actions-row">
             <form action="/admin/abandoned-orders/<%= p.id %>/send-now" method="POST">
               <button class="btn btn-outline btn-sm" type="submit">Send Now</button>
