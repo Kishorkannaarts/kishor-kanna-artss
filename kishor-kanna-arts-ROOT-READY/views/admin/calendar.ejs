@@ -8,7 +8,28 @@
   <div class="admin-main">
     <div class="admin-topbar"><h1>Calendar / Availability</h1></div>
     <%- include('partials/page-help') %>
-    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Block dates you can't deliver by. Customers won't be able to select these on the Order form.</p>
+    <% if (typeof notice !== 'undefined' && notice) { %><div class="alert alert-success" role="status"><%= notice %></div><% } %>
+
+    <h2 style="font-size:1.1rem;">How long a portrait takes</h2>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-6px;">The order form tells customers when their portrait will be ready to ship, and does not accept an earlier date. Every full week of portraits already waiting moves the date one week later. Express priority skips that wait. Custom work and originals are not held to this date.</p>
+    <form class="admin-form" action="/admin/calendar/lead-time" method="POST" style="margin-bottom:12px;">
+      <div class="form-group"><label>Show a "ready by" date</label>
+        <select name="enabled"><option value="1" <%= ready.enabled ? 'selected' : '' %>>On</option><option value="0" <%= ready.enabled ? '' : 'selected' %>>Off</option></select>
+      </div>
+      <div class="form-group"><label>Days to make one portrait</label><input type="number" name="lead_days" min="1" max="120" step="1" value="<%= ready.leadDays %>" required></div>
+      <div class="form-group"><label>Portraits you can finish in one week</label><input type="number" name="weekly_capacity" min="1" max="500" step="1" value="<%= ready.weeklyCapacity %>" required></div>
+      <button class="btn btn-primary" type="submit">Save</button>
+    </form>
+    <p style="font-size:0.9rem; margin:0 0 26px;">
+      <% if (shown) { %>
+        <strong>Right now:</strong> <%= shown.active %> portrait<%= shown.active === 1 ? ' is' : 's are' %> being made (paid, not yet shipped). Customers see <strong>ready to ship by about <%= shown.normal.label %></strong><% if (shown.express.date < shown.normal.date) { %>, or <strong><%= shown.express.label %></strong> with Express<% } %>.
+      <% } else { %>
+        The "ready by" date is switched off, so customers see no date and can pick any date that is not blocked.
+      <% } %>
+    </p>
+
+    <h2 style="font-size:1.1rem;">Blocked dates</h2>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-6px;">Block dates you can't deliver by. Customers won't be able to select these on the Order form, and blocked days do not count as working days in the "ready by" date.</p>
 
     <table style="margin-bottom:30px;">
       <tr><th>Date</th><th>Reason</th><th>Actions</th></tr>
