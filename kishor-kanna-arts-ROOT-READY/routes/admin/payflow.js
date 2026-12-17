@@ -9,6 +9,8 @@ const ledger = require('../../services/ledger');
 const originals = require('../../services/originals');
 const privateUpload = require('../../services/privateupload');
 const notifier = require('../../services/notifier');
+const artworkShare = require('../../services/artwork-share');
+const trackLink = require('../../services/track-link');
 const { groupMessages } = require('./notifications');
 const { ah, requireAdmin } = require('../../services/helpers');
 
@@ -61,7 +63,9 @@ module.exports = function registerPayflowRoutes(app) {
     res.render('admin/order-flow', {
       original, history, order, flow, total, received, balance: Math.max(0, total - received), money,
       advanceDue: order.advance_due_minor || 0, payments, messageGroups: groupMessages(await notifier.listForOrder(order.id)), stageDue: stage ? await orderflow.dueFor(order, stage) : 0,
-      next: wf.TRANSITIONS[flow] || [], ok: req.query.ok || '', err: req.query.err || '', csrfToken: res.locals.csrfToken
+      next: wf.TRANSITIONS[flow] || [], ok: req.query.ok || '', err: req.query.err || '', csrfToken: res.locals.csrfToken,
+      // "Send on WhatsApp": only while the customer is waiting to approve the photo that was sent (services/artwork-share.js).
+      waArtwork: artworkShare.share(order, trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`), res.locals.settings && res.locals.settings.site_name)
     });
   }));
 

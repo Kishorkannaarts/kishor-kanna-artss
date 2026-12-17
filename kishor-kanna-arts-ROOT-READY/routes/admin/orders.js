@@ -10,6 +10,7 @@ const { sendAbandonedReminder, sendGiftReminder } = require('../../services/cron
 const audit = require('../../services/audit');
 const orderflow = require('../../services/orderflow');
 const trackLink = require('../../services/track-link');
+const artworkShare = require('../../services/artwork-share');
 const ledger = require('../../services/ledger');
 const originals = require('../../services/originals');
 const reservations = require('../../services/reservations');
@@ -523,7 +524,9 @@ module.exports = function registerAdminOrdersRoutes(app) {
   app.get('/admin/orders/:id/send-artwork', requireAdmin, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
-    res.render('admin/send-artwork', { order });
+    // "Send on WhatsApp": only while the customer is waiting to approve the photo that was sent (services/artwork-share.js).
+    const wa = artworkShare.share(order, trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`), res.locals.settings.site_name);
+    res.render('admin/send-artwork', { order, wa });
   }));
 
   app.post('/admin/orders/:id/send-artwork', requireAdmin, memoryUpload.single('artwork_image'), csrfCheck, ah(async (req, res) => {
