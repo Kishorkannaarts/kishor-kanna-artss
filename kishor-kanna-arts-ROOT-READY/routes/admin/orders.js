@@ -13,6 +13,7 @@ const trackLink = require('../../services/track-link');
 const artworkShare = require('../../services/artwork-share');
 const paymentShare = require('../../services/payment-share');
 const shippingShare = require('../../services/shipping-share');
+const reviewShare = require('../../services/review-share');
 const upiSvc = require('../../services/upi');
 const paymentConfig = require('../../services/paymentconfig');
 const ledger = require('../../services/ledger');
@@ -67,7 +68,8 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const payShares = await Promise.all(pageOrders.map((o) => paymentShare.share(o, { baseUrl: siteBase, siteName: res.locals.settings.site_name, info: payInfo })));
     const orders = pageOrders.map((o, i) => Object.assign({}, o, { _money: dashboard.moneyOf(o, ledPage[o.id]), _placed: dashboard.istStamp(o.created_at),
       _waiting: artworkShare.waitingWords(o), _wa: artworkShare.share(o, trackLink.urlFor(o, siteBase), res.locals.settings.site_name), _waPay: payShares[i],
-      _waShip: shippingShare.share(o, trackLink.urlFor(o, siteBase), res.locals.settings.site_name) }));
+      _waShip: shippingShare.share(o, trackLink.urlFor(o, siteBase), res.locals.settings.site_name),
+      _waReview: reviewShare.share(o, `${res.locals.siteUrl}/about#leave-review`, res.locals.settings.site_name) }));
     const everyOrder = db.normalize(await db.find('orders', {}, { created_at: -1 }, 0, { status: 1 }));
     const statusTotals = { all: everyOrder.length };
     ORDER_STATUSES.forEach(st => { statusTotals[st] = everyOrder.filter(o => o.status === st).length; });
@@ -531,6 +533,19 @@ module.exports = function registerAdminOrdersRoutes(app) {
     notify.notifyOrder('review_request', order, data);
     await db.updateById('orders', req.params.id, { review_requested: true });
     res.redirect('/admin/orders');
+  }));
+
+  // "Ask for a review on WhatsApp" (services/review-share.js): the button on the Orders card is only a chat link. When it is tapped, the page
+  // quietly tells us here, so the order counts as "asked" (it leaves the "Delivered: ask for a review" list) without anything being sent by the website.
+  app.post('/admin/orders/:id/review-whatsapp', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    const s = res.locals.settings || {};
+    if (!order || !reviewShare.share(order, `${res.locals.siteUrl}/about#leave-review`, s.site_name)) return res.status(404).json({ ok: false });
+    if (!order.review_requested) {
+      await db.updateById('orders', req.params.id, { review_requested: true, review_requested_at: new Date().toISOString(), review_requested_via: 'whatsapp' });
+      audit.log(req, 'order.review_requested', 'order', req.params.id, { via: 'whatsapp' });
+    }
+    res.json({ ok: true });
   }));
 
   // ---- Send Finished Artwork for Customer Confirmation ----
