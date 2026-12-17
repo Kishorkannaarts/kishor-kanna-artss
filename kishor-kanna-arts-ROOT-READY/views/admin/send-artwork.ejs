@@ -11,7 +11,16 @@
     <p style="color:var(--muted); margin-top:-10px;">Order <%= order.order_code %> — <%= order.name %> (<%= order.email || 'no email on file' %>)</p>
 
     <% if (!order.email) { %>
-      <div class="error-box">This customer didn't provide an email address, so no email can be sent — but you can still upload the photo below and share it with them directly (e.g. via WhatsApp) once uploaded.</div>
+      <div class="error-box">This customer didn't provide an email address, so no email can be sent — but you can still upload the photo below. After you send it, use the "Send on WhatsApp" button to message them the link.</div>
+    <% } %>
+
+    <% if (typeof wa !== 'undefined' && wa) { %>
+      <div style="margin:0 0 18px; padding:14px 16px; border:1px solid var(--border); border-radius:10px; max-width:640px;">
+        <p style="margin:0 0 6px;"><strong>Also send it on WhatsApp</strong></p>
+        <p style="margin:0 0 10px; color:var(--muted); font-size:0.9rem;">WhatsApp opens with this message already written. You only press Send.</p>
+        <blockquote style="margin:0 0 12px; padding:8px 12px; border-left:3px solid var(--border); color:var(--muted); font-size:0.9rem; overflow-wrap:anywhere;"><%= wa.text %></blockquote>
+        <%- include('partials/artwork-whatsapp', { wa: wa }) %>
+      </div>
     <% } %>
 
     <% if (order.final_artwork_image) { %>
