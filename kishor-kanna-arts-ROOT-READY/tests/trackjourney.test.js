@@ -332,9 +332,11 @@ test('courier details appear once shipped, and only safe web links become a butt
   assert.deepEqual(early.steps[6].meta, []); assert.equal(early.steps[6].action, null);
 });
 
-test('once delivered, the customer is invited to share a photo', () => {
-  assert.deepEqual(J(base('Delivered')).steps[7].action, { label: 'Share your photo', href: '/gallery', external: false });
+test('once delivered, the customer is invited to leave a review and to share a photo', () => {
+  assert.deepEqual(J(base('Delivered')).steps[7].action, { label: 'Leave a review', href: '/about#leave-review', external: false });
+  assert.deepEqual(J(base('Delivered')).steps[7].action2, { label: 'Share your photo', href: '/gallery', external: false });
   assert.equal(J(base('Shipped')).steps[7].action, null);
+  assert.equal(J(base('Shipped')).steps[7].action2, null);
 });
 
 // ---------------------------------------------------------------- odd data
