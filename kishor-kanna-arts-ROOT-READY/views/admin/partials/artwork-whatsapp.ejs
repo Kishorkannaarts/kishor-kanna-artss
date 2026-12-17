@@ -1,0 +1,2 @@
+<%# "Send on WhatsApp" for an artwork that is waiting for the customer's approval. wa = { url, text } from services/artwork-share.js; when it is empty nothing is shown. %>
+<% if (typeof wa !== 'undefined' && wa && wa.url) { %><a class="btn btn-ghost" target="_blank" rel="noopener" href="<%= wa.url %>" title="Opens WhatsApp with the message already written. You only press Send.">💬 Send on WhatsApp</a><% } %>
