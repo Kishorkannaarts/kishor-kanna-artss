@@ -16,6 +16,7 @@
 //   - At most 20 emails per run, and one failing order never stops the others.
 const db = require('../db');
 const orderflow = require('./orderflow');
+const trackLink = require('./track-link');
 const notifier = require('./notifier');
 const quoteLink = require('./quote-link');
 const { renderTemplate } = require('./helpers');
@@ -75,7 +76,7 @@ async function sendPaymentReminders(now, settings, since) {
       if (!claim || claim.modifiedCount !== 1) continue;
       const code = encodeURIComponent(order.order_code);
       await notifier.sendEvent(order, 'payment_reminder', {
-        siteName: settings.site_name, baseUrl: base, payUrl: `${base}/pay?order_code=${code}`, trackUrl: `${base}/track-order?order_code=${code}`,
+        siteName: settings.site_name, baseUrl: base, payUrl: `${base}/pay?order_code=${code}`, trackUrl: trackLink.urlFor(order, base),
         stage, amountMinor: due, totalMinor: orderflow.totalMinorOf(order)
       }, { key: `${order.id}:payment_reminder:${stage}`, force: true });
       sent += 1;

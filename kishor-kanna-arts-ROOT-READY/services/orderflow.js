@@ -8,6 +8,7 @@ const upi = require('./upi');
 const manualpay = require('./manualpay');
 const paymentConfig = require('./paymentconfig');
 const originals = require('./originals');
+const trackLink = require('./track-link');
 
 const notifier = require('./notifier');
 
@@ -16,7 +17,7 @@ const notifier = require('./notifier');
 function notifyUrls(order, ctx) {
   const base = String((ctx && ctx.siteUrl) || process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
   const code = encodeURIComponent(order.order_code);
-  return { baseUrl: base, payUrl: `${base}/pay?order_code=${code}`, trackUrl: `${base}/track-order?order_code=${code}` };
+  return { baseUrl: base, payUrl: `${base}/pay?order_code=${code}`, trackUrl: trackLink.urlFor(order, base) };
 }
 async function notify(order, event, extra, key, ctx) {
   const p = notifier.sendEvent(order, event, Object.assign({}, notifyUrls(order, ctx), extra || {}), { key }).catch(() => ({}));
