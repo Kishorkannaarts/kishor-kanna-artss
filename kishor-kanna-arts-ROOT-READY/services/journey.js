@@ -274,7 +274,7 @@ function buildJourney(order, opts) {
       key: def.key, label: def.label, state, pill: pillFor(def.key, state, ctx),
       date: ms === null || ms === undefined ? '' : fmtDate(ms, nowMs) || '',
       title: w.title, text: w.text,
-      photo: photos[def.key] || null, photoCaption: '', note: '', meta: [], action: null
+      photo: photos[def.key] || null, photoCaption: '', note: '', meta: [], action: null, action2: null
     };
     if (def.key === 'received' && chosen && chosen.title) {
       step.meta.push({ k: isOriginal ? 'You chose' : 'Based on', v: chosen.title });
@@ -304,7 +304,11 @@ function buildJourney(order, opts) {
     if (def.key === 'ready' && state === 'current' && !approved && o.final_artwork_image) {
       step.action = { label: 'Review & approve', href: '#artwork-review', external: false };
     }
-    if (def.key === 'delivered' && state === 'done') step.action = { label: 'Share your photo', href: '/gallery', external: false };
+    // Once it is delivered: a review first (the website's own "Leave a review" form), then sharing a photo.
+    if (def.key === 'delivered' && state === 'done') {
+      step.action = { label: 'Leave a review', href: '/about#leave-review', external: false };
+      step.action2 = { label: 'Share your photo', href: '/gallery', external: false };
+    }
     return step;
   });
 
