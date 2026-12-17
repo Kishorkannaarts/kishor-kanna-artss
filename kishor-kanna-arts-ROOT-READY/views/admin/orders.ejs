@@ -120,6 +120,7 @@
               <% if (o._wa) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="<%= o._wa.url %>" title="Opens WhatsApp with 'your artwork is ready' and their private link already written. You only press Send.">💬 Send artwork link</a><% } %>
               <% if (o._waPay) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="<%= o._waPay.url %>" title="Opens WhatsApp with the amount and their payment link already written. You only press Send.">💬 Send payment reminder</a><% } %>
               <% if (o._waShip) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="<%= o._waShip.url %>" title="Opens WhatsApp with the courier, tracking number and tracking link already written. You only press Send.">💬 Send tracking details</a><% } %>
+              <% if (o._waReview) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="<%= o._waReview.url %>" data-review-wa="<%= o.id %>" data-csrf="<%= csrfToken %>" title="Opens WhatsApp with a thank-you and the review link already written. You only press Send. The order is then marked as asked.">💬 Ask for a review on WhatsApp</a><% } %>
               <% if (wa) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://wa.me/<%= wa %>?text=<%= encodeURIComponent('Hi ' + o.name + ', this is about your order ' + o.order_code + '.') %>">💬 WhatsApp</a><% } %>
               <% if (o.email) { %><a class="btn btn-ghost btn-sm" href="mailto:<%= o.email %>?subject=<%= encodeURIComponent('Your order ' + o.order_code) %>">✉ Email</a><% } %>
               <a class="btn btn-ghost btn-sm" href="/admin/orders/<%= o.id %>/invoice" title="See the invoice and send it to the customer">🧾 Invoice</a>
@@ -252,6 +253,25 @@
   // Only keep one "More actions" menu open at a time; close when clicking elsewhere.
   document.addEventListener('click', function (e) {
     document.querySelectorAll('details.more-menu[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+  });
+  // "Ask for a review on WhatsApp": the link opens WhatsApp by itself; this only tells the website the customer was asked, so the order leaves the
+  // "ask for a review" list, and swaps the card's "Ask for a Review" email button for "Review requested".
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('a[data-review-wa]') : null;
+    if (!a) return;
+    fetch('/admin/orders/' + encodeURIComponent(a.getAttribute('data-review-wa')) + '/review-whatsapp', {
+      method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'X-CSRF-Token': a.getAttribute('data-csrf') || '' }
+    }).then(function (r) {
+      if (!r.ok) return;
+      var card = a.closest('.order-card');
+      var f = card && card.querySelector('form[action$="/review-request"] button.btn');
+      if (!f) return;
+      var span = document.createElement('span');
+      span.className = 'btn btn-ghost btn-sm'; span.style.cssText = 'opacity:.7; cursor:default;'; span.textContent = 'Review requested \u2713';
+      f.parentNode.parentNode.replaceChild(span, f.parentNode);
+      var note = span.nextElementSibling;
+      if (note && note.tagName === 'SMALL') note.textContent = 'You already asked for a review.';
+    }).catch(function () { /* the message itself still opens; the order just stays on the list */ });
   });
 </script>
 </body></html>
