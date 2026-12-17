@@ -275,6 +275,6 @@ test('no customer message is still built with the old bare link, and every place
     assert.ok(/trackLink\.urlFor\(/.test(src), f + ' uses it');
     assert.equal(/trackUrl\s*[:=]\s*`[^`]*\/track-order/.test(src), false, f + ' has no message link built by hand');
   }
-  assert.equal((read('routes/admin/orders.js').match(/trackLink\.urlFor\(order,/g) || []).length, 7, 'all 7 customer emails on the admin order buttons');
+  assert.equal((read('routes/admin/orders.js').match(/const trackUrl = trackLink\.urlFor\(order,/g) || []).length, 7, 'all 7 customer emails on the admin order buttons');
   assert.match(read('routes/orders.js'), /trackLink\.urlFor\(newOrder,/);
 });
