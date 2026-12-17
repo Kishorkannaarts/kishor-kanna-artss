@@ -1,0 +1,2 @@
+<%# "Send payment reminder" for a customer who has been asked to pay and has not. waPay = { url, text, amountMinor } from services/payment-share.js; when it is empty nothing is shown. %>
+<% if (typeof waPay !== 'undefined' && waPay && waPay.url) { %><a class="btn btn-ghost" target="_blank" rel="noopener" href="<%= waPay.url %>" title="Opens WhatsApp with the amount and their payment link already written. You only press Send.">💬 Send payment reminder</a><% } %>
