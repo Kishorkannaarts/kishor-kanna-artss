@@ -6,6 +6,7 @@ const courseAccess = require('../services/courses');
 const pricing = require('../services/pricing');
 const seoData = require('../services/seo-data');
 const gifts = require('../services/gifts');
+const styleExtras = require('../services/style-extras');
 const browse = require('../services/portfolio-browse');
 const mailer = require('../mailer');
 const referral = require('../referral');
@@ -49,6 +50,7 @@ module.exports = function registerPublicRoutes(app) {
       `User-agent: *\n` +
       `Disallow: /admin\n` +
       `Disallow: /track-order\n` +
+      `Disallow: /track/\n` +
       `Allow: /\n\n` +
       `Sitemap: ${res.locals.siteUrl}/sitemap.xml\n`
     );
@@ -133,7 +135,7 @@ module.exports = function registerPublicRoutes(app) {
       db.find('instagram_gallery', {}, { created_at: -1 }, 12),
       db.getArtTypes(),
       db.find('category_cards', {}),
-      db.find('faqs', {}, { created_at: 1 }, 6),
+      db.find('faqs', {}, { created_at: 1 }, 60),
       db.getOccasions(),
       db.getHowItWorks(),
       db.find('artworks', {}, { created_at: -1 }, 30),
@@ -176,7 +178,7 @@ module.exports = function registerPublicRoutes(app) {
     const beforeAfter = db.normalize(beforeAfterRaw).filter(a => a.image && a.before_image);
     const galleryPhotos = db.normalize(galleryPhotosRaw);
     const instagramPhotos = db.normalize(instagramPhotosRaw);
-    const faqs = db.normalize(faqsRaw);
+    const faqs = styleExtras.generalFaqs(db.normalize(faqsRaw), 6); // a question written for one art style is shown on that style's page only
 
     // "Shop by Art Style" tiles — image, description, starting price and
     // button now come from the admin-managed category_cards collection
@@ -398,6 +400,10 @@ module.exports = function registerPublicRoutes(app) {
     const [services, sizes, allArtworks, allPhotos, steps] = await Promise.all([
       getAllServices(), db.getSizes(), db.find('artworks', {}, { created_at: -1 }), db.find('portfolio_items', {}, { created_at: -1 }), db.getHowItWorks()
     ]);
+    // Extras that must never stop the page: if a lookup fails the section is simply left out.
+    let faqs = [], occasionList = [];
+    try { faqs = styleExtras.faqsForStyle(db.normalize(await db.find('faqs', {}, { created_at: 1 })), name); } catch (e) { faqs = []; }
+    try { occasionList = await db.getOccasions(); } catch (e) { occasionList = []; }
     const service = pricing.core.findService(services, name);
     const priced = [];
     (sizes || []).forEach(sz => {
@@ -421,6 +427,7 @@ module.exports = function registerPublicRoutes(app) {
       priced, fromPrice, cards: cards.slice(0, shown), totalCards: cards.length,
       others: artTypes.filter(t => t !== name).slice(0, 8).map(t => ({ name: t, slug: slugify(t) })),
       steps: (steps || []).slice(0, 4), orderHref: '/order?art_type=' + encodeURIComponent(name),
+      faqs, giftLinks: styleExtras.occasionLinks(occasionList, db.normalize(allPhotos), name, slugify),
       courseHint: await courseHintFor(res, name)
     });
   }));
@@ -480,7 +487,7 @@ module.exports = function registerPublicRoutes(app) {
     else if (reviewFilter === 'photo') testimonials = testimonials.filter(t => t.photo_url && !t.embed_url);
     else if (reviewFilter === 'text') testimonials = testimonials.filter(t => !t.embed_url && !t.photo_url);
 
-    const faqs = db.normalize(await db.find('faqs', {}, { created_at: 1 }));
+    const faqs = styleExtras.generalFaqs(db.normalize(await db.find('faqs', {}, { created_at: 1 })));
     const studioPhotos = db.normalize(await db.find('studio_photos', {}, { created_at: 1 }));
     const awards = db.normalize(await db.find('awards', {}, { created_at: 1 }));
     const timeline = db.normalize(await db.find('timeline_milestones', {}, { created_at: 1 }));

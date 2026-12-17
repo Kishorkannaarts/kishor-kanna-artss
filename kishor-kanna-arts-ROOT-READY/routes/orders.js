@@ -12,6 +12,7 @@ const readyBy = require('../services/ready-by');
 const pricing = require('../services/pricing');
 const invoiceSvc = require('../services/invoice');
 const trackauth = require('../services/trackauth');
+const trackLink = require('../services/track-link');
 const traffic = require('../services/traffic');
 const gifts = require('../services/gifts');
 const { orderCodeOf } = require('../services/pure');
@@ -363,7 +364,7 @@ module.exports = function registerOrdersRoutes(app) {
     }
 
     const s = res.locals.settings;
-    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const trackUrl = trackLink.urlFor(newOrder, `${req.protocol}://${req.get('host')}`);
     const data = { name, order_code, art_type, size, notes, track_url: trackUrl, site_name: s.site_name };
 
     if (process.env.NOTIFY_EMAIL) {
@@ -386,6 +387,21 @@ module.exports = function registerOrdersRoutes(app) {
   }));
 
   app.get('/track-order', (req, res) => res.render('track-order', { order: null, searched: false, presetOrderCode: req.query.order_code || '', otpNeeded: false, maskedEmail: '' }));
+
+  // The private link in our emails and messages (services/track-link.js): it opens the customer's order without asking for
+  // the phone number. It only LOOKS at the order; approving the artwork or asking for a change still needs the emailed code
+  // (renderTrack and the buttons below are the same as after typing the phone number). A wrong link, a wrong signature and
+  // a missing order all give the same answer: the normal Track Order form with the Order ID filled in, so nobody can use
+  // this address to find out which orders exist.
+  app.get('/track/:code/:token', ah(async (req, res) => {
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+    const code = orderCodeOf(req.params.code);
+    const order = code ? db.normalize(await db.findOne('orders', { order_code: code })) : null;
+    if (!order || !trackLink.isValidToken(order, req.params.token)) {
+      return res.render('track-order', { order: null, searched: false, presetOrderCode: code, otpNeeded: false, maskedEmail: '', linkNote: true });
+    }
+    await renderTrack(req, res, order, order.order_code);
+  }));
 
   // The private invoice link the shop sends to a customer (by email or WhatsApp). No login is needed: the signature in
   // the link is the proof (services/invoice.js). A wrong code, a wrong signature and a missing order all show the same

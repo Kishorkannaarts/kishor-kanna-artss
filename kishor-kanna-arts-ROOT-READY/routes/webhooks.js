@@ -7,6 +7,7 @@ const mailer = require('../mailer');
 const notify = require('../notify');
 const razorpay = require('../razorpay');
 const courseAccess = require('../services/courses');
+const trackLink = require('../services/track-link');
 const { ah, renderTemplate } = require('../services/helpers');
 
 module.exports = function registerWebhooksRoutes(app) {
@@ -68,7 +69,7 @@ module.exports = function registerWebhooksRoutes(app) {
       if (!order) return res.json({ ok: true }); // not one of ours
 
       const s = res.locals.settings;
-      const trackUrl = `${res.locals.siteUrl}/track-order`;
+      const trackUrl = trackLink.urlFor(order, res.locals.siteUrl);
       const now = new Date().toISOString();
 
       // [P1] Ledger: record exactly what Razorpay says was paid (in paise) and flag any amount that
