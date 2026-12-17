@@ -3,6 +3,7 @@ const db = require('../../db');
 const homeConfig = require('../../home-config');
 const mailer = require('../../mailer');
 const gifts = require('../../services/gifts');
+const styleExtras = require('../../services/style-extras');
 const siteLayout = require('../../layout-config');
 const { ah, csrfCheck, getAllServices, memoryUpload, parseJsonField, requireAdmin, slugify, uploadImage, videoEmbedUrl, withGridPrices } = require('../../services/helpers');
 
@@ -394,18 +395,24 @@ module.exports = function registerAdminContentRoutes(app) {
     res.redirect('/admin/blocks');
   }));
 
-  // ---- FAQs (shown on the About page) ----
+  // ---- FAQs (About page, Home page, and the page of each art style) ----
+  // A question can be limited to one art style: it then shows on that style's page only. "Everywhere" (nothing chosen) keeps the old behaviour.
+  const faqArtTypes = async () => { try { return await db.getArtTypes(); } catch (e) { return []; } };
   app.get('/admin/faqs', requireAdmin, ah(async (req, res) => {
-    res.render('admin/faqs', { faqs: db.normalize(await db.find('faqs', {}, { created_at: 1 })) });
+    res.render('admin/faqs', { faqs: db.normalize(await db.find('faqs', {}, { created_at: 1 })), artTypes: await faqArtTypes() });
   }));
 
   app.post('/admin/faqs/add', requireAdmin, ah(async (req, res) => {
-    await db.insertOne('faqs', { question: req.body.question, answer: req.body.answer });
+    const art_type = styleExtras.cleanFaqStyle(req.body.art_type, await faqArtTypes());
+    await db.insertOne('faqs', { question: req.body.question, answer: req.body.answer, art_type });
     res.redirect('/admin/faqs');
   }));
 
   app.post('/admin/faqs/:id/update', requireAdmin, ah(async (req, res) => {
-    await db.updateById('faqs', req.params.id, { question: req.body.question, answer: req.body.answer });
+    const change = { question: req.body.question, answer: req.body.answer };
+    // Only change the style when this form had the style box (an old page left open in a tab must not clear it).
+    if (req.body.faq_form === '1') change.art_type = styleExtras.cleanFaqStyle(req.body.art_type, await faqArtTypes());
+    await db.updateById('faqs', req.params.id, change);
     res.redirect('/admin/faqs');
   }));
 
