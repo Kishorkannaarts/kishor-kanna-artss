@@ -114,7 +114,7 @@
             <h4>Customer</h4>
             <p><strong><%= o.name %></strong></p>
             <p><small><%= o.phone || 'no phone' %><br><%= o.email || 'no email' %></small></p>
-            <% if (o.address_line || o.city) { %><p><small>📍 <%= [o.address_line, o.city, o.state, o.pincode, o.country].filter(Boolean).join(', ') %></small></p><% } %>
+            <% if (o.address_line || o.city) { %><% var _addr = [o.address_line, o.city, o.state, o.pincode, o.country].filter(Boolean).join(', '); %><p><small>📍 <a href="https://www.google.com/maps/search/?api=1&amp;query=<%= encodeURIComponent(_addr) %>" target="_blank" rel="noopener" title="Open this address in Google Maps" style="color:inherit;text-decoration:underline;"><%= _addr %></a></small></p><% } %>
             <div class="oc-contact">
               <% if (o.phone) { %><a class="btn btn-ghost btn-sm" href="tel:<%= o.phone %>">📞 Call</a><% } %>
               <% if (o._wa) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="<%= o._wa.url %>" title="Opens WhatsApp with 'your artwork is ready' and their private link already written. You only press Send.">💬 Send artwork link</a><% } %>

@@ -18,7 +18,7 @@
     <div class="admin-topbar"><h1>Order <%= order.order_code %></h1><span style="display:flex; gap:8px; flex-wrap:wrap;"><a class="btn btn-ghost btn-sm" href="/admin/orders/<%= order.id %>/invoice">🧾 Invoice</a><a class="btn btn-ghost btn-sm" href="/admin/orders">← Orders</a></span></div>
     <p class="le-intro"><%= order.name %> · <%= order.phone %> · <%= order.email || 'no email' %> · <%= order.art_type %> / <%= order.size %></p>
     <% var deliverTo = [order.address_line, order.city, order.state, order.pincode, order.country].filter(Boolean).join(', '); %>
-    <p class="le-intro le-deliver" id="deliver-to" style="margin-top:-4px;"><b>📍 Deliver to:</b> <%= deliverTo || 'No address on this order. Ask the customer before you pack it.' %></p>
+    <p class="le-intro le-deliver" id="deliver-to" style="margin-top:-4px;"><b>📍 Deliver to:</b> <% if (deliverTo) { %><a href="https://www.google.com/maps/search/?api=1&amp;query=<%= encodeURIComponent(deliverTo) %>" target="_blank" rel="noopener" title="Open this address in Google Maps" style="color:inherit;text-decoration:underline;"><%= deliverTo %></a><% } else { %>No address on this order. Ask the customer before you pack it.<% } %></p>
 
     <% if (ok) { %><div class="le-flash ok">✔ <%= ok %></div><% } %>
     <% if (err) { %><div class="le-flash warn">⚠ <%= err %></div><% } %>
