@@ -1,4 +1,5 @@
-// "Send payment reminder" for a customer who was asked to pay (the advance or the balance) and has not (services/payment-share.js).
+// "Send payment details" / "Send payment reminder" for a customer who was asked to pay (the advance or the balance) and has not (services/payment-share.js).
+//   * asked to pay less than a day ago: "details" (a first message); after that: a "friendly reminder" (the same day the automatic email reminder waits)
 //   * the message goes to the customer's own number, holds the exact amount still due and the "Pay with UPI App" link for that amount
 //   * it is offered only while it is TRUE: waiting for the advance or the balance, something really due, UPI set up, a phone number,
 //     and (for a ready-made original) the piece is still free for that customer
@@ -186,6 +187,96 @@ test('a problem while working it out means no button, never a broken page', asyn
   assert.equal(await ask(adv()) !== null, true, 'and it works again afterwards');
 });
 
+// ---------------------------------------------------------------- details first, reminder later
+const NOW = Date.parse('2026-12-17T12:00:00.000Z');
+const HOUR = 3600 * 1000;
+const iso = (agoMs) => new Date(NOW - agoMs).toISOString();
+const askedAgo = (agoMs, over) => adv(Object.assign({ flow_history: [{ from: 'Awaiting Admin Confirmation', to: 'Advance Payment Pending', at: iso(agoMs), by: 'admin', note: '' }] }, over || {}));
+const askedBalAgo = (agoMs, over) => bal(Object.assign({ flow_history: [{ from: 'Artwork Completed', to: 'Balance Payment Pending', at: iso(agoMs), by: 'admin', note: '' }] }, over || {}));
+const at = (order, extra) => ask(order, Object.assign({ nowMs: NOW }, extra || {}));
+
+test('asked to pay less than a day ago: the message gives the payment details, not a "reminder"', async () => {
+  reset([ADV]);
+  const s = await at(askedAgo(2 * HOUR));
+  assert.equal(s.kind, 'details');
+  const t = sentText(s);
+  assert.ok(t.startsWith('Hi Meera, thank you for your order! Your advance payment of ₹1,250.00 for order KKA-100001-AAAAA is due so we can start your artwork. You can pay with any UPI app here: https://shop.test/pay/open/'), t);
+  assert.equal(/reminder|has not reached us/i.test(t), false, 'nothing that sounds like a chase');
+  assert.match(t, /tap "I Have Paid" on that page and send us your UTR number\) - Kishor Kanna Arts$/);
+  const uri = upi.buildUpiUri({ upiId: INFO.upi_id, payeeName: INFO.payee_name, amountMinor: 125000, orderCode: 'KKA-100001-AAAAA' });
+  assert.equal(appUrlOf(t), qrlink.openUrlFor(uri, BASE), 'the same UPI link, with the same amount, as the reminder');
+});
+
+test('after a day it is a friendly reminder, and the day is counted exactly', async () => {
+  reset([ADV]);
+  assert.equal((await at(askedAgo(25 * HOUR))).kind, 'reminder');
+  assert.ok(sentText(await at(askedAgo(25 * HOUR))).startsWith('Hi Meera, a friendly reminder: your advance payment of ₹1,250.00 for order KKA-100001-AAAAA has not reached us yet.'));
+  assert.equal((await at(askedAgo(24 * HOUR - 1))).kind, 'details', 'one moment before a day');
+  assert.equal((await at(askedAgo(24 * HOUR))).kind, 'reminder', 'a day exactly');
+  assert.equal((await at(askedAgo(0))).kind, 'details', 'this very moment');
+  assert.equal((await at(askedAgo(-HOUR))).kind, 'reminder', 'a time in the future is not believed');
+  assert.equal((await at(askedAgo(30 * 24 * HOUR))).kind, 'reminder', 'a month ago');
+});
+
+test('when nobody can tell when the customer was asked, it stays a reminder', async () => {
+  reset([ADV]);
+  assert.equal((await at(adv())).kind, 'reminder', 'no history at all');
+  assert.equal((await at(adv({ flow_history: [] }))).kind, 'reminder');
+  assert.equal((await at(adv({ flow_history: [{ to: 'Advance Payment Pending', at: 'not a date' }] }))).kind, 'reminder', 'junk date');
+  assert.equal((await at(adv({ flow_history: [{ to: 'Advance Payment Pending' }] }))).kind, 'reminder', 'missing date');
+  assert.equal((await at(adv({ flow_history: 'oops' }))).kind, 'reminder', 'history of the wrong kind');
+  assert.equal((await at(adv({ flow_history: [{ to: 'Artwork in Production', at: iso(HOUR) }] }))).kind, 'reminder', 'a line about another step does not count');
+  assert.equal((await at(adv({ flow_status_at: iso(HOUR) }))).kind, 'details', 'the time of the last status change is used when there is no history');
+  assert.equal((await at(adv({ flow_status_at: iso(48 * HOUR) }))).kind, 'reminder');
+  assert.equal((await at(adv({ flow_status_at: 'nope' }))).kind, 'reminder');
+  assert.equal((await ask(adv({ flow_history: [{ to: 'Advance Payment Pending', at: new Date(Date.now() - HOUR).toISOString() }] }))).kind, 'details', 'the real clock is used when no time is given');
+});
+
+test('the newest time the order reached this step is the one that counts', async () => {
+  reset([ADV]);
+  const twice = adv({ flow_history: [{ to: 'Advance Payment Pending', at: iso(5 * 24 * HOUR) }, { to: 'Payment Rejected', at: iso(4 * 24 * HOUR) }, { to: 'Advance Payment Pending', at: iso(HOUR) }] });
+  assert.equal((await at(twice)).kind, 'details', 'asked again an hour ago');
+  const inOrder = adv({ flow_history: [{ to: 'Advance Payment Pending', at: iso(3 * 24 * HOUR) }, { to: 'Advance Payment Pending', at: iso(HOUR) }] });
+  assert.equal((await at(inOrder)).kind, 'details', 'the history is written in time order, so the last matching line is the newest (the same as the automatic reminder reads it)');
+  const reminders = require('../services/reminders');
+  assert.equal(reminders.enteredAt(inOrder, 'Advance Payment Pending'), NOW - HOUR, 'both read the same moment');
+});
+
+test('the balance and original wordings', async () => {
+  reset([BAL], { paid: [paid('o2', 125000)] });
+  const b = await at(askedBalAgo(3 * HOUR));
+  assert.equal(b.kind, 'details');
+  assert.ok(sentText(b).startsWith('Hi Meera, your remaining balance of ₹1,250.00 for order KKA-100002-BBBBB is now due. You can pay with any UPI app here: '), sentText(b));
+  assert.equal(/thank you for your order/.test(sentText(b)), false, 'the balance comes after the artwork: no first-order thanks');
+  assert.equal((await at(askedBalAgo(2 * 24 * HOUR))).kind, 'reminder');
+  assert.ok(sentText(await at(askedBalAgo(2 * 24 * HOUR))).includes('a friendly reminder: your remaining balance of ₹1,250.00'));
+  const AID = 'aaaaaaaaaaaaaaaaaaaaaaa1';
+  reset([askedAgo(HOUR, { artwork_id: AID })], { artworks: [{ _id: AID, title: 'Sunrise' }] });
+  const o = await at(askedAgo(HOUR, { artwork_id: AID }));
+  assert.equal(o.kind, 'details');
+  assert.ok(sentText(o).startsWith('Hi Meera, thank you for your order! Your payment of ₹1,250.00 for order KKA-100001-AAAAA is now due. You can pay with any UPI app here: '), sentText(o));
+  assert.equal(/start your artwork/.test(sentText(o)), false, 'an original is already made');
+});
+
+test('the help line on the workflow page reads naturally for both kinds', () => {
+  const flow = read('views/admin/order-flow.ejs');
+  const line = flow.split('\n').find((l) => l.includes('Waiting for the customer to pay <%= money(waPay.amountMinor) %>'));
+  const draw = (kind) => line.replace(/<%= money\(waPay\.amountMinor\) %>/, '₹1,250.00').replace(/<%= waPay\.kind === 'details' \? '([^']*)' : '([^']*)' %>/, (m, a, b) => (kind === 'details' ? a : b)).replace(/<[^>]+>/g, '').trim();
+  assert.equal(draw('details'), 'Waiting for the customer to pay ₹1,250.00. You can send them the payment details on WhatsApp.');
+  assert.equal(draw('reminder'), 'Waiting for the customer to pay ₹1,250.00. You can send them a payment reminder on WhatsApp.');
+});
+
+test('the same rules decide whether to offer it, whichever kind it is', async () => {
+  reset([ADV]);
+  assert.equal(await at(askedAgo(HOUR, { phone: '' })), null);
+  assert.equal(await at(askedAgo(HOUR, { flow_status: 'Advance Payment Verification' })), null);
+  assert.equal(await at(askedAgo(HOUR, { flow_status: 'Order Cancelled' })), null);
+  reset([ADV], { paid: [paid('o1', 125000)] });
+  assert.equal(await at(askedAgo(HOUR)), null, 'nothing due');
+  reset([ADV], { noUpi: true });
+  assert.equal(await at(askedAgo(HOUR)), null, 'no UPI');
+});
+
 // ---------------------------------------------------------------- the real pages
 test('the order workflow page shows it for a customer who owes the advance or the balance, and not otherwise', async () => {
   reset([ADV, BAL, adv({ id: 'o3', order_code: 'KKA-100003-CCCCC', flow_status: 'Advance Payment Verification' }), adv({ id: 'o4', order_code: 'KKA-100004-DDDDD', phone: '' }),
@@ -197,6 +288,7 @@ test('the order workflow page shows it for a customer who owes the advance or th
   assert.equal(a.rendered.data.waPay.amountMinor, 125000);
   assert.ok(a.rendered.data.waPay.text.endsWith(' - KKA'), 'the shop name from Settings');
   assert.equal((await flow('o2')).rendered.data.waPay.stage, 'balance');
+  assert.equal(a.rendered.data.waPay.kind, 'reminder');
   for (const id of ['o3', 'o4', 'o5']) assert.equal((await flow(id)).rendered.data.waPay, null, id + ' shows no button');
 });
 
@@ -209,6 +301,7 @@ test('the Orders page gives each waiting customer their own reminder, and the ot
   assert.ok(by.o1._waPay && by.o1._waPay.url.startsWith('https://wa.me/919876500002?text='), 'advance due');
   assert.equal(by.o1._waPay.amountMinor, 125000);
   assert.equal(by.o2._waPay.stage, 'balance');
+  assert.equal(by.o1._waPay.kind, 'reminder', 'no history on these seeded orders: a reminder');
   assert.ok(sentText(by.o1._waPay).includes('KKA-100001-AAAAA') && !sentText(by.o1._waPay).includes('KKA-100002-BBBBB'), 'each card has its own order');
   assert.ok(appUrlOf(sentText(by.o2._waPay)) !== appUrlOf(sentText(by.o1._waPay)), 'and its own payment link');
   for (const id of ['o3', 'o4', 'o5']) assert.equal(by[id]._waPay, null, id + ' has no reminder');
@@ -247,7 +340,7 @@ test('the button opens WhatsApp in a new tab, safely, and has no colours of its 
   assert.match(partial, /<% if \(typeof waPay !== 'undefined' && waPay && waPay\.url\) \{ %>/, 'nothing is shown without a message');
   assert.match(partial, /target="_blank" rel="noopener" href="<%= waPay\.url %>"/);
   assert.match(partial, /class="btn btn-ghost"/);
-  assert.match(partial, /Send payment reminder/);
+  assert.match(partial, /💬 Send payment <%= waPay\.kind === 'details' \? 'details' : 'reminder' %><\/a>/, 'the label follows the kind of message');
   assert.equal(/#[0-9a-fA-F]{3,8}\b|rgb\(/.test(partial.replace(/<%#.*?%>/s, '')), false, 'the admin look (and its dark mode) decides the colours');
 });
 
@@ -259,9 +352,9 @@ test('both pages use the button only where it belongs', () => {
   const guard = flow.slice(flow.lastIndexOf('<% if (', at), at);
   assert.match(guard, /flow === 'Advance Payment Pending' \|\| flow === 'Balance Payment Pending'/, 'only while a payment is being waited for');
   assert.match(guard, /typeof waPay !== 'undefined' && waPay/);
-  assert.match(flow.slice(at, at + 400), /Waiting for the customer to pay <%= money\(waPay\.amountMinor\) %>/);
-  assert.match(list, /<% if \(o\._waPay\) \{ %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="<%= o\._waPay\.url %>"[^>]*>💬 Send payment reminder<\/a><% \} %>/);
-  assert.equal((list.match(/Send payment reminder/g) || []).length, 1);
+  assert.match(flow.slice(at, at + 500), /Waiting for the customer to pay <%= money\(waPay\.amountMinor\) %>\. You can send them <%= waPay\.kind === 'details' \? 'the payment details' : 'a payment reminder' %> on WhatsApp\./);
+  assert.match(list, /<% if \(o\._waPay\) \{ %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="<%= o\._waPay\.url %>"[^>]*>💬 Send payment <%= o\._waPay\.kind === 'details' \? 'details' : 'reminder' %><\/a><% \} %>/);
+  assert.equal((list.match(/💬 Send payment/g) || []).length, 1, 'one button on the card');
   assert.equal(/<%-\s*(waPay|o\._waPay)/.test(flow + list), false, 'the link is always written as text');
 });
 
