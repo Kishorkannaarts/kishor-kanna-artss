@@ -111,6 +111,7 @@ section.jr h2.jr-title::after { content: ''; display: block; width: 44px; height
 .jr-meta { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 8px 0 0; font-size: .8rem; color: var(--jr-mute); }
 .jr-meta b { color: var(--jr-ink); font-weight: 700; }
 .jr-act.btn { margin-top: 11px; padding: 10px 20px; font-size: .86rem; }
+.jr-acts { display: flex; flex-wrap: wrap; gap: 0 10px; }
 
 /* ---- the making stages inside "In Progress" (what the artist records in the Production Queue) ---- */
 .jr-making { margin: 10px 0 0; }
@@ -386,7 +387,7 @@ section.jr h2.jr-title::after { content: ''; display: block; width: 44px; height
         <h3 class="jr-ptitle"><%= s.title %></h3>
         <p class="jr-ptext"><%= s.text %></p>
       </div>
-      <% if (s.stage || s.note || (s.meta && s.meta.length) || s.action) { %>
+      <% if (s.stage || s.note || (s.meta && s.meta.length) || s.action || s.action2) { %>
       <div class="jr-pextra">
         <% if (s.stage) { %><div class="jr-making" role="group" aria-label="Making progress: <%= s.stage.label %>, stage <%= s.stage.number %> of <%= s.stage.total %>">
           <p class="jr-mhead">Now: <b><%= s.stage.label %></b></p>
@@ -394,7 +395,10 @@ section.jr h2.jr-title::after { content: ''; display: block; width: 44px; height
         </div><% } %>
         <% if (s.note) { %><blockquote class="jr-note">&ldquo;<%= s.note %>&rdquo;<% if (s.photoCaption) { %><cite><%= s.photoCaption %></cite><% } %></blockquote><% } %>
         <% if (s.meta && s.meta.length) { %><p class="jr-meta"><% s.meta.forEach(function (m) { %><span><%= m.k %>: <b><%= m.v %></b></span><% }) %></p><% } %>
-        <% if (s.action) { %><a class="btn btn-gold jr-act" href="<%= s.action.href %>"<% if (s.action.external) { %> target="_blank" rel="noopener"<% } %>><%= s.action.label %> &rarr;</a><% } %>
+        <% if (s.action || s.action2) { %><div class="jr-acts">
+          <% if (s.action) { %><a class="btn btn-gold jr-act" href="<%= s.action.href %>"<% if (s.action.external) { %> target="_blank" rel="noopener"<% } %>><%= s.action.label %> &rarr;</a><% } %>
+          <% if (s.action2) { %><a class="btn btn-outline jr-act jr-act2" href="<%= s.action2.href %>"<% if (s.action2.external) { %> target="_blank" rel="noopener"<% } %>><%= s.action2.label %> &rarr;</a><% } %>
+        </div><% } %>
       </div>
       <% } %>
     </article>
