@@ -11,6 +11,9 @@ const audit = require('../../services/audit');
 const orderflow = require('../../services/orderflow');
 const trackLink = require('../../services/track-link');
 const artworkShare = require('../../services/artwork-share');
+const paymentShare = require('../../services/payment-share');
+const upiSvc = require('../../services/upi');
+const paymentConfig = require('../../services/paymentconfig');
 const ledger = require('../../services/ledger');
 const originals = require('../../services/originals');
 const reservations = require('../../services/reservations');
@@ -56,8 +59,13 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const ledPage = ledAll || dashboard.ledgerIndex(await loadLedger(pageOrders.map((o) => o.id)));
     // Customers who were sent their finished artwork and have not answered: how many days, and a WhatsApp message with their private link (services/artwork-share.js).
     const siteBase = `${req.protocol}://${req.get('host')}`;
-    const orders = pageOrders.map((o) => Object.assign({}, o, { _money: dashboard.moneyOf(o, ledPage[o.id]), _placed: dashboard.istStamp(o.created_at),
-      _waiting: artworkShare.waitingWords(o), _wa: artworkShare.share(o, trackLink.urlFor(o, siteBase), res.locals.settings.site_name) }));
+    // Customers who were asked to pay and have not: a WhatsApp payment reminder with the amount and their UPI link (services/payment-share.js).
+    // The shop's UPI details are read once for the whole page; orders that are not waiting for a payment cost nothing.
+    let payInfo = null;
+    try { payInfo = upiSvc.publicPaymentInfo(await paymentConfig.getConfig()); } catch (e) { payInfo = null; }
+    const payShares = await Promise.all(pageOrders.map((o) => paymentShare.share(o, { baseUrl: siteBase, siteName: res.locals.settings.site_name, info: payInfo })));
+    const orders = pageOrders.map((o, i) => Object.assign({}, o, { _money: dashboard.moneyOf(o, ledPage[o.id]), _placed: dashboard.istStamp(o.created_at),
+      _waiting: artworkShare.waitingWords(o), _wa: artworkShare.share(o, trackLink.urlFor(o, siteBase), res.locals.settings.site_name), _waPay: payShares[i] }));
     const everyOrder = db.normalize(await db.find('orders', {}, { created_at: -1 }, 0, { status: 1 }));
     const statusTotals = { all: everyOrder.length };
     ORDER_STATUSES.forEach(st => { statusTotals[st] = everyOrder.filter(o => o.status === st).length; });

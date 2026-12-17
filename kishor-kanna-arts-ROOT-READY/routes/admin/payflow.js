@@ -10,6 +10,7 @@ const originals = require('../../services/originals');
 const privateUpload = require('../../services/privateupload');
 const notifier = require('../../services/notifier');
 const artworkShare = require('../../services/artwork-share');
+const paymentShare = require('../../services/payment-share');
 const trackLink = require('../../services/track-link');
 const { groupMessages } = require('./notifications');
 const { ah, requireAdmin } = require('../../services/helpers');
@@ -65,7 +66,9 @@ module.exports = function registerPayflowRoutes(app) {
       advanceDue: order.advance_due_minor || 0, payments, messageGroups: groupMessages(await notifier.listForOrder(order.id)), stageDue: stage ? await orderflow.dueFor(order, stage) : 0,
       next: wf.TRANSITIONS[flow] || [], ok: req.query.ok || '', err: req.query.err || '', csrfToken: res.locals.csrfToken,
       // "Send on WhatsApp": only while the customer is waiting to approve the photo that was sent (services/artwork-share.js).
-      waArtwork: artworkShare.share(order, trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`), res.locals.settings && res.locals.settings.site_name)
+      waArtwork: artworkShare.share(order, trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`), res.locals.settings && res.locals.settings.site_name),
+      // "Send payment reminder": only while the customer owes the advance or the balance (services/payment-share.js).
+      waPay: await paymentShare.share(order, { baseUrl: `${req.protocol}://${req.get('host')}`, siteName: res.locals.settings && res.locals.settings.site_name })
     });
   }));
 
