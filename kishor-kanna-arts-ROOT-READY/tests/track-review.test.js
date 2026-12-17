@@ -143,3 +143,21 @@ test('the review form the button opens is on the website, and sends the review f
   assert.match(read('routes/public.js'), /approved: false/, 'nothing is shown to others until you approve it');
   assert.match(read('routes/public.js'), /app\.get\('\/gallery'/, 'and the photo page exists');
 });
+
+// ---------------------------------------------------------------- the WhatsApp message that sends the customer here
+test('the steps in the "ask for a review" WhatsApp message (Track Order, Order ID, phone number) lead to the Leave a review button', async () => {
+  const reviewShare = require('../services/review-share');
+  mongo.reset();
+  const o = { _id: 'o9', id: 'o9', order_code: 'KKA-100009-CCCCC', name: 'Asha Rao', phone: '9876500004', email: '', status: 'Delivered', flow_status: 'Delivered', created_at: '2026-12-01T09:30:00+05:30', delivered_at: '2026-12-05T10:00:00+05:30', flow_history: [] };
+  mongo.seed('orders', [o]);
+  const msg = reviewShare.share(o, 'KKA');
+  const text = decodeURIComponent(msg.url.split('?text=')[1]);
+  assert.ok(text.includes('tap Track Order, enter that Order ID with your phone number, and tap Leave a review'));
+  assert.equal(/https?:|\.com|onrender/i.test(text), false, 'no address in the message');
+  const code = /order (KKA-\d{6}-[A-Z0-9]{5})/.exec(text)[1];
+  const r = await call('POST /track-order', { body: { order_code: code, phone: '9876500004' } });
+  assert.equal(r.rendered.view, 'track-order');
+  assert.deepEqual(r.rendered.data.journey.steps[7].action, REVIEW, 'the button the message promises is there');
+  const wrong = await call('POST /track-order', { body: { order_code: code, phone: '9876500099' } });
+  assert.ok(!wrong.rendered.data.order, 'someone else\'s phone number does not open the order');
+});

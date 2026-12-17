@@ -1,6 +1,6 @@
 // "Ask for a review on WhatsApp" for a delivered order (services/review-share.js, POST /admin/orders/:id/review-whatsapp).
-//   * the message goes to the customer's own number and holds a thank-you and the website's "Leave a review" link
-//   * it is offered only while it is TRUE: delivered (not cancelled), a phone number, and a review link
+//   * the message goes to the customer's own number and holds a thank-you and how to reach the website's "Leave a review" button (no web address in it)
+//   * it is offered only while it is TRUE: delivered (not cancelled) and a phone number
 //   * tapping the button tells the website the customer was asked, so the order leaves the "ask for a review" list
 //   * the website sends nothing by itself: the button is a link the artist opens from their own WhatsApp
 const test = require('node:test');
@@ -16,7 +16,8 @@ const dashboard = require('../services/dashboard');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
 const SITE = 'https://shop.test';
-const REVIEW = SITE + '/about#leave-review';
+// Nothing in a message to a customer may look like a web address (a long link looks like a scam to many people).
+const hasAddress = (text) => /https?:|www\.|:\/\/|\.(com|in|org|net|app)\b|onrender|#leave-review/i.test(text);
 const DELIVERED = { id: 'o1', order_code: 'KKA-100001-AAAAA', name: 'Meera Rao', phone: '9876500002', email: '', status: 'Delivered', flow_status: 'Delivered' };
 const delivered = (over) => Object.assign({}, DELIVERED, over || {});
 const sentText = (s) => decodeURIComponent(s.url.split('?text=')[1]);
@@ -36,28 +37,29 @@ function ejsProblems(text) {
 }
 
 // ---------------------------------------------------------------- the message
-test('the message thanks the customer by first name and holds the order code, shop name and review link', () => {
-  const s = share.share(delivered(), REVIEW, 'Kishor Kanna Arts');
+test('the message thanks the customer by first name, holds the order code and shop name, says how to leave a review, and has no web address', () => {
+  const s = share.share(delivered(), 'Kishor Kanna Arts');
   assert.ok(s.url.startsWith('https://wa.me/919876500002?text='), 'their own number, country code added');
   assert.equal(sentText(s), 'Hi Meera, thank you for choosing Kishor Kanna Arts! We hope you love your artwork (order KKA-100001-AAAAA). ' +
-    'If you have a minute, we would be so happy to read your review here: ' + REVIEW + ' - Kishor Kanna Arts');
+    'If you have a minute, we would be so happy to read your review: open the Kishor Kanna Arts website, tap Track Order, enter that Order ID with your phone number, and tap Leave a review. - Kishor Kanna Arts');
   assert.equal(s.text, sentText(s), 'the preview is exactly what will be typed into WhatsApp');
+  assert.equal(hasAddress(s.text), false, 'no link in the message');
 });
 
 test('names, numbers and the shop name are written safely', () => {
-  assert.equal(share.share(delivered({ name: '' }), REVIEW).text.startsWith('Hi there, '), true);
-  assert.equal(share.share(delivered({ name: null }), REVIEW).text.startsWith('Hi there, '), true);
-  assert.equal(share.share(delivered({ name: '  Ravi   Kumar ' }), REVIEW).text.startsWith('Hi Ravi, '), true);
-  const odd = share.share(delivered({ name: 'Tom&Jerry#1?x=2 Kumar' }), REVIEW, 'A&B #1 Arts');
+  assert.equal(share.share(delivered({ name: '' })).text.startsWith('Hi there, '), true);
+  assert.equal(share.share(delivered({ name: null })).text.startsWith('Hi there, '), true);
+  assert.equal(share.share(delivered({ name: '  Ravi   Kumar ' })).text.startsWith('Hi Ravi, '), true);
+  const odd = share.share(delivered({ name: 'Tom&Jerry#1?x=2 Kumar' }), 'A&B #1 Arts');
   assert.equal(odd.url.split('?text=').length, 2, 'one text value, nothing can break out of it');
   assert.equal(/[&#]/.test(odd.url.split('?text=')[1]), false, '& and # are written safely, so they cannot cut the message short');
   assert.equal(sentText(odd).startsWith('Hi Tom&Jerry#1?x=2, thank you for choosing A&B #1 Arts!'), true);
-  assert.ok(share.share(delivered({ phone: '+44 7911 123456' }), REVIEW).url.startsWith('https://wa.me/447911123456?text='));
-  assert.ok(share.share(delivered({ phone: '098765 00002' }), REVIEW).url.startsWith('https://wa.me/919876500002?text='));
-  assert.ok(share.share(delivered(), REVIEW).text.includes('thank you for choosing Kishor Kanna Arts!'), 'the shop name has a safe default');
-  assert.ok(share.share(delivered(), REVIEW, '   ').text.endsWith(' - Kishor Kanna Arts'));
-  assert.ok(share.share(delivered(), REVIEW, 'S'.repeat(300)).text.includes('S'.repeat(80) + '!') && !share.share(delivered(), REVIEW, 'S'.repeat(300)).text.includes('S'.repeat(81)), 'a very long shop name is capped');
-  assert.equal(/[\n\r\t]/.test(share.share(delivered({ name: 'A\nB' }), REVIEW, 'My\nShop').text), false, 'one tidy line');
+  assert.ok(share.share(delivered({ phone: '+44 7911 123456' })).url.startsWith('https://wa.me/447911123456?text='));
+  assert.ok(share.share(delivered({ phone: '098765 00002' })).url.startsWith('https://wa.me/919876500002?text='));
+  assert.ok(share.share(delivered()).text.includes('thank you for choosing Kishor Kanna Arts!'), 'the shop name has a safe default');
+  assert.ok(share.share(delivered(), '   ').text.endsWith(' - Kishor Kanna Arts'));
+  assert.ok(share.share(delivered(), 'S'.repeat(300)).text.includes('S'.repeat(80) + '!') && !share.share(delivered(), 'S'.repeat(300)).text.includes('S'.repeat(81)), 'a very long shop name is capped');
+  assert.equal(/[\n\r\t]/.test(share.share(delivered({ name: 'A\nB' }), 'My\nShop').text), false, 'one tidy line');
 });
 
 // ---------------------------------------------------------------- when it is offered
@@ -69,18 +71,16 @@ test('it is offered only while it is true', () => {
     ['cancelled (status)', { status: 'Cancelled', flow_status: 'Delivered' }],
     ['no phone', { phone: '' }], ['junk phone', { phone: 'n/a' }], ['phone missing', { phone: undefined }]
   ];
-  for (const [why, over] of cases) assert.equal(share.share(delivered(over), REVIEW, 'KKA'), null, why);
-  for (const bad of ['', undefined, null, 'about#leave-review', 'javascript:alert(1)', 'ftp://x.test/y', 'https://', 'http://a b.test', 'https://x.test/' + 'a'.repeat(700)]) {
-    assert.equal(share.share(delivered(), bad, 'KKA'), null, 'no usable review link: ' + String(bad).slice(0, 30));
-  }
-  assert.equal(share.share(null, REVIEW), null);
-  assert.equal(share.share(undefined, REVIEW), null);
+  for (const [why, over] of cases) assert.equal(share.share(delivered(over), 'KKA'), null, why);
+  assert.ok(share.share(delivered(), 'KKA'), 'it needs no website address: nothing about a link can stop it');
+  assert.ok(share.share(delivered()), 'and the shop name has a safe default');
+  assert.equal(share.share(null), null);
+  assert.equal(share.share(undefined), null);
   const broken = delivered(); Object.defineProperty(broken, 'phone', { get() { throw new Error('unreadable'); } });
-  assert.equal(share.share(broken, REVIEW), null, 'a problem while working it out means no button, never a broken page');
-  assert.ok(share.share(delivered({ flow_status: undefined }), REVIEW), 'an older order delivered before the payment flow works too');
-  assert.ok(share.share(delivered({ status: 'Completed', flow_status: 'Delivered' }), REVIEW), 'the payment-flow status counts');
-  assert.ok(share.share(delivered({ review_requested: true }), REVIEW), 'still offered after an email was sent: the artist may want to ask again on WhatsApp');
-  assert.ok(share.share(delivered(), 'http://shop.test/about#leave-review'), 'plain http works too');
+  assert.equal(share.share(broken), null, 'a problem while working it out means no button, never a broken page');
+  assert.ok(share.share(delivered({ flow_status: undefined })), 'an older order delivered before the payment flow works too');
+  assert.ok(share.share(delivered({ status: 'Completed', flow_status: 'Delivered' })), 'the payment-flow status counts');
+  assert.ok(share.share(delivered({ review_requested: true })), 'still offered after an email was sent: the artist may want to ask again on WhatsApp');
   assert.equal(share.isDelivered(delivered()), true);
   assert.equal(share.isDelivered(delivered({ status: 'Shipped', flow_status: 'Shipped' })), false);
 });
@@ -109,14 +109,19 @@ test('the Orders page gives each delivered customer their own message, and the o
   assert.ok(by.o2._waReview.url.startsWith('https://wa.me/919876500003?text='), 'also when an email request was already sent');
   assert.ok(sentText(by.o1._waReview).includes('(order KKA-100001-AAAAA)') && sentText(by.o1._waReview).includes('Hi Meera,'));
   assert.ok(sentText(by.o2._waReview).includes('(order KKA-100002-BBBBB)') && sentText(by.o2._waReview).includes('Hi Ravi,'));
-  assert.ok(sentText(by.o1._waReview).includes('read your review here: ' + REVIEW + ' - KKA'), 'the same review link the emails use, and the shop name from Settings');
+  assert.ok(sentText(by.o1._waReview).includes('tap Track Order, enter that Order ID with your phone number, and tap Leave a review. - KKA'), 'how to reach the review button, and the shop name from Settings');
+  assert.equal(by.o1._waReview.text.includes('Hi Meera'), true);
+  for (const id of ['o1', 'o2']) assert.equal(hasAddress(by[id]._waReview.text), false, id + ': no web address in the message');
   for (const id of ['o3', 'o4', 'o5']) assert.equal(by[id]._waReview, null, id + ' shows no button');
 });
 
-test('the review link follows the website address setting, like the emails', async () => {
+test('the message does not depend on the website address setting, and never shows it', async () => {
   reset([delivered()]);
-  const r = await call('GET /admin/orders', { session: ADMIN, query: {}, locals: { settings: { site_name: 'KKA' }, siteUrl: 'https://www.kishorkannaarts.example' } });
-  assert.ok(sentText(r.rendered.data.orders[0]._waReview).includes('https://www.kishorkannaarts.example/about#leave-review'));
+  const a = await call('GET /admin/orders', { session: ADMIN, query: {}, locals: { settings: { site_name: 'KKA' }, siteUrl: 'https://www.kishorkannaarts.example' } });
+  const b = await call('GET /admin/orders', { session: ADMIN, query: {}, locals: { settings: { site_name: 'KKA' } } });
+  assert.ok(a.rendered.data.orders[0]._waReview, 'a button, whatever the setting says');
+  assert.equal(a.rendered.data.orders[0]._waReview.text, b.rendered.data.orders[0]._waReview.text);
+  assert.equal(a.rendered.data.orders[0]._waReview.text.includes('kishorkannaarts'), false);
 });
 
 test('tapping the button marks the order as asked, once, and it leaves the "ask for a review" list', async () => {
@@ -199,11 +204,11 @@ test('the page script tells the website, safely, and swaps the email button on s
   new Function(script.replace(/^<script>/, '').replace(/<\/script>[\s\S]*$/, ''));   // the script is valid JavaScript
 });
 
-test('the route is for the signed-in admin only, and the helper only writes a link', () => {
+test('the route is for the signed-in admin only, and the helper only writes a chat link', () => {
   const route = read('routes/admin/orders.js');
   assert.match(route, /app\.post\('\/admin\/orders\/:id\/review-whatsapp', requireAdmin, ah\(/);
-  assert.match(route, /_waReview: reviewShare\.share\(o, `\$\{res\.locals\.siteUrl\}\/about#leave-review`, res\.locals\.settings\.site_name\)/);
-  assert.match(route, /if \(!order \|\| !reviewShare\.share\(order, `\$\{res\.locals\.siteUrl\}\/about#leave-review`, s\.site_name\)\) return res\.status\(404\)\.json\(\{ ok: false \}\);/);
+  assert.match(route, /_waReview: reviewShare\.share\(o, res\.locals\.settings\.site_name\)/);
+  assert.match(route, /if \(!order \|\| !reviewShare\.share\(order, s\.site_name\)\) return res\.status\(404\)\.json\(\{ ok: false \}\);/);
   const block = route.slice(route.indexOf("app.post('/admin/orders/:id/review-whatsapp'"), route.indexOf("// ---- Send Finished Artwork"));
   assert.equal(/sendMail|notifyOrder|sendEvent|notifier/.test(block), false, 'marking sends nothing');
   assert.match(block, /audit\.log\(req, 'order\.review_requested', 'order', req\.params\.id, \{ via: 'whatsapp' \}\)/);

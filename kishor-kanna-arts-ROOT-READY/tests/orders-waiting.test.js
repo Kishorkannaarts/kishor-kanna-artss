@@ -1,5 +1,5 @@
 // Admin > Orders: for a customer who was sent their finished artwork and has not answered, each order card shows how many days they
-// have been waiting and a "Send artwork link" WhatsApp button (services/artwork-share.js). Nothing is sent by the website.
+// have been waiting and a "Send artwork message" WhatsApp button (services/artwork-share.js). Nothing is sent by the website.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -10,7 +10,6 @@ process.env.SESSION_SECRET = 'a-test-secret-shared-by-every-link';
 const H = boot(['routes/admin/orders', 'routes/orders']);
 const { mongo, call, mail, ADMIN } = H;
 const share = require('../services/artwork-share');
-const trackLink = require('../services/track-link');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
 const FINAL = 'https://res.cloudinary.com/x/image/upload/v1/final.jpg';
@@ -78,14 +77,15 @@ test('each card gets the days waiting and the WhatsApp message only when it is t
   assert.equal(byId(r, 'o5')._waiting, '3 days', 'but the days still show');
 });
 
-test('the message holds that customer\'s private link, and the link opens that customer\'s order', async () => {
+test('the message holds that customer\'s Order ID and no web address, and the steps in it open that customer\'s order', async () => {
   seed([row('o1', { order_code: 'KKA-100001-AAAAA' })]);
   const o = byId(await page(), 'o1');
   const text = o._wa.text;
-  const url = /https:\/\/shop\.test\/track\/[^\s]+/.exec(text)[0];
-  assert.equal(url, 'https://shop.test/track/KKA-100001-AAAAA/' + trackLink.tokenFor({ id: 'o1', order_code: 'KKA-100001-AAAAA' }));
+  assert.equal(/https?:|www\.|:\/\/|\/track\//i.test(text), false, 'no link in the message');
+  assert.ok(text.includes('order KKA-100001-AAAAA is ready!'));
+  assert.ok(text.includes('open the KKA website, tap Track Order, and enter that Order ID with your phone number'));
   assert.ok(text.endsWith(' - KKA'), 'the shop name from Settings');
-  const opened = await call('GET /track/:code/:token', { params: { code: 'KKA-100001-AAAAA', token: url.split('/').pop() } });
+  const opened = await call('POST /track-order', { body: { order_code: 'KKA-100001-AAAAA', phone: '9876500002' } });
   assert.equal(opened.rendered.data.order.final_artwork_image, FINAL);
   // and it is the very same message as on the Send Final Artwork page
   const send = await call('GET /admin/orders/:id/send-artwork', { params: { id: 'o1' }, session: ADMIN, locals: { settings: { site_name: 'KKA' } } });
@@ -105,7 +105,7 @@ test('the list works as before: the status filter, the counts, and no messages s
 });
 
 // ---------------------------------------------------------------- the card
-test('the card: days in the badge, a "Send artwork link" button beside the old WhatsApp button, nothing lost', () => {
+test('the card: days in the badge, a "Send artwork message" button beside the old WhatsApp button, nothing lost', () => {
   const view = read('views/admin/orders.ejs');
   assert.deepEqual(ejsProblems(view), []);
   assert.match(view, /'Waiting for approval' \+ \(o\._waiting \? ' · ' \+ o\._waiting : ''\)/, 'days are in the badge');
@@ -115,15 +115,14 @@ test('the card: days in the badge, a "Send artwork link" button beside the old W
   assert.ok(wa !== -1 && old !== -1 && wa < old, 'the new button first, the old general WhatsApp button still there');
   const btn = view.slice(wa, view.indexOf('<% } %>', wa));
   assert.match(btn, /target="_blank" rel="noopener" href="<%= o\._wa\.url %>"/);
-  assert.match(btn, /💬 Send artwork link/);
-  assert.match(btn, /title="Opens WhatsApp with 'your artwork is ready' and their private link already written\. You only press Send\."/);
+  assert.match(btn, /💬 Send artwork message/);
+  assert.match(btn, /title="Opens WhatsApp with 'your artwork is ready' and how to see it on the website already written\. You only press Send\."/);
   assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(btn), false);
   for (const keep of ['href="tel:', 'mailto:', '/invoice"', 'Resend Final Artwork']) assert.ok(view.includes(keep), keep + ' is still on the card');
 });
 
-test('the Orders route asks the one helper once per card, with the private link', () => {
+test('the Orders route asks the one helper once per card, with the shop name', () => {
   const src = read('routes/admin/orders.js');
-  assert.match(src, /_waiting: artworkShare\.waitingWords\(o\), _wa: artworkShare\.share\(o, trackLink\.urlFor\(o, siteBase\), res\.locals\.settings\.site_name\)/);
-  assert.match(src, /const siteBase = `\$\{req\.protocol\}:\/\/\$\{req\.get\('host'\)\}`;/);
-  assert.equal(/fetch\(|sendMail|sendTemplate|notifier/.test(read('services/artwork-share.js')), false, 'the helper only writes words and a link');
+  assert.match(src, /_waiting: artworkShare\.waitingWords\(o\), _wa: artworkShare\.share\(o, res\.locals\.settings\.site_name\)/);
+  assert.equal(/fetch\(|sendMail|sendTemplate|notifier/.test(read('services/artwork-share.js')), false, 'the helper only writes words and a chat link');
 });

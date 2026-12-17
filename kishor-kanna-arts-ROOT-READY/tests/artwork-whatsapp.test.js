@@ -1,7 +1,7 @@
 // "Send on WhatsApp" for an artwork that is waiting for the customer's approval (services/artwork-share.js).
-//   * the message is ready-written, goes to the customer's own number and holds their private Track Order link
+//   * the message is ready-written, goes to the customer's own number and tells them how to open the order on the website (no web address in it)
 //   * it is offered only while it is TRUE: a photo was sent, not approved, no change is waiting, not cancelled, and there is a phone number
-//   * the link in the message opens that customer's order, and the page shows the message before anyone presses Send
+//   * the steps in the message (Track Order, Order ID, phone number) really open that customer's order, and the page shows the message before anyone presses Send
 //   * the website sends nothing by itself: it is a link the artist opens from their own WhatsApp
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,11 +13,11 @@ process.env.SESSION_SECRET = 'a-test-secret-shared-by-every-link';
 const H = boot(['routes/orders', 'routes/admin/orders', 'routes/admin/payflow']);
 const { mongo, call, mail, ADMIN } = H;
 const share = require('../services/artwork-share');
-const trackLink = require('../services/track-link');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
 const FINAL = 'https://res.cloudinary.com/x/image/upload/v1/final.jpg';
-const URL = 'https://shop.test/track/KKA-100001-AAAAA/0123456789abcdef0123456789abcdef';
+// Nothing in a message to a customer may look like a web address (a long link looks like a scam to many people).
+const hasAddress = (text) => /https?:|www\.|:\/\/|\.(com|in|org|net|app)\b|onrender|\/track\//i.test(text);
 const WAITING = { id: 'o1', order_code: 'KKA-100001-AAAAA', name: 'Meera Rao', phone: '9876500002', email: '', status: 'Artwork Sent - Awaiting Confirmation',
   flow_status: 'Artwork Completed', final_artwork_image: FINAL, customer_confirmed: false };
 const waiting = (over) => Object.assign({}, WAITING, over || {});
@@ -38,26 +38,29 @@ function ejsProblems(text) {
 }
 
 // ---------------------------------------------------------------- the message
-test('the message goes to the customer, uses the first name only, and holds the order code and private link', () => {
-  const s = share.share(waiting(), URL, 'Kishor Kanna Arts');
+test('the message goes to the customer, uses the first name only, says how to open the order, and holds no web address', () => {
+  const s = share.share(waiting(), 'Kishor Kanna Arts');
   assert.ok(s.url.startsWith('https://wa.me/919876500002?text='), 'their own number, country code added');
-  assert.equal(sentText(s), 'Hi Meera, your artwork for order KKA-100001-AAAAA is ready! Please have a look and approve it (or ask for a small change) here: ' + URL + ' - Kishor Kanna Arts');
+  assert.equal(sentText(s), 'Hi Meera, your artwork for order KKA-100001-AAAAA is ready! To see it and approve it (or ask for a small change), open the Kishor Kanna Arts website, tap Track Order, and enter that Order ID with your phone number. - Kishor Kanna Arts');
   assert.equal(s.text, sentText(s), 'the preview is exactly what will be typed into WhatsApp');
+  assert.equal(hasAddress(s.text), false, 'no link in the message');
+  assert.equal(hasAddress(sentText(share.share(waiting(), 'My Shop'))), false);
 });
 
 test('names and numbers are written safely, and other countries work', () => {
-  assert.equal(share.share(waiting({ name: '' }), URL).text.startsWith('Hi there, '), true);
-  assert.equal(share.share(waiting({ name: null }), URL).text.startsWith('Hi there, '), true);
-  assert.equal(share.share(waiting({ name: '  Ravi   Kumar ' }), URL).text.startsWith('Hi Ravi, '), true);
-  const odd = share.share(waiting({ name: 'Tom&Jerry#1?x=2 Kumar' }), URL);
+  assert.equal(share.share(waiting({ name: '' })).text.startsWith('Hi there, '), true);
+  assert.equal(share.share(waiting({ name: null })).text.startsWith('Hi there, '), true);
+  assert.equal(share.share(waiting({ name: '  Ravi   Kumar ' })).text.startsWith('Hi Ravi, '), true);
+  const odd = share.share(waiting({ name: 'Tom&Jerry#1?x=2 Kumar' }));
   assert.equal(odd.url.split('?text=').length, 2, 'one text value, nothing can break out of it');
   assert.equal(/[&#]/.test(odd.url.split('?text=')[1]), false, '& and # in a name are written safely, so they cannot cut the message short');
   assert.equal(sentText(odd).startsWith('Hi Tom&Jerry#1?x=2, '), true, 'and WhatsApp shows the name exactly as typed');
-  assert.equal(sentText(share.share(waiting({ name: 'D\'Souza' }), URL)).startsWith('Hi D\'Souza, '), true);
-  assert.ok(share.share(waiting({ phone: '+44 7911 123456' }), URL).url.startsWith('https://wa.me/447911123456?text='));
-  assert.ok(share.share(waiting({ phone: '098765 00002' }), URL).url.startsWith('https://wa.me/919876500002?text='));
-  assert.equal(share.share(waiting(), URL).text.endsWith(' - Kishor Kanna Arts'), true, 'the shop name has a safe default');
-  assert.equal(share.share(waiting(), URL, 'My Shop').text.endsWith(' - My Shop'), true);
+  assert.equal(sentText(share.share(waiting({ name: 'D\'Souza' }))).startsWith('Hi D\'Souza, '), true);
+  assert.ok(share.share(waiting({ phone: '+44 7911 123456' })).url.startsWith('https://wa.me/447911123456?text='));
+  assert.ok(share.share(waiting({ phone: '098765 00002' })).url.startsWith('https://wa.me/919876500002?text='));
+  assert.equal(share.share(waiting()).text.endsWith(' - Kishor Kanna Arts'), true, 'the shop name has a safe default');
+  assert.equal(share.share(waiting()).text.includes('open the Kishor Kanna Arts website'), true, 'and it is used in the words too');
+  assert.equal(share.share(waiting(), 'My Shop').text.endsWith(' - My Shop'), true);
 });
 
 test('it is offered only while it is true', () => {
@@ -67,11 +70,10 @@ test('it is offered only while it is true', () => {
     ['cancelled', { status: 'Cancelled' }], ['cancelled in the payment flow', { flow_status: 'Order Cancelled' }],
     ['no phone', { phone: '' }], ['junk phone', { phone: 'n/a' }], ['phone missing', { phone: undefined }]
   ];
-  for (const [why, over] of cases) assert.equal(share.share(waiting(over), URL, 'KKA'), null, why);
-  assert.equal(share.share(null, URL), null);
-  assert.equal(share.share(waiting(), ''), null, 'no link, no message');
-  assert.equal(share.share(waiting(), undefined), null);
-  assert.ok(share.share(waiting({ flow_status: undefined, status: 'Completed', final_artwork_image: FINAL }), URL), 'older orders without a workflow status work too');
+  for (const [why, over] of cases) assert.equal(share.share(waiting(over), 'KKA'), null, why);
+  assert.equal(share.share(null), null);
+  assert.ok(share.share(waiting()), 'and it does not depend on any website address setting');
+  assert.ok(share.share(waiting({ flow_status: undefined, status: 'Completed', final_artwork_image: FINAL })), 'older orders without a workflow status work too');
   assert.equal(share.waitingForApproval(waiting()), true);
   assert.equal(share.waitingForApproval(waiting({ revision_pending: false, customer_confirmed: false })), true);
 });
@@ -82,18 +84,19 @@ function reset(rows) {
   mongo.seed('orders', (rows || []).map((r) => Object.assign({ _id: r.id }, r)));
   mail.length = 0;
 }
-const linkOf = (text) => /https:\/\/shop\.test\/track\/[^\s]+/.exec(text)[0];
 
-test('the Send Final Artwork page shows the message and button for a customer who is waiting, and opens the right order', async () => {
+test('the Send Final Artwork page shows the message and button for a customer who is waiting, and the steps in it open the right order', async () => {
   reset([waiting({ id: 'o1' })]);
   const r = await call('GET /admin/orders/:id/send-artwork', { params: { id: 'o1' }, session: ADMIN, locals: { settings: { site_name: 'KKA' } } });
   assert.equal(r.rendered.view, 'admin/send-artwork');
   const wa = r.rendered.data.wa;
   assert.ok(wa && wa.url.startsWith('https://wa.me/919876500002?text='));
-  const url = linkOf(wa.text);
-  assert.equal(url, 'https://shop.test/track/KKA-100001-AAAAA/' + trackLink.tokenFor({ id: 'o1', order_code: 'KKA-100001-AAAAA' }));
-  const opened = await call('GET /track/:code/:token', { params: { code: 'KKA-100001-AAAAA', token: url.split('/').pop() } });
-  assert.equal(opened.rendered.data.order.order_code, 'KKA-100001-AAAAA', 'the link in the message opens that order');
+  assert.equal(hasAddress(wa.text), false, 'no web address in the message');
+  assert.ok(wa.text.includes('open the KKA website, tap Track Order, and enter that Order ID with your phone number'));
+  // the customer does exactly what the message says: Track Order, the Order ID from the message, their phone number
+  const id = /order (KKA-\d{6}-[A-Z0-9]{5})/.exec(wa.text)[1];
+  const opened = await call('POST /track-order', { body: { order_code: id, phone: '9876500002' } });
+  assert.equal(opened.rendered.data.order.order_code, 'KKA-100001-AAAAA', 'the steps in the message open that order');
   assert.equal(opened.rendered.data.order.final_artwork_image, FINAL);
   assert.ok(wa.text.endsWith(' - KKA'), 'the shop name from Settings');
 });
@@ -143,7 +146,7 @@ test('both pages use the button only where it belongs', () => {
   assert.equal((flow.match(/artwork-whatsapp/g) || []).length, 1, 'once');
   assert.ok(step.includes("include('partials/artwork-whatsapp', { wa: typeof waArtwork !== 'undefined' ? waArtwork : null })"));
   assert.ok(step.indexOf('send-artwork') < step.indexOf('artwork-whatsapp') && step.indexOf('artwork-whatsapp') < step.indexOf('Waiting for the customer to approve'));
-  assert.match(step, /You can also send them the link on WhatsApp\./);
+  assert.match(step, /You can also tell them on WhatsApp\./);
   assert.equal(/artwork-whatsapp/.test(step.slice(step.indexOf('&#10003; The customer approved'))), false, 'not after approval');
   // Send Final Artwork page: a box with the words that will be sent, shown only when there is a message
   assert.match(send, /<% if \(typeof wa !== 'undefined' && wa\) \{ %>[\s\S]*Also send it on WhatsApp[\s\S]*<%= wa\.text %>[\s\S]*include\('partials\/artwork-whatsapp', \{ wa: wa \}\)/);
@@ -151,13 +154,15 @@ test('both pages use the button only where it belongs', () => {
   assert.ok(send.indexOf('Also send it on WhatsApp') < send.indexOf('<form class="admin-form"'));
   assert.equal(/<%-\s*wa\.text/.test(send), false, 'the words are shown as text (a name cannot add markup)');
   assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(send), false);
-  assert.match(send, /use the "Send on WhatsApp" button to message them the link/, 'the no-email note points to the button');
+  assert.match(send, /use the "Send on WhatsApp" button to message them\./, 'the no-email note points to the button');
+  assert.match(send, /This emails the customer a button to their Track Order page/, 'the email carries a button, not a printed address');
 });
 
-test('both routes ask the one helper, with the private Track link', () => {
+test('both routes ask the one helper with the shop name, and the helper needs no website address', () => {
   const orders = read('routes/admin/orders.js'), flow = read('routes/admin/payflow.js');
-  assert.match(orders, /artworkShare\.share\(order, trackLink\.urlFor\(order, `\$\{req\.protocol\}:\/\/\$\{req\.get\('host'\)\}`\), res\.locals\.settings\.site_name\)/);
-  assert.match(flow, /waArtwork: artworkShare\.share\(order, trackLink\.urlFor\(order, `\$\{req\.protocol\}:\/\/\$\{req\.get\('host'\)\}`\)/);
+  assert.match(orders, /artworkShare\.share\(order, res\.locals\.settings\.site_name\)/);
+  assert.match(flow, /waArtwork: artworkShare\.share\(order, res\.locals\.settings && res\.locals\.settings\.site_name\)/);
+  assert.equal(/track-link/.test(read('services/artwork-share.js')), false, 'the helper no longer builds any link');
   assert.match(read('services/artwork-share.js'), /require\('\.\.\/whatsapp'\)/);
   assert.equal(/fetch\(|sendMail|sendTemplate|notifier/.test(read('services/artwork-share.js')), false, 'the helper only writes a link; it sends nothing');
 });
