@@ -9,15 +9,17 @@
     <div class="admin-topbar"><h1>FAQs</h1></div>
     <%- include('partials/page-help') %>
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-16px; margin-bottom:20px;">
-      These show on your About Us page, in the order added below.
+      Questions marked "Everywhere" show on your Home page, your About Us page and every art style page, in the order added below.
+      A question you limit to one art style shows only on that style's page (for example, "How long does a charcoal portrait take?").
     </p>
 
     <table style="margin-bottom:30px;">
-      <tr><th>Question</th><th>Answer</th><th>Actions</th></tr>
+      <tr><th>Question</th><th>Answer</th><th>Shows on</th><th>Actions</th></tr>
       <% faqs.forEach(f => { %>
         <tr id="view-<%= f.id %>">
           <td style="max-width:260px;"><%= f.question %></td>
           <td style="max-width:340px;"><%= f.answer %></td>
+          <td><%= f.art_type ? f.art_type + ' page only' : 'Everywhere' %></td>
           <td class="actions-row">
             <button class="btn btn-ghost btn-sm" type="button" data-show="edit-<%= f.id %>" data-hide="view-<%= f.id %>">Edit</button>
             <form action="/admin/faqs/<%= f.id %>/delete" method="POST" data-confirm="Delete this FAQ?">
@@ -26,7 +28,7 @@
           </td>
         </tr>
         <tr id="edit-<%= f.id %>" style="display:none;">
-          <td colspan="3">
+          <td colspan="4">
             <form action="/admin/faqs/<%= f.id %>/update" method="POST" style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end;">
               <div class="form-group" style="flex:1; min-width:220px; margin-bottom:0;">
                 <label>Question</label>
@@ -36,19 +38,34 @@
                 <label>Answer</label>
                 <textarea name="answer" style="min-height:44px;" required><%= f.answer %></textarea>
               </div>
+              <div class="form-group" style="min-width:180px; margin-bottom:0;">
+                <label>Show on</label>
+                <input type="hidden" name="faq_form" value="1">
+                <select name="art_type">
+                  <option value="">Everywhere</option>
+                  <% (artTypes || []).forEach(function (t) { %><option value="<%= t %>" <%= String(f.art_type || '').toLowerCase() === String(t).toLowerCase() ? 'selected' : '' %>><%= t %> page only</option><% }) %>
+                </select>
+              </div>
               <button class="btn btn-primary btn-sm" type="submit">Save</button>
               <button class="btn btn-ghost btn-sm" type="button" data-hide="edit-<%= f.id %>" data-show="view-<%= f.id %>">Cancel</button>
             </form>
           </td>
         </tr>
       <% }) %>
-      <% if (faqs.length === 0) { %><tr><td colspan="3">No FAQs yet.</td></tr><% } %>
+      <% if (faqs.length === 0) { %><tr><td colspan="4">No FAQs yet.</td></tr><% } %>
     </table>
 
     <h2 style="font-size:1.1rem;">Add FAQ</h2>
     <form class="admin-form" action="/admin/faqs/add" method="POST">
       <div class="form-group"><label>Question</label><input type="text" name="question" required></div>
       <div class="form-group"><label>Answer</label><textarea name="answer" required></textarea></div>
+      <div class="form-group">
+        <label>Show on</label>
+        <select name="art_type">
+          <option value="">Everywhere (Home, About and every art style page)</option>
+          <% (artTypes || []).forEach(function (t) { %><option value="<%= t %>"><%= t %> page only</option><% }) %>
+        </select>
+      </div>
       <button class="btn btn-primary" type="submit">Add FAQ</button>
     </form>
   </div>
