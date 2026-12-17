@@ -117,6 +117,7 @@
             <% if (o.address_line || o.city) { %><p><small>📍 <%= [o.address_line, o.city, o.state, o.pincode, o.country].filter(Boolean).join(', ') %></small></p><% } %>
             <div class="oc-contact">
               <% if (o.phone) { %><a class="btn btn-ghost btn-sm" href="tel:<%= o.phone %>">📞 Call</a><% } %>
+              <% if (o._wa) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="<%= o._wa.url %>" title="Opens WhatsApp with 'your artwork is ready' and their private link already written. You only press Send.">💬 Send artwork link</a><% } %>
               <% if (wa) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://wa.me/<%= wa %>?text=<%= encodeURIComponent('Hi ' + o.name + ', this is about your order ' + o.order_code + '.') %>">💬 WhatsApp</a><% } %>
               <% if (o.email) { %><a class="btn btn-ghost btn-sm" href="mailto:<%= o.email %>?subject=<%= encodeURIComponent('Your order ' + o.order_code) %>">✉ Email</a><% } %>
               <a class="btn btn-ghost btn-sm" href="/admin/orders/<%= o.id %>/invoice" title="See the invoice and send it to the customer">🧾 Invoice</a>
@@ -137,7 +138,7 @@
             <p style="margin-top:8px;">
               <% if (o.reference_image) { %><a href="<%= o.reference_image %>" target="_blank" rel="noopener">View customer photo</a><% } else { %><small>No photo uploaded</small><% } %>
               <% if (o.final_artwork_image) { %><br><a href="<%= o.final_artwork_image %>" target="_blank" rel="noopener">View final artwork</a>
-                <br><span class="badge <%= o.customer_confirmed ? 'badge-ok' : 'badge-new' %>" style="display:inline-block; margin-top:4px;"><%= o.customer_confirmed ? '✓ Customer approved' : 'Waiting for approval' %></span><% } %>
+                <br><span class="badge <%= o.customer_confirmed ? 'badge-ok' : 'badge-new' %>" style="display:inline-block; margin-top:4px;"><%= o.customer_confirmed ? '✓ Customer approved' : (o.revision_pending ? 'Customer asked for a change' : 'Waiting for approval' + (o._waiting ? ' · ' + o._waiting : '')) %></span><% } %>
               <% if (o.tracking_number || o.tracking_url) { %><br><small>🚚 <%= o.courier_name || 'Courier' %> <%= o.tracking_number || '' %></small><% } %>
             </p>
           </div>
