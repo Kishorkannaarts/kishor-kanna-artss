@@ -69,6 +69,10 @@
             <form method="POST" action="/admin/orders/<%= order.id %>/flow/request-balance"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-primary">Request remaining balance (<%= money(balance) %>)</button></form>
           <% } %>
         <% } %>
+        <% if ((flow === 'Advance Payment Pending' || flow === 'Balance Payment Pending') && typeof waPay !== 'undefined' && waPay) { %>
+          <%- include('partials/payment-whatsapp', { waPay: waPay }) %>
+          <div class="le-help" style="flex-basis:100%;">Waiting for the customer to pay <%= money(waPay.amountMinor) %>. You can send them a reminder on WhatsApp.</div>
+        <% } %>
         <% if (next.indexOf('Order Cancelled') !== -1) { %>
           <form method="POST" action="/admin/orders/cancel" data-confirm="Cancel this order? Any refund due will be worked out from the payments received.">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="order_code" value="<%= order.order_code %>">
