@@ -9,6 +9,7 @@ const { sendAbandonedReminder, sendGiftReminder } = require('../../services/cron
 
 const audit = require('../../services/audit');
 const orderflow = require('../../services/orderflow');
+const trackLink = require('../../services/track-link');
 const ledger = require('../../services/ledger');
 const originals = require('../../services/originals');
 const reservations = require('../../services/reservations');
@@ -178,7 +179,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (order) {
       const s = res.locals.settings;
-      const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+      const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
       const data = { name: order.name, order_code: order.order_code, status: order.status, track_url: trackUrl, site_name: s.site_name };
       // Orders on the UPI workflow get their (logged) messages from the workflow itself, so skip the generic one to avoid duplicates.
       if (order.email && !order.flow_status) {
@@ -238,7 +239,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     await db.updateById('orders', req.params.id, { status: 'Confirmed', payment_status: 'pending', advance_amount: amount, advance_payment_link: payment_link, advance_payment_link_id, advance_paid: false });
     audit.log(req, 'order.advance_link_created', 'order', req.params.id, { amount });
     const s = res.locals.settings;
-    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, amount, payment_link, track_url: trackUrl, site_name: s.site_name };
     if (order.email) {
       await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_advance_subject, data), html: renderTemplate(s.tmpl_advance_body, data).replace(/\n/g, '<br>') });
@@ -264,7 +265,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
       .catch(e => console.error('[ledger] manual advance:', e.message));
     if (order.order_type === 'original' && order.artwork_id) await db.updateById('artworks', order.artwork_id, { sold: true });
     const s = res.locals.settings;
-    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
     const data = { name: order.name, order_code: order.order_code, status: 'In Progress', amount: order.advance_amount, track_url: trackUrl, site_name: s.site_name };
     if (order.email) {
       await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_status_update_subject, data), html: renderTemplate(s.tmpl_status_update_body, data).replace(/\n/g, '<br>') });
@@ -288,7 +289,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     if (!order) return res.redirect('/admin/orders');
     await db.updateById('orders', req.params.id, { status: 'Date Rejected - Awaiting Reply' });
     const s = res.locals.settings;
-    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
     const data = { name: order.name, order_code: order.order_code, reason: reason || 'Requested date unavailable', track_url: trackUrl, site_name: s.site_name };
     if (order.email) {
       await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_reject_subject, data), html: renderTemplate(s.tmpl_reject_body, data).replace(/\n/g, '<br>') });
@@ -336,7 +337,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     await db.updateById('orders', req.params.id, { status: 'Completed', balance_amount: amount, balance_payment_link: payment_link, balance_payment_link_id, balance_paid: false });
     audit.log(req, 'order.balance_link_created', 'order', req.params.id, { amount });
     const s = res.locals.settings;
-    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
     const data = { name: order.name, order_code: order.order_code, amount, payment_link, track_url: trackUrl, site_name: s.site_name };
     if (order.email) {
       await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_balance_subject, data), html: renderTemplate(s.tmpl_balance_body, data).replace(/\n/g, '<br>') });
@@ -390,7 +391,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     await db.updateById('orders', req.params.id, { status: 'Shipped' });
     audit.log(req, 'order.shipped', 'order', req.params.id);
     const s = res.locals.settings;
-    const trackUrl = `${req.protocol}://${req.get('host')}/track-order`;
+    const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
     const data = { name: order.name, order_code: order.order_code, track_url: trackUrl, site_name: s.site_name };
     if (order.flow_status) {
       await orderflow.notifyEvent(order, 'shipped', {}, `${order.id}:shipped`, { siteUrl: res.locals.siteUrl });
@@ -541,7 +542,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     };
     await db.updateById('orders', req.params.id, update);
     const s = res.locals.settings;
-    const trackUrl = `${req.protocol}://${req.get('host')}/track-order?order_code=${encodeURIComponent(order.order_code)}`;
+    const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, artwork_image: final_artwork_image, artwork_note: req.body.note || '', track_url: trackUrl, site_name: s.site_name };
     if (order.email && final_artwork_image) {
       await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_artwork_ready_subject, data), html: renderTemplate(s.tmpl_artwork_ready_body, data).replace(/\n/g, '<br>') });
