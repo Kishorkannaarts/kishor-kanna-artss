@@ -1,10 +1,11 @@
-// "Send on WhatsApp": a ready-written WhatsApp message that tells the customer their artwork is ready, with their private
-// Track Order link (services/track-link.js), so one tap opens the photo and the Confirm button.
+// "Send on WhatsApp": a ready-written WhatsApp message that tells the customer their artwork is ready and how to see it: open the
+// website, tap Track Order, and enter the Order ID with their phone number. It carries NO web address on purpose: a long link in a
+// message from a business looks like a scam to many people, and the Track Order page needs nothing more than the Order ID and the phone
+// number the customer already has.
 //
-// Why it exists: the automatic WhatsApp message for "artwork ready" carries no link (WhatsApp only allows wording that Meta
-// has approved first, and that wording has no place for a link), and many customers have no email at all. This is the same
-// idea as the invoice page's WhatsApp button (services/invoice.js whatsappLink): a chat link the artist opens from their own
-// WhatsApp and presses Send, so nothing needs approving and nothing is sent by the website.
+// Why it exists: the automatic WhatsApp message for "artwork ready" needs the WhatsApp Business API and a Meta-approved template, and many
+// customers have no email at all. This is the same idea as the invoice page's WhatsApp button (services/invoice.js whatsappLink): a chat
+// link the artist opens from their own WhatsApp and presses Send, so nothing needs approving and nothing is sent by the website.
 //
 // The message is only offered while it is TRUE: a finished photo has been sent, the customer has not approved it, has not asked
 // for a change that is still waiting for a new photo, and the order is not cancelled.
@@ -21,18 +22,19 @@ function waitingForApproval(order) {
   return true;
 }
 
-function messageText(order, url, siteName) {
+function messageText(order, siteName) {
   const first = String(order.name || '').trim().split(/\s+/)[0] || 'there';
-  return 'Hi ' + first + ', your artwork for order ' + order.order_code + ' is ready! Please have a look and approve it (or ask for a small change) here: ' +
-    url + ' - ' + (siteName || 'Kishor Kanna Arts');
+  const shop = String(siteName || '').trim() || 'Kishor Kanna Arts';
+  return 'Hi ' + first + ', your artwork for order ' + order.order_code + ' is ready! To see it and approve it (or ask for a small change), open the ' +
+    shop + ' website, tap Track Order, and enter that Order ID with your phone number. - ' + shop;
 }
 
 // { url, text } for the button and the preview, or null when there is nothing true to send (so the button is simply not shown).
-function share(order, trackUrl, siteName) {
-  if (!waitingForApproval(order) || !trackUrl) return null;
+function share(order, siteName) {
+  if (!waitingForApproval(order)) return null;
   const e164 = toE164(order.phone);
   if (!e164) return null;
-  const text = messageText(order, trackUrl, siteName);
+  const text = messageText(order, siteName);
   return { url: 'https://wa.me/' + e164.replace(/\D/g, '') + '?text=' + encodeURIComponent(text), text };
 }
 

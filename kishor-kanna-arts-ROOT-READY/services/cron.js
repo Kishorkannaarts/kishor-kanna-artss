@@ -2,6 +2,7 @@
 const db = require('../db');
 const mailer = require('../mailer');
 const { renderTemplate, escapeHtml } = require('../services/helpers');
+const { renderEmailTemplate } = require('./email-links');
 const recovery = require('./order-recovery');
 
 
@@ -30,7 +31,7 @@ async function sendAbandonedReminder(p, settings) {
   const token = recovery.newToken();
   const data = { name: p.name || 'there', art_type: p.art_type || 'your artwork', continue_url: `${base}/order/resume/${token}`, site_name: settings.site_name };
   const unsubscribe = `${base}/unsubscribe?e=${encodeURIComponent(email)}&t=${require('../routes/privacy').unsubToken(email)}`;
-  const html = renderTemplate(settings.tmpl_abandoned_recovery_body, data).replace(/\n/g, '<br>') +
+  const html = renderEmailTemplate(settings.tmpl_abandoned_recovery_body, data).replace(/\n/g, '<br>') +
     `<br><br><small style="color:#777">You are getting this once because you started an order on ${escapeHtml(settings.site_name || 'our website')}. ` +
     `<a href="${escapeHtml(unsubscribe)}">Unsubscribe</a></small>`;
   const out = await mailer.sendMail({ to: email, subject: renderTemplate(settings.tmpl_abandoned_recovery_subject, data), html });
@@ -115,7 +116,7 @@ async function sendGiftReminder(r, settings) {
     await mailer.sendMail({
       to: r.email,
       subject: renderTemplate(settings.tmpl_gift_reminder_subject, data),
-      html: renderTemplate(settings.tmpl_gift_reminder_body, data).replace(/\n/g, '<br>')
+      html: renderEmailTemplate(settings.tmpl_gift_reminder_body, data).replace(/\n/g, '<br>')
     });
   }
   const mdb = await db.getDB();

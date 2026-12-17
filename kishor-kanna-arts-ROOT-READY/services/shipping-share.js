@@ -1,5 +1,7 @@
-// "Send tracking details": a ready-written WhatsApp message for a customer whose parcel is on its way. It holds the courier, the tracking
-// number, the courier's own tracking link (when one was entered) and the customer's private Track Order link.
+// "Send tracking details": a ready-written WhatsApp message for a customer whose parcel is on its way. It holds the courier and the tracking
+// number, and tells the customer how to follow the parcel: open the website, tap Track Order, and enter the Order ID with their phone number
+// (that page shows the courier's tracking button). It carries NO web address on purpose: a long link in a message from a business looks like a
+// scam to many people.
 //
 // Why it exists: when the artist saves tracking details, the shipped email goes only to customers who gave an email, and the automatic
 // WhatsApp message needs the WhatsApp Business API and a Meta-approved template. This is the always-available way, like the invoice,
@@ -13,8 +15,8 @@
 const { toE164 } = require('../whatsapp');
 
 const clean = (v, max) => String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
-// Only a normal web address is ever put in the message (never javascript: and the like).
-// An address that is too long is left out whole: a half-cut link would be sent to the customer broken.
+// A tracking link counts only when it is a normal web address (never javascript: and the like). It is not written in the message: the
+// Track Order page shows it as a button. An address that is too long does not count: the page could not show it properly.
 const webUrl = (v) => { const s = clean(v, 601); return s.length <= 600 && /^https?:\/\/\S+$/i.test(s) ? s : ''; };
 
 const isShipped = (o) => !!o && (o.status === 'Shipped' || o.flow_status === 'Shipped')
@@ -24,26 +26,26 @@ function details(order) {
   return { courier: clean(order.courier_name, 60), number: clean(order.tracking_number, 80), link: webUrl(order.tracking_url) };
 }
 
-function messageText(order, trackUrl, siteName) {
+function messageText(order, siteName) {
   const first = clean(order.name, 200).split(' ')[0] || 'there';
+  const shop = clean(siteName, 80) || 'Kishor Kanna Arts';
   const d = details(order);
   const parts = ['Hi ' + first + ', your artwork for order ' + order.order_code + ' is on its way!'];
   if (d.courier) parts.push('Courier: ' + d.courier + '.');
   if (d.number) parts.push('Tracking number: ' + d.number + '.');
-  if (d.link) parts.push('Track your parcel: ' + d.link);
-  parts.push('You can also see your order here: ' + trackUrl + ' - ' + (clean(siteName, 80) || 'Kishor Kanna Arts'));
+  parts.push('To follow your parcel, open the ' + shop + ' website, tap Track Order, and enter that Order ID with your phone number. - ' + shop);
   return parts.join(' ');
 }
 
 // Returns { url, text } or null.
-function share(order, trackUrl, siteName) {
+function share(order, siteName) {
   try {
-    if (!isShipped(order) || !trackUrl) return null;
+    if (!isShipped(order)) return null;
     const d = details(order);
     if (!d.number && !d.link) return null;
     const e164 = toE164(order.phone);
     if (!e164) return null;
-    const text = messageText(order, trackUrl, siteName);
+    const text = messageText(order, siteName);
     return { url: 'https://wa.me/' + e164.replace(/\D/g, '') + '?text=' + encodeURIComponent(text), text };
   } catch (e) {
     return null;

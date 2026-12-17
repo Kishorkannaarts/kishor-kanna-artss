@@ -239,7 +239,7 @@ function buildMessage(event, ctx) {
       const html = layout('Your invoice', hello +
         `<p>Thank you for your order. Your invoice for order <b>${esc(code)}</b> is ready.</p>` +
         `<table style="border-collapse:collapse;">${rows}</table>` +
-        (c.invoiceUrl ? button(c.invoiceUrl, 'View your invoice') + `<p style="color:#555;font-size:13px;">Open the link to see every detail, print it, or save it as a PDF.</p>` : '') +
+        (c.invoiceUrl ? button(c.invoiceUrl, 'View your invoice') + `<p style="color:#555;font-size:13px;">Tap the button to see every detail, print it, or save it as a PDF.</p>` : '') +
         (c.contact ? `<p style="color:#555;">Questions? ${esc(c.contact)}</p>` : ''), site);
       return { email: { subject: `Your invoice for order ${code}`, html }, whatsapp: null };
     }

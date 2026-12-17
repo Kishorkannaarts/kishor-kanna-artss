@@ -6,6 +6,7 @@ const db = require('../db');
 const mailer = require('../mailer');
 const { escapeHtml, slugify } = require('./helpers');
 const { inr } = require('./money');
+const { button: emailButton } = require('./email-links');
 
 // ============================ Plain helpers ============================
 
@@ -249,10 +250,9 @@ function notifyCustomer(customerId, message, link) {
 // "Your live class" lines for an email.
 function batchLines(batch) {
   if (!batch) return '';
-  const where = batch.mode === 'in_person'
-    ? (batch.venue ? `<br>Venue: ${escapeHtml(batch.venue)}` : '')
-    : (batch.meeting_link ? `<br>Join link: <a href="${escapeHtml(batch.meeting_link)}">${escapeHtml(batch.meeting_link)}</a>` : '');
-  return `<p><b>Your live class:</b> ${escapeHtml(batch.title || '')}<br>${escapeHtml([batch.mode === 'in_person' ? 'In person · Hyderabad' : 'Live online', dateRange(batch.start_date, batch.end_date), batch.schedule_text].filter(Boolean).join(' · '))}${where}</p>`;
+  const venue = batch.mode === 'in_person' && batch.venue ? `<br>Venue: ${escapeHtml(batch.venue)}` : '';
+  const join = batch.mode !== 'in_person' && batch.meeting_link ? emailButton(batch.meeting_link, 'Join the live class') : '';
+  return `<p><b>Your live class:</b> ${escapeHtml(batch.title || '')}<br>${escapeHtml([batch.mode === 'in_person' ? 'In person · Hyderabad' : 'Live online', dateRange(batch.start_date, batch.end_date), batch.schedule_text].filter(Boolean).join(' · '))}${venue}</p>${join}`;
 }
 
 // Flips an enrolment to paid (once, even if the webhook and the return page both arrive) and emails the student + you.
@@ -295,7 +295,7 @@ async function markEnrollmentPaid(enrollment, { siteName, siteUrl }) {
   mailer.sendMail({
     to: customer.email,
     subject: `You're enrolled in ${course.title}`,
-    html: `<p>Hi ${escapeHtml(customer.name)},</p><p>Thank you! You now have full access to <b>${escapeHtml(course.title)}</b>.</p>${batchLines(batch)}<p><a href="${url}">Open your course</a> (log in with this email address).</p><p>— ${escapeHtml(siteName)}</p>`
+    html: `<p>Hi ${escapeHtml(customer.name)},</p><p>Thank you! You now have full access to <b>${escapeHtml(course.title)}</b>.</p>${batchLines(batch)}${emailButton(url, 'Open your course')}<p>Log in with this email address.</p><p>— ${escapeHtml(siteName)}</p>`
   });
   notifyCustomer(enrollment.customer_id, `You're enrolled in ${course.title}.`, `/learn/${course.slug}`);
   if (process.env.NOTIFY_EMAIL) {
@@ -319,7 +319,7 @@ function notifySketchFeedback({ customer, course, text, siteName, siteUrl }) {
   mailer.sendMail({
     to: customer.email,
     subject: `Feedback on your sketch · ${course.title}`,
-    html: `<p>Hi ${escapeHtml(customer.name)},</p><p>Your artist has reviewed your practice sketch for <b>${escapeHtml(course.title)}</b>:</p><blockquote style="margin:12px 0;padding:10px 14px;border-left:3px solid #c9a24b;background:#faf6ef;">${escapeHtml(text).replace(/\n/g, '<br>')}</blockquote><p><a href="${siteUrl}${link}">See it with your sketch</a></p><p>— ${escapeHtml(siteName)}</p>`
+    html: `<p>Hi ${escapeHtml(customer.name)},</p><p>Your artist has reviewed your practice sketch for <b>${escapeHtml(course.title)}</b>:</p><blockquote style="margin:12px 0;padding:10px 14px;border-left:3px solid #c9a24b;background:#faf6ef;">${escapeHtml(text).replace(/\n/g, '<br>')}</blockquote>${emailButton(siteUrl + link, 'See it with your sketch')}<p>— ${escapeHtml(siteName)}</p>`
   });
   notifyCustomer(customer._id || customer.id, `New feedback on your sketch in ${course.title}.`, link);
 }

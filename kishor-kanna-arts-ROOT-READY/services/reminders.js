@@ -20,6 +20,7 @@ const trackLink = require('./track-link');
 const notifier = require('./notifier');
 const quoteLink = require('./quote-link');
 const { renderTemplate } = require('./helpers');
+const { renderEmailTemplate } = require('./email-links');
 
 const HOUR = 3600 * 1000;
 const PAYMENT_AFTER_MS = 24 * HOUR;          // wait a day after the customer was asked to pay
@@ -111,7 +112,8 @@ async function sendReviewInvites(now, settings, since) {
       await notifier.sendEvent(order, 'review_invite', {
         siteName: settings.site_name, reviewUrl,
         subject: renderTemplate(settings.tmpl_review_request_subject, data),
-        bodyHtml: renderTemplate(settings.tmpl_review_request_body, data).replace(/\n/g, '<br>')
+        // The email adds its own "Leave a review" button after the words, so the owner's {{review_url}} must not add a second one.
+        bodyHtml: renderEmailTemplate(settings.tmpl_review_request_body, data, { skip: ['review_url'] }).replace(/\n/g, '<br>')
       }, { key: `${order.id}:review_invite`, force: true });
       sent += 1;
     } catch (e) { console.error('[reminders] review request failed for one order:', e && e.message); }
