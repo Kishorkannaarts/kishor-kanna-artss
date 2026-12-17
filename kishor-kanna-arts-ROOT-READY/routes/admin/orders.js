@@ -6,6 +6,7 @@ const razorpay = require('../../razorpay');
 const referral = require('../../referral');
 const { ORDER_STATUSES, ah, csrfCheck, memoryUpload, renderTemplate, requireAdmin, toCsv, uploadImage } = require('../../services/helpers');
 const { sendAbandonedReminder, sendGiftReminder } = require('../../services/cron');
+const { renderEmailTemplate } = require('../../services/email-links');
 
 const audit = require('../../services/audit');
 const orderflow = require('../../services/orderflow');
@@ -59,7 +60,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
     const pageOrders = matching.slice((page - 1) * perPage, page * perPage);
     const ledPage = ledAll || dashboard.ledgerIndex(await loadLedger(pageOrders.map((o) => o.id)));
-    // Customers who were sent their finished artwork and have not answered: how many days, and a WhatsApp message with their private link (services/artwork-share.js).
+    // Customers who were sent their finished artwork and have not answered: how many days, and a WhatsApp message that tells them how to open it on the website (services/artwork-share.js).
     const siteBase = `${req.protocol}://${req.get('host')}`;
     // Customers who were asked to pay and have not: a WhatsApp payment reminder with the amount and their UPI link (services/payment-share.js).
     // The shop's UPI details are read once for the whole page; orders that are not waiting for a payment cost nothing.
@@ -67,9 +68,9 @@ module.exports = function registerAdminOrdersRoutes(app) {
     try { payInfo = upiSvc.publicPaymentInfo(await paymentConfig.getConfig()); } catch (e) { payInfo = null; }
     const payShares = await Promise.all(pageOrders.map((o) => paymentShare.share(o, { baseUrl: siteBase, siteName: res.locals.settings.site_name, info: payInfo })));
     const orders = pageOrders.map((o, i) => Object.assign({}, o, { _money: dashboard.moneyOf(o, ledPage[o.id]), _placed: dashboard.istStamp(o.created_at),
-      _waiting: artworkShare.waitingWords(o), _wa: artworkShare.share(o, trackLink.urlFor(o, siteBase), res.locals.settings.site_name), _waPay: payShares[i],
-      _waShip: shippingShare.share(o, trackLink.urlFor(o, siteBase), res.locals.settings.site_name),
-      _waReview: reviewShare.share(o, `${res.locals.siteUrl}/about#leave-review`, res.locals.settings.site_name) }));
+      _waiting: artworkShare.waitingWords(o), _wa: artworkShare.share(o, res.locals.settings.site_name), _waPay: payShares[i],
+      _waShip: shippingShare.share(o, res.locals.settings.site_name),
+      _waReview: reviewShare.share(o, res.locals.settings.site_name) }));
     const everyOrder = db.normalize(await db.find('orders', {}, { created_at: -1 }, 0, { status: 1 }));
     const statusTotals = { all: everyOrder.length };
     ORDER_STATUSES.forEach(st => { statusTotals[st] = everyOrder.filter(o => o.status === st).length; });
@@ -199,7 +200,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
       const data = { name: order.name, order_code: order.order_code, status: order.status, track_url: trackUrl, site_name: s.site_name };
       // Orders on the UPI workflow get their (logged) messages from the workflow itself, so skip the generic one to avoid duplicates.
       if (order.email && !order.flow_status) {
-        mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_status_update_subject, data), html: renderTemplate(s.tmpl_status_update_body, data).replace(/\n/g, '<br>') });
+        mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_status_update_subject, data), html: renderEmailTemplate(s.tmpl_status_update_body, data).replace(/\n/g, '<br>') });
       }
       if (!order.flow_status) notify.notifyOrder('status_update', order, data);
       if (order.flow_status && (order.status === 'Shipped' || order.status === 'Delivered')) {
@@ -258,7 +259,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, amount, payment_link, track_url: trackUrl, site_name: s.site_name };
     if (order.email) {
-      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_advance_subject, data), html: renderTemplate(s.tmpl_advance_body, data).replace(/\n/g, '<br>') });
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_advance_subject, data), html: renderEmailTemplate(s.tmpl_advance_body, data).replace(/\n/g, '<br>') });
     }
     notify.notifyOrder('advance_requested', order, data);
     res.redirect('/admin/orders');
@@ -284,7 +285,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
     const data = { name: order.name, order_code: order.order_code, status: 'In Progress', amount: order.advance_amount, track_url: trackUrl, site_name: s.site_name };
     if (order.email) {
-      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_status_update_subject, data), html: renderTemplate(s.tmpl_status_update_body, data).replace(/\n/g, '<br>') });
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_status_update_subject, data), html: renderEmailTemplate(s.tmpl_status_update_body, data).replace(/\n/g, '<br>') });
     }
     if (process.env.NOTIFY_EMAIL) {
       mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: renderTemplate(s.tmpl_advance_paid_admin_subject, data), html: renderTemplate(s.tmpl_advance_paid_admin_body, data).replace(/\n/g, '<br>') });
@@ -308,7 +309,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
     const data = { name: order.name, order_code: order.order_code, reason: reason || 'Requested date unavailable', track_url: trackUrl, site_name: s.site_name };
     if (order.email) {
-      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_reject_subject, data), html: renderTemplate(s.tmpl_reject_body, data).replace(/\n/g, '<br>') });
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_reject_subject, data), html: renderEmailTemplate(s.tmpl_reject_body, data).replace(/\n/g, '<br>') });
     }
     notify.notifyOrder('rejected', order, data);
     res.redirect('/admin/orders');
@@ -356,7 +357,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
     const data = { name: order.name, order_code: order.order_code, amount, payment_link, track_url: trackUrl, site_name: s.site_name };
     if (order.email) {
-      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_balance_subject, data), html: renderTemplate(s.tmpl_balance_body, data).replace(/\n/g, '<br>') });
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_balance_subject, data), html: renderEmailTemplate(s.tmpl_balance_body, data).replace(/\n/g, '<br>') });
     }
     notify.notifyOrder('balance_requested', order, data);
     res.redirect('/admin/orders');
@@ -391,7 +392,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const s = res.locals.settings;
     const data = { name: order.name, order_code: order.order_code, site_name: s.site_name };
     if (order.email) {
-      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_packing_subject, data), html: renderTemplate(s.tmpl_packing_body, data).replace(/\n/g, '<br>') });
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_packing_subject, data), html: renderEmailTemplate(s.tmpl_packing_body, data).replace(/\n/g, '<br>') });
     }
     notify.notifyOrder('packing', order, data);
     res.redirect('/admin/orders');
@@ -413,7 +414,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
       await orderflow.notifyEvent(order, 'shipped', {}, `${order.id}:shipped`, { siteUrl: res.locals.siteUrl });
     } else {
       if (order.email) {
-        await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_shipped_subject, data), html: renderTemplate(s.tmpl_shipped_body, data).replace(/\n/g, '<br>') });
+        await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_shipped_subject, data), html: renderEmailTemplate(s.tmpl_shipped_body, data).replace(/\n/g, '<br>') });
       }
       notify.notifyOrder('shipped', order, data);
     }
@@ -445,7 +446,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
       await orderflow.notifyEvent(order, 'shipped', { courier: courier_name, trackingNumber: tracking_number, trackingUrl: tracking_url }, `${order.id}:shipped:${tracking_number || tracking_url}`, { siteUrl: res.locals.siteUrl });
     } else {
       if (order.email) {
-        await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_tracking_subject, data), html: renderTemplate(s.tmpl_tracking_body, data).replace(/\n/g, '<br>') });
+        await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_tracking_subject, data), html: renderEmailTemplate(s.tmpl_tracking_body, data).replace(/\n/g, '<br>') });
       }
       notify.notifyOrder('tracking', order, data);
     }
@@ -464,7 +465,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
       await orderflow.notifyEvent(order, 'delivered', {}, `${order.id}:delivered`, { siteUrl: res.locals.siteUrl });
     } else {
       if (order.email) {
-        await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_delivered_subject, data), html: renderTemplate(s.tmpl_delivered_body, data).replace(/\n/g, '<br>') });
+        await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_delivered_subject, data), html: renderEmailTemplate(s.tmpl_delivered_body, data).replace(/\n/g, '<br>') });
       }
       notify.notifyOrder('delivered', order, data);
     }
@@ -490,7 +491,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const s = res.locals.settings;
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, progress_image, progress_note: req.body.note || '', site_name: s.site_name };
     if (order.email && progress_image) {
-      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_progress_update_subject, data), html: renderTemplate(s.tmpl_progress_update_body, data).replace(/\n/g, '<br>') });
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_progress_update_subject, data), html: renderEmailTemplate(s.tmpl_progress_update_body, data).replace(/\n/g, '<br>') });
     }
     notify.notifyOrder('progress_update', order, data);
     res.redirect('/admin/orders');
@@ -514,7 +515,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const s = res.locals.settings;
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, video_url: video_url.trim(), site_name: s.site_name };
     if (order.email) {
-      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_making_video_subject, data), html: renderTemplate(s.tmpl_making_video_body, data).replace(/\n/g, '<br>') });
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_making_video_subject, data), html: renderEmailTemplate(s.tmpl_making_video_body, data).replace(/\n/g, '<br>') });
     }
     notify.notifyOrder('making_video', order, data);
     res.redirect('/admin/orders');
@@ -528,7 +529,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const reviewUrl = `${res.locals.siteUrl}/about#leave-review`;
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, review_url: reviewUrl, site_name: s.site_name };
     if (order.email) {
-      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_review_request_subject, data), html: renderTemplate(s.tmpl_review_request_body, data).replace(/\n/g, '<br>') });
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_review_request_subject, data), html: renderEmailTemplate(s.tmpl_review_request_body, data).replace(/\n/g, '<br>') });
     }
     notify.notifyOrder('review_request', order, data);
     await db.updateById('orders', req.params.id, { review_requested: true });
@@ -540,7 +541,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
   app.post('/admin/orders/:id/review-whatsapp', requireAdmin, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     const s = res.locals.settings || {};
-    if (!order || !reviewShare.share(order, `${res.locals.siteUrl}/about#leave-review`, s.site_name)) return res.status(404).json({ ok: false });
+    if (!order || !reviewShare.share(order, s.site_name)) return res.status(404).json({ ok: false });
     if (!order.review_requested) {
       await db.updateById('orders', req.params.id, { review_requested: true, review_requested_at: new Date().toISOString(), review_requested_via: 'whatsapp' });
       audit.log(req, 'order.review_requested', 'order', req.params.id, { via: 'whatsapp' });
@@ -553,7 +554,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
     // "Send on WhatsApp": only while the customer is waiting to approve the photo that was sent (services/artwork-share.js).
-    const wa = artworkShare.share(order, trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`), res.locals.settings.site_name);
+    const wa = artworkShare.share(order, res.locals.settings.site_name);
     res.render('admin/send-artwork', { order, wa });
   }));
 
@@ -576,7 +577,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, artwork_image: final_artwork_image, artwork_note: req.body.note || '', track_url: trackUrl, site_name: s.site_name };
     if (order.email && final_artwork_image) {
-      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_artwork_ready_subject, data), html: renderTemplate(s.tmpl_artwork_ready_body, data).replace(/\n/g, '<br>') });
+      await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_artwork_ready_subject, data), html: renderEmailTemplate(s.tmpl_artwork_ready_body, data).replace(/\n/g, '<br>') });
     }
     notify.notifyOrder('artwork_ready', order, data);
     res.redirect(order.flow_status ? '/admin/orders/' + order.id + '/flow' : '/admin/orders');
