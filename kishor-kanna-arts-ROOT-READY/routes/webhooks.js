@@ -9,6 +9,7 @@ const razorpay = require('../razorpay');
 const courseAccess = require('../services/courses');
 const trackLink = require('../services/track-link');
 const { ah, renderTemplate } = require('../services/helpers');
+const { renderEmailTemplate } = require('../services/email-links');
 
 module.exports = function registerWebhooksRoutes(app) {
 
@@ -102,7 +103,7 @@ module.exports = function registerWebhooksRoutes(app) {
           // A paid original is a sold original — take it off the shelf automatically.
           if (order.order_type === 'original' && order.artwork_id) await db.updateById('artworks', order.artwork_id, { sold: true });
           const data = { name: order.name, order_code: order.order_code, status: 'In Progress', amount: order.advance_amount, track_url: trackUrl, site_name: s.site_name };
-          if (order.email) await outbox.enqueueMail({ to: order.email, kind: 'advance_paid_customer', dedupeKey: `adv-cust:${order.id}`, subject: renderTemplate(s.tmpl_status_update_subject, data), html: renderTemplate(s.tmpl_status_update_body, data).replace(/\n/g, '<br>') });
+          if (order.email) await outbox.enqueueMail({ to: order.email, kind: 'advance_paid_customer', dedupeKey: `adv-cust:${order.id}`, subject: renderTemplate(s.tmpl_status_update_subject, data), html: renderEmailTemplate(s.tmpl_status_update_body, data).replace(/\n/g, '<br>') });
           if (process.env.NOTIFY_EMAIL) await outbox.enqueueMail({ to: process.env.NOTIFY_EMAIL, kind: 'advance_paid_admin', dedupeKey: `adv-admin:${order.id}`, subject: renderTemplate(s.tmpl_advance_paid_admin_subject, data), html: renderTemplate(s.tmpl_advance_paid_admin_body, data).replace(/\n/g, '<br>') });
           notify.notifyOrder('advance_paid', order, data);
         }

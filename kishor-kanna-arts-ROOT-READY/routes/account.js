@@ -1,5 +1,6 @@
 // Customer accounts, addresses, wishlist, gift reminders, invoices
 const bcrypt = require('bcryptjs');
+const { button: emailButton } = require('../services/email-links');
 const crypto = require('crypto');
 const mailer = require('../mailer');
 const db = require('../db');
@@ -106,7 +107,7 @@ module.exports = function registerAccountRoutes(app) {
       const s = res.locals.settings;
       const link = `${res.locals.siteUrl}/account/reset-password/${token}`;
       mailer.sendMail({ to: email, subject: `Reset your ${s.site_name} password`,
-        html: `<p>Hi ${String(customer.name || '').replace(/[<>&]/g, '')},</p><p>Click the link below to choose a new password. It works for 1 hour.</p><p><a href="${link}">${link}</a></p><p>If you didn't ask for this, you can ignore this email.</p>` });
+        html: `<p>Hi ${String(customer.name || '').replace(/[<>&]/g, '')},</p><p>Tap the button below to choose a new password. It works for 1 hour.</p>${emailButton(link, 'Choose a new password')}<p>If you didn't ask for this, you can ignore this email.</p>` });
     }
     res.render('account/forgot-password', { sent: true, error: null });
   }));

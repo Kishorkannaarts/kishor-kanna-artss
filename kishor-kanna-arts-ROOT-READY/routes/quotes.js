@@ -14,6 +14,7 @@ const { trackLimiter, uploadLimiter } = require('../services/limiters');
 const { ah, cleanPhone, csrfCheck, escapeHtml, genOrderCode, getAllServices, memoryUpload, requireAdmin, uploadImage, uploadImageDataUri, usesUpload } = require('../services/helpers');
 
 const quoteLink = require('../services/quote-link');
+const { button: emailButton } = require('../services/email-links');
 const hashToken = quoteLink.hashToken;
 const inr = (rupees) => '₹' + Number(rupees).toLocaleString('en-IN');
 const OPEN = ['quote_requested', 'quote_sent', 'quote_accepted', 'payment_pending'];
@@ -152,7 +153,7 @@ module.exports = function registerQuoteRoutes(app) {
         html: `<h2>Custom artwork request</h2><p><b>ID:</b> ${escapeHtml(order_code)}</p><p><b>Name:</b> ${escapeHtml(name)}</p><p><b>Phone:</b> ${escapeHtml(phone)}</p><p><b>Email:</b> ${escapeHtml(email)}</p><p><b>Country:</b> ${escapeHtml(country)}</p><p><b>Request:</b> ${escapeHtml(notes)}</p><p>Send your price in Admin &gt; Custom Quotes.</p>` });
     }
     mailer.sendMail({ to: email, subject: `We received your custom artwork request - ${order_code}`,
-      html: `<p>Hi ${escapeHtml(name)},</p><p>Thank you. We have your custom artwork request (<b>${escapeHtml(order_code)}</b>). We will look at your idea and email you a price. You can accept it online, and nothing starts until you do.</p><p>You can follow your request any time on <a href="${escapeHtml(trackUrl)}">Track Order</a> with this code.</p>` });
+      html: `<p>Hi ${escapeHtml(name)},</p><p>Thank you. We have your custom artwork request (<b>${escapeHtml(order_code)}</b>). We will look at your idea and email you a price. You can accept it online, and nothing starts until you do.</p><p>You can follow your request any time with the button below and this code.</p>${emailButton(trackUrl, 'Track my request')}` });
     notify.notifyOrder('order_received', { phone, order_code, customer_id: (req.session && req.session.customerId) || null }, data);
 
     res.render('custom-artwork', await enquiryView(res, { success: order_code, lead: { type: 'quote_request', code: order_code, value: 0 } }));
@@ -217,7 +218,7 @@ module.exports = function registerQuoteRoutes(app) {
     const url = `${res.locals.siteUrl}/quote/${token}`;
     if (order.email) await outbox.enqueueMail({ to: order.email, kind: 'quote', dedupeKey: `quote:${order.id}:${quote.token_hash.slice(0, 12)}`,
       subject: `Your quote for order ${order.order_code}`,
-      html: `<p>Hi ${escapeHtml(order.name || '')},</p><p>Your quote is ${inr(amount)}.</p><p><b>Included:</b> ${escapeHtml(scope)}</p><p><a href="${url}">Review and accept your quote</a> (valid for ${validDays} days).</p>` });
+      html: `<p>Hi ${escapeHtml(order.name || '')},</p><p>Your quote is ${inr(amount)}.</p><p><b>Included:</b> ${escapeHtml(scope)}</p>${emailButton(url, 'Review and accept your quote')}<p>Your quote is valid for ${validDays} days.</p>` });
     res.redirect('/admin/quotes?msg=' + encodeURIComponent(order.email ? 'Quote emailed.' : 'Quote saved. Customer has no email: share this link: ' + url));
   }));
 

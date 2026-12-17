@@ -6,6 +6,7 @@ const mailer = require('../mailer');
 const notify = require('../notify');
 const referral = require('../referral');
 const { FACE_LABELS, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, findOrderByCodeAndPhone, genOrderCode, getAllServices, usesUpload, getBuyableOriginal, originalAvailability, originalUnavailableText, getPricedCommission, commissionOverridePrice, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
+const { renderEmailTemplate } = require('../services/email-links');
 const { loginLimiter, trackLimiter, uploadLimiter, progressLimiter } = require('../services/limiters');
 const recovery = require('../services/order-recovery');
 const readyBy = require('../services/ready-by');
@@ -373,7 +374,7 @@ module.exports = function registerOrdersRoutes(app) {
         html: `<h2>New Order</h2><p><b>ID:</b> ${escapeHtml(order_code)}</p><p><b>Name:</b> ${escapeHtml(name)}</p><p><b>Phone:</b> ${escapeHtml(phone)}</p><p><b>Email:</b> ${email ? escapeHtml(email) : '-'}</p><p><b>Type:</b> ${escapeHtml(art_type)} / ${escapeHtml(size)}</p><p><b>Coupon:</b> ${appliedCouponCode ? escapeHtml(appliedCouponCode) : '-'}</p><p><b>Delivery Address:</b> ${addressLine ? escapeHtml(addressLine) : '-'}</p><p><b>Date:</b> ${delivery_date ? escapeHtml(delivery_date) : '-'}</p><p><b>Notes:</b> ${notes ? escapeHtml(notes) : '-'}</p>` });
     }
     if (email) {
-      mailer.sendMail({ to: email, subject: renderTemplate(s.tmpl_order_received_subject, data), html: renderTemplate(s.tmpl_order_received_body, data).replace(/\n/g, '<br>') });
+      mailer.sendMail({ to: email, subject: renderTemplate(s.tmpl_order_received_subject, data), html: renderEmailTemplate(s.tmpl_order_received_body, data).replace(/\n/g, '<br>') });
     }
     notify.notifyOrder('order_received', { phone, order_code, customer_id: (req.session && req.session.customerId) || null }, data);
 
