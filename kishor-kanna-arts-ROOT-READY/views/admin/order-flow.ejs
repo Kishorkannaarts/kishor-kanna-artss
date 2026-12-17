@@ -62,7 +62,7 @@
             <div class="le-help" style="flex-basis:100%;">
               <% if (!order.final_artwork_image) { %>Step 1: send a photo of the finished artwork. The customer checks it and approves before the final payment is requested.
               <% } else if (order.revision_pending) { %>The customer asked for a change. Fix the artwork and send it again.
-              <% } else { %>Waiting for the customer to approve the artwork.<%= typeof waArtwork !== 'undefined' && waArtwork ? ' You can also send them the link on WhatsApp.' : '' %> The balance can be requested after that.<% } %>
+              <% } else { %>Waiting for the customer to approve the artwork.<%= typeof waArtwork !== 'undefined' && waArtwork ? ' You can also tell them on WhatsApp.' : '' %> The balance can be requested after that.<% } %>
             </div>
           <% } else { %>
             <div class="le-help" style="flex-basis:100%;">&#10003; The customer approved the artwork<%= order.customer_confirmed_at ? ' on ' + new Date(order.customer_confirmed_at).toLocaleDateString() : '' %>.</div>
