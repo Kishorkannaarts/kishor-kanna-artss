@@ -11,6 +11,7 @@
 'use strict';
 
 const { toE164 } = require('../whatsapp');
+const dashboard = require('./dashboard');
 
 function waitingForApproval(order) {
   if (!order || !order.final_artwork_image) return false;
@@ -35,4 +36,14 @@ function share(order, trackUrl, siteName) {
   return { url: 'https://wa.me/' + e164.replace(/\D/g, '') + '?text=' + encodeURIComponent(text), text };
 }
 
-module.exports = { waitingForApproval, messageText, share };
+// How long the customer has had the photo, in India's days, for the Orders list: 'sent today', '1 day', '4 days'.
+// '' when we are not waiting for them (or the day the photo was sent was never saved), so nothing wrong is ever shown.
+function waitingWords(order, now) {
+  if (!waitingForApproval(order) || !order.artwork_sent_at) return '';
+  const sent = dashboard.istDay(order.artwork_sent_at);
+  if (!sent) return '';
+  const days = Math.max(0, dashboard.daysBetween(sent, dashboard.istDay(now || new Date())));
+  return days === 0 ? 'sent today' : days === 1 ? '1 day' : days + ' days';
+}
+
+module.exports = { waitingForApproval, messageText, share, waitingWords };
