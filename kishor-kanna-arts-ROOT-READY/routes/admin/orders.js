@@ -12,6 +12,7 @@ const orderflow = require('../../services/orderflow');
 const trackLink = require('../../services/track-link');
 const artworkShare = require('../../services/artwork-share');
 const paymentShare = require('../../services/payment-share');
+const shippingShare = require('../../services/shipping-share');
 const upiSvc = require('../../services/upi');
 const paymentConfig = require('../../services/paymentconfig');
 const ledger = require('../../services/ledger');
@@ -65,7 +66,8 @@ module.exports = function registerAdminOrdersRoutes(app) {
     try { payInfo = upiSvc.publicPaymentInfo(await paymentConfig.getConfig()); } catch (e) { payInfo = null; }
     const payShares = await Promise.all(pageOrders.map((o) => paymentShare.share(o, { baseUrl: siteBase, siteName: res.locals.settings.site_name, info: payInfo })));
     const orders = pageOrders.map((o, i) => Object.assign({}, o, { _money: dashboard.moneyOf(o, ledPage[o.id]), _placed: dashboard.istStamp(o.created_at),
-      _waiting: artworkShare.waitingWords(o), _wa: artworkShare.share(o, trackLink.urlFor(o, siteBase), res.locals.settings.site_name), _waPay: payShares[i] }));
+      _waiting: artworkShare.waitingWords(o), _wa: artworkShare.share(o, trackLink.urlFor(o, siteBase), res.locals.settings.site_name), _waPay: payShares[i],
+      _waShip: shippingShare.share(o, trackLink.urlFor(o, siteBase), res.locals.settings.site_name) }));
     const everyOrder = db.normalize(await db.find('orders', {}, { created_at: -1 }, 0, { status: 1 }));
     const statusTotals = { all: everyOrder.length };
     ORDER_STATUSES.forEach(st => { statusTotals[st] = everyOrder.filter(o => o.status === st).length; });
