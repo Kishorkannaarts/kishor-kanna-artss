@@ -54,7 +54,10 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
     const pageOrders = matching.slice((page - 1) * perPage, page * perPage);
     const ledPage = ledAll || dashboard.ledgerIndex(await loadLedger(pageOrders.map((o) => o.id)));
-    const orders = pageOrders.map((o) => Object.assign({}, o, { _money: dashboard.moneyOf(o, ledPage[o.id]), _placed: dashboard.istStamp(o.created_at) }));
+    // Customers who were sent their finished artwork and have not answered: how many days, and a WhatsApp message with their private link (services/artwork-share.js).
+    const siteBase = `${req.protocol}://${req.get('host')}`;
+    const orders = pageOrders.map((o) => Object.assign({}, o, { _money: dashboard.moneyOf(o, ledPage[o.id]), _placed: dashboard.istStamp(o.created_at),
+      _waiting: artworkShare.waitingWords(o), _wa: artworkShare.share(o, trackLink.urlFor(o, siteBase), res.locals.settings.site_name) }));
     const everyOrder = db.normalize(await db.find('orders', {}, { created_at: -1 }, 0, { status: 1 }));
     const statusTotals = { all: everyOrder.length };
     ORDER_STATUSES.forEach(st => { statusTotals[st] = everyOrder.filter(o => o.status === st).length; });
