@@ -367,10 +367,11 @@ function getFooter(settings) {
 // Reads the SAME numbers the visitor sees in the numbers bar, so a page never says "500+ customers" while the bar says "30000+".
 // `real` is what the website counted (res.locals.realNumbers, services/real-numbers.js). A number nobody typed and the website cannot
 // back up yet is '' - the page leaves that sentence out instead of showing a sample.
+const PORTRAITS_LABEL = /^portraits?$|portraits?\s+(?:created|completed|made|drawn|delivered|done|finished|sold)/;
 function getProofNumbers(settings, real) {
   const s = settings || {};
   const stats = L.getStatsView(s, real);
-  let rating = '', customers = '';
+  let rating = '', customers = '', portraits = '';
   stats.forEach(st => {
     const label = String(st.label || '').toLowerCase();
     if (!rating && /rating/.test(label)) {
@@ -378,9 +379,15 @@ function getProofNumbers(settings, real) {
     }
     // "Customer Rating" is the rating box, not the customers box
     if (!customers && /customer/.test(label) && !/rating|review|star/.test(label)) customers = String(st.value || '').trim();
+    // "Portraits Created / Completed / Delivered ..." is the portraits box; "Portrait Styles" or "Portrait Sizes" are not a count of anything done
+    if (!portraits && PORTRAITS_LABEL.test(label)) portraits = String(st.value || '').trim();
   });
   const shown = proofNumbers.resolve(s, real);
-  return { rating: rating || (shown.rating ? shown.rating.text : ''), customers: customers || (shown.customers ? shown.customers.text : '') };
+  return {
+    rating: rating || (shown.rating ? shown.rating.text : ''),
+    customers: customers || (shown.customers ? shown.customers.text : ''),
+    portraits: portraits || (shown.portraits ? shown.portraits.text : '')
+  };
 }
 
 module.exports = {

@@ -64,7 +64,9 @@ function getFonts(settings) {
 }
 
 // ---------- Defaults ----------
+const HOW_PAGE = '/how-it-works';
 const MORE_LINKS = [
+  { label: 'How It Works', url: HOW_PAGE },
   { label: 'About Us', url: '/about' },
   { label: 'Blog', url: '/blog' },
   { label: 'Refer & Earn', url: '/refer-and-earn' },
@@ -88,12 +90,12 @@ function recommendedNav() {
     { type: 'dropdown', label: 'Learn', url: '', children: [{ label: 'Art Courses & Academy', url: '/courses' }, { label: 'Workshops', url: '/workshops' }] },
     { type: 'link', label: 'Our Journey', url: '/about', children: [] },
     { type: 'dropdown', label: 'More', url: '', children: [
-      { label: 'Track Order', url: '/track-order' }, { label: 'Contact', url: '/contact' },
+      { label: 'How It Works', url: HOW_PAGE }, { label: 'Track Order', url: '/track-order' }, { label: 'Contact', url: '/contact' },
       { label: 'About Us', url: '/about' }, { label: 'Blog', url: '/blog' }, { label: 'Refer & Earn', url: '/refer-and-earn' }, { label: 'Gallery', url: '/gallery' }
     ] }
   ];
 }
-// The two counted boxes carry `auto`: their number is NOT written here. The website fills in the real figure when the page is shown
+// The counted boxes carry `auto`: their number is NOT written here. The website fills in the real figure when the page is shown
 // (services/proof-numbers.js), and the box is left out until there is a true number to show. No sample "500+" or "4.9" any more.
 function defaultStats() {
   return [
@@ -139,8 +141,9 @@ function sanitizeNav(list) {
   });
   return out;
 }
-// A box can fill its own number from real data: auto 'customers' (customers counted from delivered orders) or 'rating' (average of approved reviews).
-const AUTO_LABELS = { customers: 'Happy Customers', rating: 'Average Rating' };
+// A box can fill its own number from real data: auto 'customers' (customers counted from delivered orders), 'portraits' (delivered orders)
+// or 'rating' (average of approved reviews).
+const AUTO_LABELS = { customers: 'Happy Customers', portraits: 'Portraits Completed', rating: 'Average Rating' };
 function sanitizeStats(list) {
   const out = [];
   (Array.isArray(list) ? list : []).slice(0, 6).forEach(it => {
@@ -219,7 +222,20 @@ function getNav(settings) {
     if (at !== -1) nav.splice(at, 0, portfolioItem);
     else nav.push(portfolioItem);
   }
+  // The How It Works page (/how-it-works) opens from the "More" menu. A menu saved before that page existed has no link to it, so one is
+  // added at the top of the "More" dropdown. As with Portfolio, this lasts only until the admin saves the menu in Admin > Site Layout
+  // (nav_how_decided): from then on the saved menu is used exactly as it is, so the link can be renamed, moved or deleted there.
+  // A menu without a "More" dropdown is left alone (the page is still linked from the home page and the footer).
+  if (!(settings && String(settings.nav_how_decided || '') === '1') && !hasHowLink(nav)) {
+    const more = nav.find(i => i.type === 'dropdown' && /^more$/i.test(i.label));      // (the saved menu was cleaned on the way in: labels and addresses are trimmed, a dropdown always has its list)
+    if (more) more.children = [{ label: 'How It Works', url: HOW_PAGE }].concat(more.children);
+  }
   return nav;
+}
+const HOW_URL_RE = /^(?:https?:\/\/[^/]+)?\/how-it-works\/?(?:[?#].*)?$/i;
+function hasHowLink(nav) {
+  const hit = u => HOW_URL_RE.test(String(u || ''));
+  return nav.some(i => hit(i.url) || (Array.isArray(i.children) && i.children.some(c => hit(c && c.url))));
 }
 const PORTFOLIO_PAGE = '/our-portfolio';
 const PORTFOLIO_URL_RE = /^(?:https?:\/\/[^/]+)?\/our-portfolio\/?(?:[?#].*)?$/i;
