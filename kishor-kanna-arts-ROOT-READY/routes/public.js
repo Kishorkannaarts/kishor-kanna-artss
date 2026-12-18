@@ -11,6 +11,7 @@ const browse = require('../services/portfolio-browse');
 const mailer = require('../mailer');
 const referral = require('../referral');
 const refer = require('../services/refer');
+const reviewLink = require('../services/review-link');
 const { GALLERY_PAGE_SIZE, ah, csrfCheck, slugify, getAllServices, withGridPrices, isSpamBot, memoryUpload, renderTemplate, uploadImage, videoEmbedUrl } = require('../services/helpers');
 const { chatLimiter, contactLimiter } = require('../services/limiters');
 
@@ -376,7 +377,7 @@ module.exports = function registerPublicRoutes(app) {
     // What Google may show next to the price: the delivery charge for each country (from Delivery & Extra Charges) and the returns rule.
     let merchant = null;
     try { merchant = { shipping: seoData.shippingDetails(await pricing.getConfig()), returns: seoData.returnPolicy(res.locals.siteUrl) }; } catch (e) { merchant = null; }
-    res.render('artwork-detail', { merchant, artwork: pub, reserved, reservedUntil, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40), courseHint: await courseHintFor(res, pub.category) });
+    res.render('artwork-detail', { merchant, artwork: pub, reserved, reservedUntil, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40), reviewThanks: req.query.thanks === '1', courseHint: await courseHintFor(res, pub.category) });
   }));
 
   // Retired as a separate page — Services and the Shop/Portfolio catalog were
@@ -493,7 +494,19 @@ module.exports = function registerPublicRoutes(app) {
     const timeline = db.normalize(await db.find('timeline_milestones', {}, { created_at: 1 }));
     const videos = db.normalize(await db.find('videos', {}, { created_at: -1 })).slice(0, 6)
       .map(v => ({ ...v, embed_url: videoEmbedUrl(v.video_url) })).filter(v => v.embed_url);
-    res.render('about', { testimonials, faqs, reviewFilter, studioPhotos, awards, timeline, videos });
+    // The "Leave a review" button of a delivered order (Track Order page, review email) carries a signed code for that order
+    // (services/review-link.js). A good one shows the form for that order, with the name filled in; a wrong, old or damaged
+    // one just shows the normal form. It never gives an error and never says why, so nobody can use it to look up orders.
+    let reviewFor = null;
+    if (req.query.review !== undefined) {
+      try {
+        const r = await reviewLink.resolve(req.query.review);
+        // the page gets only what it shows (never the whole order)
+        if (r) reviewFor = { code: r.code, name: r.name, value: r.value, already: r.already };
+      } catch (e) { console.error('[reviews] could not check the review link:', e.message); }
+      if (reviewFor) res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+    }
+    res.render('about', { testimonials, faqs, reviewFilter, studioPhotos, awards, timeline, videos, reviewFor, reviewThanks: req.query.thanks === '1' });
   }));
 
   // ---- Refer & Earn ----
@@ -580,8 +593,19 @@ module.exports = function registerPublicRoutes(app) {
   }));
 
   app.post('/testimonials', memoryUpload.single('photo'), csrfCheck, ah(async (req, res) => {
-    if (isSpamBot(req)) return res.redirect('/about?thanks=1'); // silently drop, no tell for bots
-    const { name, message, rating, video_url, artwork_id, redirect_to } = req.body;
+    if (isSpamBot(req)) return res.redirect('/about?thanks=1#leave-review'); // silently drop, no tell for bots
+    const { name, message, rating, video_url, artwork_id, redirect_to, review } = req.body;
+    // A review sent from the "Leave a review" button of a delivered order carries that order's signed code (services/review-link.js).
+    // ONLY that signed code can earn the Verified tag for an order; no other field on the form is believed. A wrong or old code is
+    // ignored (the review is saved as a normal one). An order that already has its review saves nothing more, and the customer
+    // sees the same thank-you.
+    let bought = null;
+    if (review !== undefined) {
+      try { bought = await reviewLink.resolve(review); }
+      catch (e) { console.error('[reviews] could not check the review link:', e.message); }
+    }
+    const again = bought ? '/about?review=' + encodeURIComponent(bought.value) + '&thanks=1#leave-review' : '';
+    if (bought && bought.already) return res.redirect(again);
     const photoUrl = await uploadImage(req.file, 'reviews');
     // Only accept a video link if we can actually turn it into an embeddable
     // player — a broken/unsupported link is worse than no video at all.
@@ -590,22 +614,34 @@ module.exports = function registerPublicRoutes(app) {
     // so it's fair to mark it verified automatically. Anonymous submissions
     // still need a human to confirm before they earn the badge.
     const isVerifiedCustomer = !!(req.session && req.session.customerId);
-    // Only trust a same-site relative path here — never redirect off-domain.
-    const safeRedirect = (redirect_to && redirect_to.startsWith('/')) ? redirect_to : '/about?thanks=1';
-    await db.insertOne('testimonials', {
-      name, message, rating: parseInt(rating) || 5, approved: false,
+    // The stars are 1 to 5 whatever the form says (a made-up number would break the Reviews pages that draw the stars).
+    const stars = Math.min(5, Math.max(1, parseInt(rating) || 5));
+    const doc = {
+      name, message, rating: stars, approved: false,
       photo_url: photoUrl || null,
       video_url: validVideoUrl,
-      verified: isVerifiedCustomer,
+      verified: isVerifiedCustomer || !!bought,
       customer_id: (req.session && req.session.customerId) || null,
       artwork_id: artwork_id || null
-    });
+    };
+    // The order this review is for: shown to the artist when approving it. review_lock is what the database enforces (one review per order).
+    if (bought) Object.assign(doc, { order_id: String(bought.order.id), order_code: bought.code, review_lock: String(bought.order.id) });
+    try { await db.insertOne('testimonials', doc); }
+    catch (e) {
+      if (bought && reviewLink.isAlreadyReviewed(e)) return res.redirect(again);   // a double tap on Submit: the first one was saved
+      throw e;
+    }
     if (process.env.NOTIFY_EMAIL) {
       const s = res.locals.settings;
-      const data = { name, message, rating: parseInt(rating) || 5, site_name: s.site_name };
+      const data = { name, message, rating: stars, site_name: s.site_name };
       mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: renderTemplate(s.tmpl_new_review_admin_subject, data), html: renderTemplate(s.tmpl_new_review_admin_body, data).replace(/\n/g, '<br>') });
     }
-    res.redirect(safeRedirect.includes('?') ? safeRedirect + '&thanks=1' : safeRedirect + '?thanks=1');
+    if (bought) return res.redirect(again);
+    // Back to the page the form was on, but only a same-site path - never off-domain ("//other.site" and "/\\other.site" count as off-domain).
+    const back = typeof redirect_to === 'string' && /^\/(?![\/\\])/.test(redirect_to) ? redirect_to : '/about#leave-review';
+    const at = back.indexOf('#');
+    const path = at >= 0 ? back.slice(0, at) : back, anchor = at >= 0 ? back.slice(at) : '';
+    res.redirect(path + (path.includes('?') ? '&' : '?') + 'thanks=1' + anchor);
   }));
   app.get('/gallery', ah(async (req, res) => {
     const allPhotos = db.normalize(await db.find('gallery_photos', { approved: true }, { created_at: -1 }));
