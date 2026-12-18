@@ -14,6 +14,7 @@ process.env.SESSION_SECRET = 'a-test-secret-shared-by-every-link';
 const H = boot(['routes/orders']);
 const { mongo, call } = H;
 const trackLink = require('../services/track-link');
+const reviewLink = require('../services/review-link');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
 const NOW = Date.parse('2026-12-06T06:00:00Z');
@@ -108,7 +109,9 @@ test('the customer opens their private link after delivery and the journey carri
   const r = await call('GET /track/:code/:token', { params: { code: 'KKA-100001-AAAAA', token } });
   assert.equal(r.rendered.view, 'track-order');
   const step = r.rendered.data.journey.steps[7];
-  assert.deepEqual(step.action, REVIEW);
+  // the review button carries a code signed for THIS order, so the review comes back with the Verified tag (tests/verified-review.test.js)
+  assert.deepEqual(step.action, { label: 'Leave a review', href: reviewLink.hrefFor({ id: 'o1', order_code: 'KKA-100001-AAAAA' }), external: false });
+  assert.match(step.action.href, /^\/about\?review=KKA-100001-AAAAA\.[a-f0-9]{32}#leave-review$/);
   assert.deepEqual(step.action2, PHOTO);
   // and an order that has not arrived yet shows neither
   mongo.reset();
@@ -157,7 +160,7 @@ test('the steps in the "ask for a review" WhatsApp message (Track Order, Order I
   const code = /order (KKA-\d{6}-[A-Z0-9]{5})/.exec(text)[1];
   const r = await call('POST /track-order', { body: { order_code: code, phone: '9876500004' } });
   assert.equal(r.rendered.view, 'track-order');
-  assert.deepEqual(r.rendered.data.journey.steps[7].action, REVIEW, 'the button the message promises is there');
+  assert.deepEqual(r.rendered.data.journey.steps[7].action, { label: 'Leave a review', href: reviewLink.hrefFor({ id: 'o9', order_code: 'KKA-100009-CCCCC' }), external: false }, 'the button the message promises is there');
   const wrong = await call('POST /track-order', { body: { order_code: code, phone: '9876500099' } });
   assert.ok(!wrong.rendered.data.order, 'someone else\'s phone number does not open the order');
 });

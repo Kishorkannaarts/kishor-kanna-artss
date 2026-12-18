@@ -56,6 +56,56 @@ test('submission needs a valid UTR and a screenshot', async () => {
   assert.equal(db.rows.length, 0);
 });
 
+test('an artist can record a UTR the customer sent on WhatsApp: no screenshot, but the same checks and the same locks', async () => {
+  const db = fakeDb();
+  const rec = await mp.createSubmission(Object.assign({}, base, { utr: '4123 4567-8901', screenshotUrl: '', byAdmin: 'kishor' }), db);
+  assert.equal(rec.utr, '412345678901');
+  assert.equal(rec.utr_lock, '412345678901');
+  assert.equal(rec.screenshot_url, '');
+  assert.equal(rec.recorded_by, 'kishor');
+  assert.equal(rec.status, 'awaiting');
+  assert.equal(rec.open_lock, 'o1:advance');
+  assert.deepEqual(rec.history.map((h) => [h.action, h.by, h.note]), [['recorded', 'kishor', 'UTR sent by the customer on WhatsApp']]);
+  assert.equal(db.rows.length, 1);
+  // the same UTR can never be used again, by anyone, on any order
+  await assert.rejects(mp.createSubmission(Object.assign({}, base, { orderId: 'o2', utr: '412345678901', screenshotUrl: 'x' }), db), { code: 'DUPLICATE_UTR' });
+  await assert.rejects(mp.createSubmission(Object.assign({}, base, { orderId: 'o2', utr: '412345678901', screenshotUrl: '', byAdmin: 'kishor' }), db), { code: 'DUPLICATE_UTR' });
+  // and only one payment can wait for the artist's check per order and stage
+  await assert.rejects(mp.createSubmission(Object.assign({}, base, { utr: '412345678999', screenshotUrl: '', byAdmin: 'kishor' }), db), { code: 'ALREADY_SUBMITTED' });
+  // a bad UTR is still refused
+  await assert.rejects(mp.createSubmission(Object.assign({}, base, { orderId: 'o3', utr: '12', screenshotUrl: '', byAdmin: 'kishor' }), db), { code: 'INVALID_UTR' });
+  assert.equal(db.rows.length, 1);
+  // it is approved the same way as any other: the artist types what the bank showed
+  const v = await mp.verifyPayment({ paymentId: rec._id, verifiedMinor: 50000, admin: 'kishor' }, db);
+  assert.equal(v.status, 'verified');
+  assert.equal(db.rows[0].status, 'verified');
+  assert.equal(db.rows[0].verified_minor, 50000);
+});
+
+test('a customer\'s own submission still needs the screenshot, and is never marked as typed in by the artist', async () => {
+  const db = fakeDb();
+  for (const byAdmin of [undefined, null, '', 0, false]) {
+    await assert.rejects(mp.createSubmission(Object.assign({}, base, { utr: '412345678902', screenshotUrl: '', byAdmin }), db), { code: 'SCREENSHOT_REQUIRED' }, JSON.stringify(byAdmin));
+  }
+  await assert.rejects(mp.createSubmission(Object.assign({}, base, { utr: '412345678902', screenshotUrl: undefined }), db), { code: 'SCREENSHOT_REQUIRED' });
+  assert.equal(db.rows.length, 0);
+  const cust = await mp.createSubmission(Object.assign({}, base, { orderId: 'o5', utr: '412345678903' }), db);
+  assert.equal('recorded_by' in cust, false);
+  assert.equal(cust.screenshot_url, 'https://x/y.jpg');
+  assert.deepEqual(cust.history.map((h) => [h.action, h.by]), [['submitted', 'customer']]);
+});
+
+test('the artist\'s name on a typed-in UTR is tidied: trimmed, cut to 60 letters, and never empty', async () => {
+  const db = fakeDb();
+  const a = await mp.createSubmission(Object.assign({}, base, { orderId: 'a', utr: '412345678911', screenshotUrl: '', byAdmin: '  kishor  ' }), db);
+  assert.equal(a.recorded_by, 'kishor');
+  const b = await mp.createSubmission(Object.assign({}, base, { orderId: 'b', utr: '412345678912', screenshotUrl: '', byAdmin: 'k'.repeat(90) }), db);
+  assert.equal(b.recorded_by, 'k'.repeat(60));
+  const c = await mp.createSubmission(Object.assign({}, base, { orderId: 'c', utr: '412345678913', screenshotUrl: '', byAdmin: '   ' }), db);
+  assert.equal(c.recorded_by, 'admin');
+  assert.equal(c.history[0].by, 'admin');
+});
+
 test('duplicate UTR is blocked across orders, case and spacing ignored', async () => {
   const db = fakeDb();
   await mp.createSubmission(Object.assign({}, base, { utr: '412345678901' }), db);

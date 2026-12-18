@@ -10,6 +10,7 @@ const H = boot(['routes/admin/core']);
 const { mongo, mail, call, ADMIN } = H;
 const reminders = require('../services/reminders');
 const messages = require('../services/messages');
+const reviewLink = require('../services/review-link');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
 const DAY = 24 * 3600 * 1000;
@@ -148,10 +149,13 @@ test('a week after delivery the customer gets the owner\'s own review request wo
   assert.equal(m[0].subject, 'How Did We Do? - Kishor Kanna Arts');
   assert.match(m[0].html, /Hi Ravi Kumar,/);
   assert.match(m[0].html, /review of your Graphite Pencil Art/);
-  assert.match(m[0].html, /about#leave-review/);
+  // the button carries the link signed for THIS order, so the review comes back with the Verified tag (tests/verified-review.test.js)
+  const signed = reviewLink.urlFor({ id: String(d._id), order_code: d.order_code }, 'https://shop.test');
+  assert.match(signed, /^https:\/\/shop\.test\/about\?review=KKA-\d{6}-ZH91E\.[a-f0-9]{32}#leave-review$/);
+  assert.ok(m[0].html.includes('href="' + signed + '"'), 'the button opens the review form signed for this order');
   assert.match(m[0].html, />Leave a review</);
   assert.equal((m[0].html.match(/>Leave a review</g) || []).length, 1, 'one button, not two (the owner\'s {{review_url}} adds nothing of its own)');
-  assert.equal(/https?:|about#leave-review/.test(m[0].html.replace(/<[^>]*>/g, ' ')), false, 'no web address is printed, only the button');
+  assert.equal(/https?:|about[#?]|leave-review|review=/.test(m[0].html.replace(/<[^>]*>/g, ' ')), false, 'no web address is printed, only the button');
   assert.equal(orderOf(d).review_requested, true, 'the dashboard card "ask for a review" clears too');
   assert.ok(orderOf(d).auto_review_invite_at);
 });

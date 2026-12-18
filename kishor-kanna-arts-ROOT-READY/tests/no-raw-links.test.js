@@ -1,7 +1,7 @@
 // Customers never see a web address. A long link in an email or a message looks like a scam to many people, so:
 //   * every EMAIL puts an address behind a named button ("Track my order", "Pay now", "Leave a review"): services/email-links.js
-//   * the WhatsApp messages the artist taps Send on carry no address (services/artwork-share.js, shipping-share.js, review-share.js)
-// (The payment message and the invoice message keep their link on purpose: the customer has to open that page to pay or to see the invoice.)
+//   * the WhatsApp messages the artist taps Send on carry no address (services/artwork-share.js, shipping-share.js, review-share.js, payment-share.js)
+// (Only the invoice message keeps its link on purpose: the customer has to open that page to see or save the invoice.)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -277,7 +277,7 @@ test('no email prints an address as the text of its own link, and the "link belo
   assert.equal(/Click the link below/.test(read('routes/account.js')), false);
 });
 
-test('the three WhatsApp messages the artist sends carry no address, and the two that need one still do', () => {
+test('the four WhatsApp messages the artist sends about an order carry no address, and only the invoice message keeps one', async () => {
   const order = { order_code: 'KKA-100001-AAAAA', name: 'Meera Rao', phone: '9876500002', status: 'Shipped', flow_status: 'Shipped', courier_name: 'Delhivery', tracking_number: '123', tracking_url: 'https://courier.test/t?id=1',
     final_artwork_image: FINAL, customer_confirmed: false };
   const text = (s) => decodeURIComponent(s.url.split('?text=')[1]);
@@ -290,8 +290,14 @@ test('the three WhatsApp messages the artist sends carry no address, and the two
     assert.ok(text(s).includes('tap Track Order'), name + ' says how to open the order');
     assert.ok(text(s).includes('KKA-100001-AAAAA'), name + ' carries the Order ID the customer must type');
   }
-  // the payment message and the invoice message are the two where the customer has to open a page, so they keep their link
-  assert.match(read('services/payment-share.js'), /You can pay with any UPI app here: ' \+ appUrl/);
+  // the payment message pays from the customer's own UPI app: the UPI ID, the amount and the Order ID are written out, and the customer replies with the UTR
+  const pay = await require('../services/payment-share').share({ id: 'p-nolinks', order_code: 'KKA-100001-AAAAA', name: 'Meera Rao', phone: '9876500002', flow_status: 'Advance Payment Pending',
+    estimated_price: '2500', advance_due_minor: 125000 }, { siteName: 'KKA', info: { upi_id: 'kishor@okhdfcbank', payee_name: 'Kishor Kanna Arts' } });
+  assert.ok(pay, 'payment');
+  assert.equal(ADDRESS.test(text(pay)), false, 'payment message has no address: ' + text(pay));
+  assert.ok(text(pay).includes('UPI ID: kishor@okhdfcbank') && text(pay).includes('Payment note: KKA-100001-AAAAA') && text(pay).includes('₹1,250.00'), 'payment message holds the UPI ID, the Order ID and the amount');
+  assert.ok(text(pay).includes('reply here with the UTR'), 'and asks for the UTR');
+  // the invoice message is the one where the customer has to open a page (to see, print or save the invoice), so it keeps its link
   assert.match(read('services/invoice.js'), /here is your invoice for order ' \+ order\.order_code \+ ' from ' \+ \(siteName \|\| 'Kishor Kanna Arts'\) \+ ': ' \+ url/);
 });
 

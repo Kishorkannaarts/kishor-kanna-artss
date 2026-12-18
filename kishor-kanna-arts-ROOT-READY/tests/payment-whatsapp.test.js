@@ -1,10 +1,12 @@
 // "Send payment details" / "Send payment reminder" for a customer who was asked to pay (the advance or the balance) and has not (services/payment-share.js).
 //   * asked to pay less than a day ago: "details" (a first message); after that: a "friendly reminder" (the same day the automatic email reminder waits)
-//   * the message goes to the customer's own number, holds the exact amount still due and the "Pay with UPI App" link for that amount
+//   * the message goes to the customer's own number, holds the exact amount still due, the shop's UPI ID, the name to pay and the Order ID to write
+//     in the payment note, and asks the customer to reply with the UTR. It has NO web address: some customers feel a link may be a scam, so the
+//     customer pays from their own UPI app and the artist types the UTR in (tests/record-utr.test.js)
 //   * it is offered only while it is TRUE: waiting for the advance or the balance, something really due, UPI set up, a phone number,
 //     and (for a ready-made original) the piece is still free for that customer
 //   * the amount is the amount the customer's payment page would ask for, never a guess
-//   * the website sends nothing by itself: it is a link the artist opens from their own WhatsApp
+//   * the website sends nothing by itself: it is a chat link the artist opens from their own WhatsApp
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -15,11 +17,9 @@ process.env.SESSION_SECRET = 'a-test-secret-shared-by-every-link';
 const H = boot(['routes/orders', 'routes/admin/orders', 'routes/admin/payflow']);
 const { mongo, call, mail, ADMIN } = H;
 const share = require('../services/payment-share');
-const qrlink = require('../services/qrlink');
-const upi = require('../services/upi');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-const BASE = 'https://shop.test';
+const ADDRESS = /https?:|www\.|:\/\/|\b[a-z0-9-]+\.(com|in|org|net|app|io|co|test|example)\b/i;   // anything that looks like a web address
 const INFO = { upi_id: 'kishor@okhdfcbank', payee_name: 'Kishor Kanna Arts' };
 const CFG = { _id: 'upi', value: INFO };
 const ADV = { id: 'o1', order_code: 'KKA-100001-AAAAA', name: 'Meera Rao', phone: '9876500002', email: '', status: 'Received', flow_status: 'Advance Payment Pending',
@@ -28,7 +28,6 @@ const BAL = Object.assign({}, ADV, { id: 'o2', order_code: 'KKA-100002-BBBBB', f
 const adv = (over) => Object.assign({}, ADV, over || {});
 const bal = (over) => Object.assign({}, BAL, over || {});
 const sentText = (s) => decodeURIComponent(s.url.split('?text=')[1]);
-const appUrlOf = (text) => /https:\/\/shop\.test\/pay\/open\/[^\s]+/.exec(text)[0];
 
 function ejsProblems(text) {
   const re = /(<%%|%%>|<%=|<%-|<%_|<%#|<%|%>|-%>|_%>)/g;
@@ -55,10 +54,11 @@ function reset(orders, opts) {
   mail.length = 0;
 }
 const paid = (orderId, minor, id) => ({ _id: id || 't-' + orderId, type: 'payment', order_id: orderId, amount_minor: minor });
-const ask = (order, over) => share.share(order, Object.assign({ baseUrl: BASE, siteName: 'Kishor Kanna Arts' }, over || {}));
+const ask = (order, over) => share.share(order, Object.assign({ siteName: 'Kishor Kanna Arts' }, over || {}));
+const SIGN = '\n\n- Kishor Kanna Arts';
 
 // ---------------------------------------------------------------- the message
-test('the advance reminder goes to the customer, uses the first name, and holds the amount and the UPI link for that amount', async () => {
+test('the advance reminder goes to the customer, uses the first name, and holds the amount, the UPI ID and the Order ID', async () => {
   reset([ADV]);
   const s = await ask(adv());
   assert.ok(s.url.startsWith('https://wa.me/919876500002?text='), 'their own number, country code added');
@@ -66,15 +66,13 @@ test('the advance reminder goes to the customer, uses the first name, and holds 
   assert.equal(s.amountMinor, 125000);
   const t = sentText(s);
   assert.equal(t, s.text, 'the preview is exactly what will be typed into WhatsApp');
-  assert.ok(t.startsWith('Hi Meera, a friendly reminder: your advance payment of ₹1,250.00 for order KKA-100001-AAAAA has not reached us yet.'), t);
-  assert.ok(t.endsWith(' - Kishor Kanna Arts'));
-  assert.match(t, /tap "I Have Paid" on that page and send us your UTR number/);
-  // the link is the same signed "Pay with UPI App" page the payment emails use, and it holds exactly this amount for this order
-  const uri = upi.buildUpiUri({ upiId: INFO.upi_id, payeeName: INFO.payee_name, amountMinor: 125000, orderCode: 'KKA-100001-AAAAA' });
-  assert.equal(appUrlOf(t), qrlink.openUrlFor(uri, BASE));
-  const opened = qrlink.textFrom(appUrlOf(t).split('/pay/open/')[1]);
-  assert.equal(opened, uri, 'the page behind the link opens a UPI payment with that amount');
-  assert.match(opened, /am=1250(\.00)?\b/);
+  assert.equal(t, [
+    'Hi Meera, a friendly reminder: your advance payment of ₹1,250.00 for order KKA-100001-AAAAA has not reached us yet.',
+    'To pay, open any UPI app (GPay, PhonePe, Paytm or any other) and send ₹1,250.00 to:\nUPI ID: kishor@okhdfcbank\nPay to: Kishor Kanna Arts\nPayment note: KKA-100001-AAAAA',
+    'After paying, please reply here with the UTR (reference) number shown in your UPI app.',
+    '- Kishor Kanna Arts'].join('\n\n'));
+  assert.equal(ADDRESS.test(t), false, 'no web address: nothing in it asks the customer to open a page');
+  assert.equal(/I Have Paid|tap |click|link/i.test(t), false, 'and nothing that sounds like a page or a link');
 });
 
 test('the balance reminder asks only for what is still due, after the advance that was already received', async () => {
@@ -109,8 +107,8 @@ test('names and numbers are written safely, and other countries work', async () 
   assert.equal(sentText(odd).startsWith('Hi Tom&Jerry#1?x=2, '), true);
   assert.ok((await ask(adv({ phone: '+44 7911 123456' }))).url.startsWith('https://wa.me/447911123456?text='));
   assert.ok((await ask(adv({ phone: '098765 00002' }))).url.startsWith('https://wa.me/919876500002?text='));
-  assert.equal((await ask(adv(), { siteName: '' })).text.endsWith(' - Kishor Kanna Arts'), true, 'the shop name has a safe default');
-  assert.equal((await ask(adv(), { siteName: 'My Shop' })).text.endsWith(' - My Shop'), true);
+  assert.equal((await ask(adv(), { siteName: '' })).text.endsWith(SIGN), true, 'the shop name has a safe default');
+  assert.equal((await ask(adv(), { siteName: 'My Shop' })).text.endsWith('\n\n- My Shop'), true);
 });
 
 // ---------------------------------------------------------------- when it is offered
@@ -132,11 +130,12 @@ test('it is offered only while it is true', async () => {
   ];
   reset(cases.map(([, o], i) => Object.assign({}, o, { id: 'c' + i })));
   for (const [why, order] of cases) assert.equal(await ask(order), null, why);
-  assert.equal(await share.share(null, { baseUrl: BASE }), null);
-  assert.equal(await share.share(undefined, { baseUrl: BASE }), null);
-  assert.equal(await share.share(adv()), null, 'no website address, no link');
-  assert.equal(await ask(adv(), { baseUrl: '' }), null, 'no website address, no link');
-  assert.equal(await ask(adv(), { baseUrl: 'not a web address' }), null);
+  assert.equal(await share.share(null, {}), null);
+  assert.equal(await share.share(undefined), null);
+  const bare = await share.share(adv());
+  assert.ok(bare && !ADDRESS.test(bare.text), 'no website address is needed: there is no link to build');
+  assert.ok(await ask(adv(), { baseUrl: '' }), 'an address passed in by an older caller changes nothing');
+  assert.equal((await ask(adv(), { baseUrl: 'https://other.example' })).text, (await ask(adv())).text, 'and is never written into the message');
 });
 
 test('nothing is offered when nothing is due, or UPI is not set up', async () => {
@@ -157,6 +156,47 @@ test('nothing is offered when nothing is due, or UPI is not set up', async () =>
   assert.ok(await ask(adv(), { info: INFO }), 'and passing them in works without another lookup');
   assert.equal(await ask(adv(), { info: { payee_name: 'Kishor Kanna Arts' } }), null, 'details without a UPI ID are not enough');
   assert.equal(await ask(adv(), { info: { upi_id: '', payee_name: 'X' } }), null);
+  for (const bad of ['kishor', 'kishor at okhdfcbank', 'kishor@', '@okhdfcbank', 'kishor@ok hdfc', 'https://pay.example/kishor']) {
+    assert.equal(await ask(adv(), { info: { upi_id: bad, payee_name: 'X' } }), null, 'a UPI ID that is not a real one is never sent to a customer: ' + bad);
+  }
+});
+
+test('the shop name to pay is optional, and the UPI ID always comes from the shop settings', async () => {
+  reset([ADV]);
+  const t = (await ask(adv(), { info: { upi_id: 'kishor@okhdfcbank' } })).text;
+  assert.equal(/Pay to:/.test(t), false, 'no name set: that line is left out, not written empty');
+  assert.match(t, /UPI ID: kishor@okhdfcbank\nPayment note: KKA-100001-AAAAA\n\nAfter paying/);
+  const named = (await ask(adv(), { info: { upi_id: 'other.shop@ybl', payee_name: 'Other Shop' } })).text;
+  assert.match(named, /UPI ID: other\.shop@ybl\nPay to: Other Shop\nPayment note:/);
+  reset([ADV]);
+  mongo.seed('payment_config', [{ _id: 'upi', value: { upi_id: 'saved@oksbi', payee_name: 'Saved Name' } }]);
+  const looked = (await ask(adv())).text;
+  assert.match(looked, /UPI ID: saved@oksbi\nPay to: Saved Name\n/, 'looked up from the saved payment settings when the page gives none');
+  assert.equal(looked.includes('kishor@okhdfcbank'), false);
+});
+
+test('every kind of message has the same five things and no web address', async () => {
+  const AID = 'aaaaaaaaaaaaaaaaaaaaaaa1';
+  const cases = [
+    ['advance, first message', askedAgo(HOUR), [], 125000, 'KKA-100001-AAAAA'],
+    ['advance, reminder', adv(), [], 125000, 'KKA-100001-AAAAA'],
+    ['balance, first message', askedBalAgo(HOUR), [paid('o2', 125000)], 125000, 'KKA-100002-BBBBB'],
+    ['balance, reminder', bal(), [paid('o2', 125000)], 125000, 'KKA-100002-BBBBB'],
+    ['original, first message', askedAgo(HOUR, { artwork_id: AID }), [], 125000, 'KKA-100001-AAAAA'],
+    ['original, reminder', adv({ artwork_id: AID }), [], 125000, 'KKA-100001-AAAAA']
+  ];
+  for (const [why, order, rows, minor, code] of cases) {
+    reset([order], { paid: rows, artworks: [{ _id: AID, title: 'Sunrise' }] });
+    const s = await at(order);
+    assert.ok(s, why);
+    const t = sentText(s);
+    assert.ok(t.includes('send ₹1,250.00 to:\nUPI ID: kishor@okhdfcbank\n'), why + ': the amount and the UPI ID');
+    assert.ok(t.includes('Pay to: Kishor Kanna Arts\nPayment note: ' + code + '\n\n'), why + ': who to pay and the Order ID for the note');
+    assert.ok(t.includes('please reply here with the UTR (reference) number shown in your UPI app.'), why + ': asks for the UTR');
+    assert.ok(t.endsWith(SIGN), why + ': signed with the shop name');
+    assert.equal(ADDRESS.test(t), false, why + ': no web address');
+    assert.equal(s.amountMinor, minor, why);
+  }
 });
 
 test('a ready-made original is offered only while it is still free for that customer', async () => {
@@ -200,11 +240,12 @@ test('asked to pay less than a day ago: the message gives the payment details, n
   const s = await at(askedAgo(2 * HOUR));
   assert.equal(s.kind, 'details');
   const t = sentText(s);
-  assert.ok(t.startsWith('Hi Meera, thank you for your order! Your advance payment of ₹1,250.00 for order KKA-100001-AAAAA is due so we can start your artwork. You can pay with any UPI app here: https://shop.test/pay/open/'), t);
+  assert.ok(t.startsWith('Hi Meera, thank you for your order! Your advance payment of ₹1,250.00 for order KKA-100001-AAAAA is due so we can start your artwork.\n\nTo pay, open any UPI app'), t);
   assert.equal(/reminder|has not reached us/i.test(t), false, 'nothing that sounds like a chase');
-  assert.match(t, /tap "I Have Paid" on that page and send us your UTR number\) - Kishor Kanna Arts$/);
-  const uri = upi.buildUpiUri({ upiId: INFO.upi_id, payeeName: INFO.payee_name, amountMinor: 125000, orderCode: 'KKA-100001-AAAAA' });
-  assert.equal(appUrlOf(t), qrlink.openUrlFor(uri, BASE), 'the same UPI link, with the same amount, as the reminder');
+  assert.ok(t.endsWith('shown in your UPI app.' + SIGN), t);
+  assert.equal(ADDRESS.test(t), false);
+  const later = sentText(await at(askedAgo(30 * HOUR)));
+  assert.equal(t.slice(t.indexOf('To pay,')), later.slice(later.indexOf('To pay,')), 'the payment lines are the same as in the reminder: only the first sentence changes');
 });
 
 test('after a day it is a friendly reminder, and the day is counted exactly', async () => {
@@ -246,7 +287,7 @@ test('the balance and original wordings', async () => {
   reset([BAL], { paid: [paid('o2', 125000)] });
   const b = await at(askedBalAgo(3 * HOUR));
   assert.equal(b.kind, 'details');
-  assert.ok(sentText(b).startsWith('Hi Meera, your remaining balance of ₹1,250.00 for order KKA-100002-BBBBB is now due. You can pay with any UPI app here: '), sentText(b));
+  assert.ok(sentText(b).startsWith('Hi Meera, your remaining balance of ₹1,250.00 for order KKA-100002-BBBBB is now due.\n\nTo pay, open any UPI app'), sentText(b));
   assert.equal(/thank you for your order/.test(sentText(b)), false, 'the balance comes after the artwork: no first-order thanks');
   assert.equal((await at(askedBalAgo(2 * 24 * HOUR))).kind, 'reminder');
   assert.ok(sentText(await at(askedBalAgo(2 * 24 * HOUR))).includes('a friendly reminder: your remaining balance of ₹1,250.00'));
@@ -254,7 +295,7 @@ test('the balance and original wordings', async () => {
   reset([askedAgo(HOUR, { artwork_id: AID })], { artworks: [{ _id: AID, title: 'Sunrise' }] });
   const o = await at(askedAgo(HOUR, { artwork_id: AID }));
   assert.equal(o.kind, 'details');
-  assert.ok(sentText(o).startsWith('Hi Meera, thank you for your order! Your payment of ₹1,250.00 for order KKA-100001-AAAAA is now due. You can pay with any UPI app here: '), sentText(o));
+  assert.ok(sentText(o).startsWith('Hi Meera, thank you for your order! Your payment of ₹1,250.00 for order KKA-100001-AAAAA is now due.\n\nTo pay, open any UPI app'), sentText(o));
   assert.equal(/start your artwork/.test(sentText(o)), false, 'an original is already made');
 });
 
@@ -262,8 +303,8 @@ test('the help line on the workflow page reads naturally for both kinds', () => 
   const flow = read('views/admin/order-flow.ejs');
   const line = flow.split('\n').find((l) => l.includes('Waiting for the customer to pay <%= money(waPay.amountMinor) %>'));
   const draw = (kind) => line.replace(/<%= money\(waPay\.amountMinor\) %>/, '₹1,250.00').replace(/<%= waPay\.kind === 'details' \? '([^']*)' : '([^']*)' %>/, (m, a, b) => (kind === 'details' ? a : b)).replace(/<[^>]+>/g, '').trim();
-  assert.equal(draw('details'), 'Waiting for the customer to pay ₹1,250.00. You can send them the payment details on WhatsApp.');
-  assert.equal(draw('reminder'), 'Waiting for the customer to pay ₹1,250.00. You can send them a payment reminder on WhatsApp.');
+  assert.equal(draw('details'), 'Waiting for the customer to pay ₹1,250.00. You can send them the payment details on WhatsApp. When they reply with the UTR, type it in under "Payment submissions" below.');
+  assert.equal(draw('reminder'), 'Waiting for the customer to pay ₹1,250.00. You can send them a payment reminder on WhatsApp. When they reply with the UTR, type it in under "Payment submissions" below.');
 });
 
 test('the same rules decide whether to offer it, whichever kind it is', async () => {
@@ -286,7 +327,7 @@ test('the order workflow page shows it for a customer who owes the advance or th
   assert.equal(a.rendered.view, 'admin/order-flow');
   assert.ok(a.rendered.data.waPay.url.startsWith('https://wa.me/919876500002?text='));
   assert.equal(a.rendered.data.waPay.amountMinor, 125000);
-  assert.ok(a.rendered.data.waPay.text.endsWith(' - KKA'), 'the shop name from Settings');
+  assert.ok(a.rendered.data.waPay.text.endsWith('\n\n- KKA'), 'the shop name from Settings');
   assert.equal((await flow('o2')).rendered.data.waPay.stage, 'balance');
   assert.equal(a.rendered.data.waPay.kind, 'reminder');
   for (const id of ['o3', 'o4', 'o5']) assert.equal((await flow(id)).rendered.data.waPay, null, id + ' shows no button');
@@ -303,7 +344,8 @@ test('the Orders page gives each waiting customer their own reminder, and the ot
   assert.equal(by.o2._waPay.stage, 'balance');
   assert.equal(by.o1._waPay.kind, 'reminder', 'no history on these seeded orders: a reminder');
   assert.ok(sentText(by.o1._waPay).includes('KKA-100001-AAAAA') && !sentText(by.o1._waPay).includes('KKA-100002-BBBBB'), 'each card has its own order');
-  assert.ok(appUrlOf(sentText(by.o2._waPay)) !== appUrlOf(sentText(by.o1._waPay)), 'and its own payment link');
+  assert.ok(sentText(by.o2._waPay).includes('Payment note: KKA-100002-BBBBB') && sentText(by.o1._waPay).includes('Payment note: KKA-100001-AAAAA'), 'and its own Order ID for the payment note');
+  assert.equal(ADDRESS.test(sentText(by.o1._waPay)) || ADDRESS.test(sentText(by.o2._waPay)), false, 'no web address on either card');
   for (const id of ['o3', 'o4', 'o5']) assert.equal(by[id]._waPay, null, id + ' has no reminder');
 });
 
@@ -358,13 +400,17 @@ test('both pages use the button only where it belongs', () => {
   assert.equal(/<%-\s*(waPay|o\._waPay)/.test(flow + list), false, 'the link is always written as text');
 });
 
-test('both routes ask the one helper with the website address and the shop name', () => {
+test('both routes ask the one helper with the shop name, and no website address is passed any more', () => {
   const orders = read('routes/admin/orders.js'), flow = read('routes/admin/payflow.js');
-  assert.match(orders, /paymentShare\.share\(o, \{ baseUrl: siteBase, siteName: res\.locals\.settings\.site_name, info: payInfo \}\)/);
+  assert.match(orders, /paymentShare\.share\(o, \{ siteName: res\.locals\.settings\.site_name, info: payInfo \}\)/);
+  assert.equal(/siteBase|baseUrl/.test(orders), false, 'the Orders page has no use for the website address any more');
   assert.match(orders, /upiSvc\.publicPaymentInfo\(await paymentConfig\.getConfig\(\)\)/, 'the shop details are read once for the whole page');
   assert.match(orders, /_waPay: payShares\[i\]/);
-  assert.match(flow, /waPay: await paymentShare\.share\(order, \{ baseUrl: `\$\{req\.protocol\}:\/\/\$\{req\.get\('host'\)\}`, siteName: res\.locals\.settings && res\.locals\.settings\.site_name \}\)/);
+  assert.match(flow, /waPay: await paymentShare\.share\(order, \{ siteName: res\.locals\.settings && res\.locals\.settings\.site_name \}\)/);
   const svc = read('services/payment-share.js');
   assert.match(svc, /require\('\.\.\/whatsapp'\)/);
   assert.equal(/fetch\(|sendMail|sendTemplate|sendEvent|notifier|updateOne|insertOne|\$set/.test(svc), false, 'the helper only writes a link; it sends and saves nothing');
+  const code = svc.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  assert.deepEqual(code.match(/https?:\/\/[^'"\s]+/g), ['https://wa.me/'], 'the only web address in the helper is WhatsApp\'s own, used to open the chat');
+  assert.equal(/qrlink|buildUpiUri|pay\/open|openUrlFor/.test(code), false, 'it no longer builds a payment link');
 });

@@ -62,7 +62,7 @@ test('starting the site builds the unique original_lock index on orders (unique 
   assert.equal(indexes(rec).filter((x) => x.col === 'orders' && 'original_lock' in x.spec).length, 1, 'asked for once');
 });
 
-test('the other database safety nets are built too (one order code, one form token, one open payment, one use of a UTR, one email per event)', async () => {
+test('the other database safety nets are built too (one order code, one form token, one open payment, one use of a UTR, one email per event, one review per order)', async () => {
   const rec = recorder();
   await loadDb(rec).initSchema();
   const want = [
@@ -70,6 +70,7 @@ test('the other database safety nets are built too (one order code, one form tok
     ['orders', 'checkout_token', { unique: true, sparse: true }],
     ['manual_payments', 'utr_lock', { unique: true, sparse: true }],
     ['manual_payments', 'open_lock', { unique: true, sparse: true }],
+    ['testimonials', 'review_lock', { unique: true, sparse: true }],
     ['outbox', 'dedupe_key', { unique: true, sparse: true }],
     ['notification_log', 'dedupe_key', { unique: true, sparse: true }],
     ['track_otps', 'order_id', { unique: true }]

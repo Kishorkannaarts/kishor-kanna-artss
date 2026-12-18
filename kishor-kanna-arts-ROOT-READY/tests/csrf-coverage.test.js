@@ -239,7 +239,7 @@ test('the routes the shop depends on for money are all covered: checkout, UTR su
   const paths = checked.map(label);
   [
     'POST /order', 'POST /pay', 'POST /pay/submit',
-    'POST /admin/orders/:id/flow/confirm', 'POST /admin/orders/:id/flow/verify/:pid', 'POST /admin/orders/:id/flow/reject/:pid',
+    'POST /admin/orders/:id/flow/confirm', 'POST /admin/orders/:id/flow/record-utr', 'POST /admin/orders/:id/flow/verify/:pid', 'POST /admin/orders/:id/flow/reject/:pid',
     'POST /admin/orders/:id/flow/start-production', 'POST /admin/orders/:id/flow/request-balance',
     'POST /admin/orders/:id/production', 'POST /admin/orders/:id/dispatch-override',
     'POST /admin/orders/cancel', 'POST /admin/payments/refund', 'POST /admin/payment-settings/save',
