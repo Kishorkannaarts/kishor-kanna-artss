@@ -180,16 +180,34 @@
 }) %>
 </script>
 <% } %>
+<%
+  // reviewFor: set when the visitor came from the "Leave a review" button of a delivered order (a signed link, services/review-link.js).
+  // reviewThanks: a review was just sent. Every review is checked by the artist before it shows on the website.
+  const _rf = (typeof reviewFor !== 'undefined' && reviewFor) ? reviewFor : null;
+  const _thanks = typeof reviewThanks !== 'undefined' && reviewThanks;
+%>
 <section class="section" id="leave-review">
   <div class="container" style="max-width:640px;">
   <h2>Leave a Review</h2>
   <p class="sub">Reviews are shown after approval by the team</p>
+  <% if (_rf && _rf.already) { %>
+    <div class="alert alert-success" role="status">Thank you! Your review for order <strong style="white-space:nowrap;"><%= _rf.code %></strong> has been received. Every review is checked by the artist before it appears on the website.</div>
+  <% } else if (_thanks) { %>
+    <div class="alert alert-success" role="status">Thank you! Your review has been received. Every review is checked by the artist before it appears on the website.</div>
+  <% } else { %>
   <div class="form-box">
     <form action="/testimonials" method="POST" enctype="multipart/form-data">
       <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+      <% if (_rf) { %>
+        <input type="hidden" name="review" value="<%= _rf.value %>">
+        <p class="review-order-note" style="margin:0 0 16px; padding:10px 14px; border-left:3px solid var(--gold); background:var(--bg-secondary); border-radius:6px; font-size:0.92rem; line-height:1.5;">
+          You are reviewing order <strong style="white-space:nowrap;"><%= _rf.code %></strong>. Your review will show a <strong>Verified</strong> tag once the artist approves it.
+        </p>
+      <% } %>
       <div class="form-group">
         <label>Your Name</label>
-        <input type="text" name="name" required>
+        <input type="text" name="name" value="<%= _rf ? _rf.name : '' %>" required>
+        <% if (_rf) { %><small style="display:block; margin-top:4px; color:var(--text-secondary);">This is how your name will show. You can change it.</small><% } %>
       </div>
       <div class="form-group">
         <label>Rating</label>
@@ -216,6 +234,7 @@
       <button class="btn" type="submit">Submit Review</button>
     </form>
   </div>
+  <% } %>
   </div>
 </section>
 

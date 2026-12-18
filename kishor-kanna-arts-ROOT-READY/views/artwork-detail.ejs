@@ -229,9 +229,12 @@
   </div>
 </section>
 
-<section class="section" style="padding-top:0;">
+<section class="section" id="artwork-reviews" style="padding-top:0;">
   <div class="container" style="max-width:var(--content-max);">
     <h2 class="reveal" style="font-size:1.4rem;">Reviews for This Artwork</h2>
+    <% if (typeof reviewThanks !== 'undefined' && reviewThanks) { %>
+      <div class="alert alert-success" role="status" style="margin-top:14px;">Thank you! Your review has been received. Every review is checked by the artist before it appears on the website.</div>
+    <% } %>
     <% if (artworkReviews && artworkReviews.length) { %>
       <div class="grid grid-3" style="margin-top:16px;">
         <% artworkReviews.forEach(t => { %>
@@ -251,7 +254,7 @@
       <form action="/testimonials" method="POST" enctype="multipart/form-data" class="form-box" style="margin-top:14px; max-width:480px;">
         <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
         <input type="hidden" name="artwork_id" value="<%= artwork.id %>">
-        <input type="hidden" name="redirect_to" value="/portfolio/<%= artwork.id %>">
+        <input type="hidden" name="redirect_to" value="/portfolio/<%= artwork.id %>#artwork-reviews">
         <div class="form-group"><label>Your Name</label><input type="text" name="name" required></div>
         <div class="form-group">
           <label>Rating</label>
