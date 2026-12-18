@@ -244,8 +244,9 @@
     <% } else { %>
       <p class="sub">No reviews yet for this artwork — be the first to share yours.</p>
     <% } %>
+    <% const _proofW = homeConfig.getProofNumbers(settings, locals.realNumbers); %>
     <div class="pd-trust-row" style="justify-content:flex-start; gap:24px; margin-top:16px;">
-      <span>⭐ <%= (settings.stat_rating || "4.9") %>/5 overall rating from our customers</span>
+      <% if (_proofW.rating) { %><span>⭐ <%= _proofW.rating %>/5 overall rating from our customers</span><% } %>
       <a href="/#reviewsTrack" style="text-decoration:underline;">Read all reviews</a>
     </div>
 
