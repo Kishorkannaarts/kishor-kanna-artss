@@ -129,7 +129,7 @@ function makeEl(tag) {
 }
 
 // n videos in the row (the script adds one copy of the set for the loop, so 2 videos = 4 cards). opts.io: the row can "scroll into view";
-// opts.noApi: YouTube's helper script never loads; opts.stubbornSound: "turn the sound on" is ignored (an iPhone may do that).
+// opts.grid: the standing grid of the How It Works page instead of the sliding row; opts.noApi: YouTube's helper script never loads; opts.stubbornSound: "turn the sound on" is ignored (an iPhone may do that).
 function boot(n = 2, opts = {}) {
   const clock = fakeClock();
   const opened = [], players = [], ioList = [];
@@ -163,6 +163,7 @@ function boot(n = 2, opts = {}) {
   track.querySelectorAll = (sel) => (sel === '.video-card' ? track.children.slice() : []);
   track.querySelector = (sel) => (/video-thumb-btn/.test(sel) && track.children.length ? track.children[0].querySelector('.video-thumb-btn') : null);
   const marquee = makeEl('div'); marquee.clientWidth = 1440; marquee.contains = () => false; marquee.getBoundingClientRect = () => ({ left: 0 });
+  if (opts.grid) marquee.setAttribute('data-layout', 'grid');      // the How It Works page: the same cards, standing still in a grid
   marquee.querySelector = () => {
     for (const c of track.children) for (const k of c.wrap.children) if (k.tagName === 'IFRAME' && /^homeVid/.test(k.id)) return k;
     return null;
@@ -480,4 +481,49 @@ test('on a phone the next video\'s card is brought to the middle of the screen',
   p.layout(300, 0);
   p.tap(0); p.startPlaying(0); p.clock.advance(600); p.players[0].emit(0);      // card 1 starts at 320px: off screen on a 390px phone
   assert.equal(p.rowAt(), 'translateX(-275px)', 'centred: 45px on each side');
+});
+
+// ---------------------------------------------------------------- the standing grid (How It Works page)
+test('the grid: cards are not repeated and the slide is never set up', () => {
+  const g = boot(3, { grid: true });
+  assert.equal(g.track.children.length, 3, 'three videos, three cards');
+  assert.equal(g.track.style.animationDuration, undefined, 'the slide speed is not touched');
+  assert.equal(boot(3).track.children.length, 6, 'the sliding row still adds the second copy for its loop');
+});
+
+test('the grid: nothing starts by itself when the videos come into view', () => {
+  const g = boot(3, { grid: true, io: true });
+  g.scrollIntoView();
+  assert.equal(g.players.length, 0);
+  assert.equal(g.frameOf(0), undefined);
+  const row = boot(3, { io: true });
+  row.scrollIntoView();
+  assert.equal(row.players.length, 1, 'the sliding row still starts its first video by itself');
+});
+
+test('the grid: a tapped video plays with sound; when it ends the next one does not start and the page does not move', () => {
+  const g = boot(3, { grid: true });
+  g.layout(340, -80);
+  g.tap(0);
+  assert.equal(g.params(g.frameOf(0)).mute, '0', 'a tap is permission to play with sound');
+  const pl = g.startPlaying(0); g.clock.advance(600);
+  pl.emit(0);
+  assert.deepEqual(g.card(0).wrap.children, [g.card(0).btn], 'back to its thumbnail');
+  assert.equal(g.card(0).btn.getAttribute('data-played'), '1');
+  assert.equal(g.players.length, 1, 'the next video did not start: it may be far down the page');
+  assert.equal(g.rowAt(), undefined, 'and nothing was slid');
+  g.tap(0);
+  assert.equal(g.players.length, 2, 'a finished video can be tapped to watch again');
+});
+
+test('the grid: still only one video plays at a time, and a refused video does not start the next', () => {
+  const g = boot(3, { grid: true });
+  g.tap(0);
+  const a = g.startPlaying(0); g.clock.advance(600);
+  g.tap(1);
+  assert.ok(a.calls.includes('destroy'));
+  assert.ok(g.frameOf(1) && !g.frameOf(0));
+  g.players[1].ready(); g.players[1].events.onError({ data: 150 });
+  assert.equal(g.card(1).btn.getAttribute('data-bad'), '1');
+  assert.equal(g.players.length, 2, 'no chain after a failure');
 });

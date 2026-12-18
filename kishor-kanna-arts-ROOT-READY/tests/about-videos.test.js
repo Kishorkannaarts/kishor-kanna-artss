@@ -48,14 +48,14 @@ function slideScript() {
   return found[1];
 }
 
-function runSlide({ n, cardW = 340, gap = 20, viewW = 1440, screenW = 1440, screenH = 900 }) {
+function runSlide({ n, cardW = 340, gap = 20, viewW = 1440, screenW = 1440, screenH = 900, layout = null }) {
   const makeCard = () => ({ getBoundingClientRect: () => ({ width: cardW }), cloneNode() { return makeCard(); } });
   const track = {
     children: [], style: {},
     appendChild(c) { this.children.push(c); },
   };
   for (let i = 0; i < n; i++) track.children.push(makeCard());
-  const marquee = { clientWidth: viewW, addEventListener() {}, classList: { add() {}, remove() {} }, contains: () => false };
+  const marquee = { clientWidth: viewW, getAttribute: (k) => (k === 'data-layout' ? layout : null), addEventListener() {}, classList: { add() {}, remove() {} }, contains: () => false };
   const document = {
     getElementById: (id) => (id === 'videosMarquee' ? marquee : id === 'videosTrack' ? track : null),
     addEventListener() {}, head: { appendChild() {} }, createElement: () => ({}),
@@ -95,4 +95,13 @@ test('a row that is not on screen yet (cards measure 0 wide) is not repeated', (
 test('one video on a huge screen is repeated at most 8 times', () => {
   const t = runSlide({ n: 1, viewW: 20000, screenW: 20000, screenH: 10000 });
   assert.equal(t.children.length, 16);
+});
+
+test('in the standing grid (How It Works page) no card is repeated and the slide speed is not touched', () => {
+  const t = runSlide({ n: 2, layout: 'grid' });
+  assert.equal(t.children.length, 2, 'two videos, two cards');
+  assert.equal(t.style.animationDuration, undefined);
+  const wide = runSlide({ n: 2, layout: 'grid', cardW: 300, viewW: 390, screenW: 390, screenH: 844 });
+  assert.equal(wide.children.length, 2, 'also on a phone');
+  assert.equal(runSlide({ n: 2, layout: null }).children.length, 12, 'while the sliding row still repeats its cards (see the test above)');
 });

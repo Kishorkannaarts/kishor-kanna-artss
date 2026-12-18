@@ -1,6 +1,6 @@
-// Real numbers: "Happy Customers" and "Average Rating" are COUNTED from delivered orders and approved reviews instead of typed or made up.
+// Real numbers: "Happy Customers", "Portraits Completed" and "Average Rating" are COUNTED from delivered orders and approved reviews instead of typed or made up.
 //   - services/real-numbers.js counts them (and keeps the answer for a minute), services/proof-numbers.js decides what to show.
-//   - A number the artist typed always wins. A counted number is hidden until there is enough to be worth showing (10 customers, 3 reviews).
+//   - A number the artist typed always wins. A counted number is hidden until there is enough to be worth showing (10 customers, 10 portraits, 3 reviews).
 //   - Every place that shows them (Numbers Bar, home reviews line, About page, artwork page) reads the same answer.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -18,7 +18,7 @@ const siteLayout = require('../layout-config');
 const homeConfig = require('../home-config');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-const real = (customers, tenths, count) => ({ customers, rating: tenths === null ? null : { tenths, count } });
+const real = (customers, tenths, count, portraits) => ({ customers, portraits: portraits || 0, rating: tenths === null ? null : { tenths, count } });
 const ord = (over) => Object.assign({ status: 'Delivered', flow_status: 'Delivered', phone: '9876500001', email: '' }, over || {});
 // the n-th different delivered customer (own phone, own email)
 const person = (n, over) => ord(Object.assign({ _id: 'o' + n, phone: '98765' + String(10000 + n), email: 'c' + n + '@example.com' }, over || {}));
@@ -120,15 +120,16 @@ test('not a list gives 0 customers', () => {
 
 // ------------------------------------------------------------------ what is shown
 test('nothing typed and nothing counted: no number at all (never a sample like 500+ or 4.9)', () => {
-  assert.deepEqual(proof.resolve({}, undefined), { customers: null, rating: null });
-  assert.deepEqual(proof.resolve({}, real(0, null)), { customers: null, rating: null });
-  assert.deepEqual(proof.resolve(undefined, undefined), { customers: null, rating: null });
-  assert.deepEqual(proof.resolve({ stat_customers: '   ', stat_rating: '' }, undefined), { customers: null, rating: null });
-  assert.deepEqual(proof.resolve({}, { customers: -4, rating: { tenths: 'x', count: 9 } }), { customers: null, rating: null }, 'broken numbers show nothing');
+  assert.deepEqual(proof.resolve({}, undefined), { customers: null, portraits: null, rating: null });
+  assert.deepEqual(proof.resolve({}, real(0, null)), { customers: null, portraits: null, rating: null });
+  assert.deepEqual(proof.resolve(undefined, undefined), { customers: null, portraits: null, rating: null });
+  assert.deepEqual(proof.resolve({ stat_customers: '   ', stat_portraits: ' ', stat_rating: '' }, undefined), { customers: null, portraits: null, rating: null });
+  assert.deepEqual(proof.resolve({}, { customers: -4, portraits: 'x', rating: { tenths: 'x', count: 9 } }), { customers: null, portraits: null, rating: null }, 'broken numbers show nothing');
 });
 
-test('the minimums are 10 customers and 3 reviews', () => {
+test('the minimums are 10 customers, 10 portraits and 3 reviews', () => {
   assert.equal(proof.MIN_CUSTOMERS, 10);
+  assert.equal(proof.MIN_PORTRAITS, 10);
   assert.equal(proof.MIN_REVIEWS, 3);
 });
 
@@ -219,22 +220,22 @@ test('the original Numbers Bar has two counted boxes and no sample number', () =
   assert.deepEqual(siteLayout.defaultStats(), d);
 });
 
-test('sanitizeStats keeps "auto" only for customers and rating, and ignores a typed value on a counted box', () => {
+test('sanitizeStats keeps "auto" only for customers, portraits and rating, and ignores a typed value on a counted box', () => {
   const out = siteLayout.sanitizeStats([
     { icon: 'users', auto: 'customers', value: '99999+', label: 'Happy Customers' },
+    { icon: 'palette', auto: 'portraits', value: '88888+', label: '' },
     { icon: 'star', auto: 'rating', value: '5.0', label: '' },
     { icon: 'star', auto: 'sales', value: '1+', label: 'Sales' },
     { icon: 'star', auto: '__proto__', value: '2', label: 'X' },
-    { icon: 'star', auto: 'constructor', value: '3', label: 'Y' },
-    { icon: 'palette', value: '100%', label: 'Hand-drawn' }
+    { icon: 'star', auto: 'constructor', value: '3', label: 'Y' }
   ]);
   assert.deepEqual(out, [
     { icon: 'users', auto: 'customers', value: '', label: 'Happy Customers' },
+    { icon: 'palette', auto: 'portraits', value: '', label: 'Portraits Completed' },
     { icon: 'star', auto: 'rating', value: '', label: 'Average Rating' },
     { icon: 'star', value: '1+', label: 'Sales' },
     { icon: 'star', value: '2', label: 'X' },
-    { icon: 'star', value: '3', label: 'Y' },
-    { icon: 'palette', value: '100%', label: 'Hand-drawn' }
+    { icon: 'star', value: '3', label: 'Y' }
   ]);
 });
 
@@ -275,29 +276,29 @@ test('the editor gets the raw boxes (with their counted markers), the page gets 
 
 // ------------------------------------------------------------------ the sentences on the pages
 test('home proof numbers: no sample fallback', () => {
-  assert.deepEqual(shown({}, undefined), { rating: '', customers: '' });
-  assert.deepEqual(homeConfig.getProofNumbers(undefined, undefined), { rating: '', customers: '' });
-  assert.deepEqual(shown({}, real(9, 50, 2)), { rating: '', customers: '' });
+  assert.deepEqual(shown({}, undefined), { rating: '', customers: '', portraits: '' });
+  assert.deepEqual(homeConfig.getProofNumbers(undefined, undefined), { rating: '', customers: '', portraits: '' });
+  assert.deepEqual(shown({}, real(9, 50, 2)), { rating: '', customers: '', portraits: '' });
 });
 
 test('home proof numbers: the counted numbers, the same ones the bar shows', () => {
-  assert.deepEqual(shown({}, real(462, 48, 12)), { rating: '4.8', customers: '462+' });
-  assert.deepEqual(shown({}, real(462, null)), { rating: '', customers: '462+' });
-  assert.deepEqual(shown({ stat_customers_before: '450' }, real(12, 48, 12)), { rating: '4.8', customers: '462+' });
-  assert.deepEqual(shown({ stat_customers: '500', stat_rating: '4.9' }, real(0, null)), { rating: '4.9', customers: '500+' });
+  assert.deepEqual(shown({}, real(462, 48, 12)), { rating: '4.8', customers: '462+', portraits: '' });
+  assert.deepEqual(shown({}, real(462, null)), { rating: '', customers: '462+', portraits: '' });
+  assert.deepEqual(shown({ stat_customers_before: '450' }, real(12, 48, 12)), { rating: '4.8', customers: '462+', portraits: '' });
+  assert.deepEqual(shown({ stat_customers: '500', stat_rating: '4.9' }, real(0, null)), { rating: '4.9', customers: '500+', portraits: '' });
 });
 
 test('home proof numbers: numbers typed into a Numbers Bar box come first, as before', () => {
   const typed = JSON.stringify([{ icon: 'users', value: '30000+', label: 'Portraits Created' }, { icon: 'users', value: '800+', label: 'Happy Customers' }, { icon: 'star', value: '5.0★', label: 'Customer Rating' }]);
-  assert.deepEqual(shown({ trust_stats_json: typed }, real(462, 48, 12)), { rating: '5.0', customers: '800+' });
+  assert.deepEqual(shown({ trust_stats_json: typed }, real(462, 48, 12)), { rating: '5.0', customers: '800+', portraits: '30000+' });
   const ratingFirst = JSON.stringify([{ icon: 'star', value: '5.0★', label: 'Customer Rating' }, { icon: 'users', value: '800+', label: 'Happy Customers' }]);
-  assert.deepEqual(shown({ trust_stats_json: ratingFirst }, undefined), { rating: '5.0', customers: '800+' }, '"Customer Rating" is the rating, not the customers');
+  assert.deepEqual(shown({ trust_stats_json: ratingFirst }, undefined), { rating: '5.0', customers: '800+', portraits: '' }, '"Customer Rating" is the rating, not the customers');
 });
 
 test('home proof numbers: a bar without those boxes still lets the pages use the counted numbers', () => {
   const only = JSON.stringify([{ icon: 'palette', value: '100%', label: 'Hand-drawn' }]);
-  assert.deepEqual(shown({ trust_stats_json: only }, real(462, 48, 12)), { rating: '4.8', customers: '462+' });
-  assert.deepEqual(shown({ trust_stats_json: only }, undefined), { rating: '', customers: '' });
+  assert.deepEqual(shown({ trust_stats_json: only }, real(462, 48, 12)), { rating: '4.8', customers: '462+', portraits: '' });
+  assert.deepEqual(shown({ trust_stats_json: only }, undefined), { rating: '', customers: '', portraits: '' });
 });
 
 // ------------------------------------------------------------------ counting from the database (and keeping the answer)
@@ -314,12 +315,13 @@ test('compute: counts different delivered customers and the stars of the approve
   seedShop();
   const got = await realNumbers.compute(db);
   assert.equal(got.customers, 4, 'customers 1 (twice), 2, 6 and 7; the cancelled and the waiting orders are not counted');
+  assert.equal(got.portraits, 5, 'orders 1, 2, 5, 6 and 7 are delivered: five portraits, even though orders 1 and 5 are one customer');
   assert.deepEqual(got.rating, { count: 4, tenths: 42 }, '5+4+5+3 = 17 / 4 = 4.25 -> 4.2; the hidden review and the broken one are left out');
 });
 
 test('compute: an empty shop counts nothing', async () => {
   mongo.reset();
-  assert.deepEqual(await realNumbers.compute(db), { customers: 0, rating: null });
+  assert.deepEqual(await realNumbers.compute(db), { customers: 0, portraits: 0, rating: null });
 });
 
 function watchDb() {
@@ -408,7 +410,7 @@ test('after a database problem, a change made by the artist is counted at once (
   let broken = true, asked = 0;
   db.find = async function (...a) { asked += 1; if (broken) throw new Error('database is busy'); return original.apply(this, a); };
   try {
-    assert.deepEqual(await realNumbers.get(), { customers: 0, rating: null });
+    assert.deepEqual(await realNumbers.get(), { customers: 0, portraits: 0, rating: null });
     const askedBefore = asked;
     await realNumbers.get();
     assert.equal(asked, askedBefore, 'paused after the problem');
@@ -425,8 +427,8 @@ test('a database problem on the very first look shows no number, instead of an e
   db.find = async () => { throw new Error('no connection'); };
   try {
     const got = await realNumbers.get();
-    assert.deepEqual(got, { customers: 0, rating: null });
-    assert.deepEqual(proof.resolve({}, got), { customers: null, rating: null });
+    assert.deepEqual(got, { customers: 0, portraits: 0, rating: null });
+    assert.deepEqual(proof.resolve({}, got), { customers: null, portraits: null, rating: null });
   } finally { db.find = original; console.error = logged; realNumbers.reset(); }
 });
 
@@ -523,11 +525,167 @@ test('Trust Numbers: the typed numbers and the "customers from before" box are s
   await call('POST /admin/settings/save', { session: ADMIN, body: { stat_customers_before: '450', stat_customers: '', stat_rating: '' } });
   const saved = await db.getAllSettings();
   assert.equal(saved.stat_customers_before, '450');
-  assert.deepEqual(shown(saved, await realNumbers.get()), { rating: '4.6', customers: '455+' }, '5 delivered customers + 450 from before; (5+5+4)/3 = 4.66 shows as 4.6');
+  assert.deepEqual(shown(saved, await realNumbers.get()), { rating: '4.6', customers: '455+', portraits: '' }, '5 delivered customers + 450 from before; (5+5+4)/3 = 4.66 shows as 4.6');
   await call('POST /admin/settings/save', { session: ADMIN, body: { stat_customers: '500', stat_rating: '4.9' } });
-  assert.deepEqual(shown(await db.getAllSettings(), await realNumbers.get()), { rating: '4.9', customers: '500+' }, 'typed numbers win');
+  assert.deepEqual(shown(await db.getAllSettings(), await realNumbers.get()), { rating: '4.9', customers: '500+', portraits: '' }, 'typed numbers win');
   await call('POST /admin/settings/save', { session: ADMIN, body: { stat_customers: '', stat_rating: '' } });
-  assert.deepEqual(shown(await db.getAllSettings(), await realNumbers.get()), { rating: '4.6', customers: '455+' }, 'emptied again: counted again');
+  assert.deepEqual(shown(await db.getAllSettings(), await realNumbers.get()), { rating: '4.6', customers: '455+', portraits: '' }, 'emptied again: counted again');
+});
+
+// ------------------------------------------------------------------ Portraits Completed
+const orderMix = () => [person(1), person(1, { _id: 'again' }), person(2), person(3, { status: 'Cancelled' }), person(4, { status: 'Received', flow_status: 'Order Received' }),
+  person(5, { status: 'In Progress', flow_status: 'Delivered' }), person(6, { flow_status: undefined }), person(7, { flow_status: 'Order Cancelled' })];
+
+test('countPortraits: every delivered order is one portrait, even when one customer ordered twice', () => {
+  assert.equal(realNumbers.countPortraits(orderMix()), 5, 'order 1 twice, 2, 5 (new flow) and 6 (old status); not the cancelled, the waiting or the cancelled-in-the-flow one');
+  assert.equal(realNumbers.countCustomers(orderMix()), 4, 'while those are four different customers');
+  assert.equal(realNumbers.countPortraits([person(1), person(1, { _id: 'again' })]), 2, 'one customer, two portraits');
+});
+
+test('countPortraits: not a list, or a list of nonsense, is 0', () => {
+  [undefined, null, 'orders', 5, {}, []].forEach((x) => assert.equal(realNumbers.countPortraits(x), 0));
+  assert.equal(realNumbers.countPortraits([null, undefined, 5, 'x', {}]), 0);
+});
+
+test('portraits appear from 10, not before', () => {
+  assert.equal(proof.resolve({}, real(0, null, 0, 9)).portraits, null);
+  assert.deepEqual(proof.resolve({}, real(0, null, 0, 10)).portraits, { text: '10+', source: 'counted', n: 10 });
+  assert.equal(proof.resolve({}, real(0, null, 0, 1043)).portraits.text, '1043+');
+  assert.equal(proof.resolve({}, { customers: 0, portraits: 12.9, rating: null }).portraits.text, '12+', 'a whole number: cut down, never rounded up');
+});
+
+test('portraits from before this website are added to the delivered ones ("1,200" and "1 200" are 1200)', () => {
+  assert.equal(proof.resolve({ stat_portraits_before: '1200' }, real(0, null, 0, 35)).portraits.text, '1235+');
+  assert.equal(proof.resolve({ stat_portraits_before: '1200' }, undefined).portraits.text, '1200+');
+  assert.equal(proof.resolve({ stat_portraits_before: '1,200' }, undefined).portraits.text, '1200+');
+  assert.equal(proof.resolve({ stat_portraits_before: '1 200' }, undefined).portraits.text, '1200+');
+  assert.equal(proof.resolve({ stat_portraits_before: '5' }, real(0, null, 0, 4)).portraits, null, '9 in all is still too few');
+  assert.equal(proof.resolve({ stat_portraits_before: '5' }, real(0, null, 0, 5)).portraits.text, '10+');
+  assert.equal(proof.portraitsBefore({ stat_portraits_before: ' 7 ' }), 7);
+});
+
+test('a "before" box that is not a whole number counts as 0', () => {
+  ['lots', '-5', '12.5', '', '   ', '1e3', '99999999999', null, undefined].forEach((v) => {
+    assert.equal(proof.portraitsBefore({ stat_portraits_before: v }), 0, String(v));
+    assert.equal(proof.beforeCount({ stat_customers_before: v }), 0, String(v));
+  });
+  assert.equal(proof.portraitsBefore(undefined), 0);
+  assert.equal(proof.beforeCount(undefined), 0);
+});
+
+test('the customers and the portraits "before" boxes do not mix', () => {
+  assert.equal(proof.resolve({ stat_customers_before: '450' }, real(0, null, 0, 3)).portraits, null);
+  assert.equal(proof.resolve({ stat_portraits_before: '1200' }, real(3, null, 0)).customers, null);
+  const both = proof.resolve({ stat_customers_before: '450', stat_portraits_before: '1200' }, real(5, null, 0, 35));
+  assert.deepEqual([both.customers.text, both.portraits.text], ['455+', '1235+']);
+});
+
+test('broken counted portraits show nothing, and take nothing away from the portraits typed as "before"', () => {
+  [-4, 'x', NaN, Infinity, null, undefined, 0].forEach((v) => assert.equal(proof.resolve({}, { customers: 0, portraits: v, rating: null }).portraits, null, String(v)));
+  [-4, 'x', NaN, Infinity, null, undefined].forEach((v) => assert.equal(proof.resolve({ stat_portraits_before: '1000' }, { customers: 0, portraits: v, rating: null }).portraits.text, '1000+', String(v)));
+});
+
+test('a portraits number typed by hand wins, digits get one +', () => {
+  assert.deepEqual(proof.resolve({ stat_portraits: '1500' }, real(0, null, 0, 900)).portraits, { text: '1500+', source: 'typed' });
+  assert.equal(proof.resolve({ stat_portraits: '1500+' }, undefined).portraits.text, '1500+', 'no "1500++": the old About page added a second +');
+  assert.equal(proof.resolve({ stat_portraits: ' 1,500+ ' }, undefined).portraits.text, '1,500+');
+  assert.equal(proof.resolve({ stat_portraits: 'Over 1000' }, undefined).portraits.text, 'Over 1000');
+  assert.equal(proof.resolve({ stat_portraits: '7' }, undefined).portraits.text, '7+', 'a typed number shows even below the minimum: it is your word');
+  assert.equal(proof.resolve({ stat_portraits: '1500', stat_portraits_before: '1200' }, real(0, null, 0, 30)).portraits.text, '1500+', 'typed wins over before + counted');
+  assert.equal(proof.resolve({ stat_portraits: 'Over\u0007 1000' }, undefined).portraits.text, 'Over 1000');
+  assert.equal(proof.resolve({ stat_portraits: 'x'.repeat(40) }, undefined).portraits.text.length, 20);
+  assert.equal(proof.typedPortraits({ stat_portraits: '250' }), '250+');
+  assert.equal(proof.typedPortraits({}), '');
+});
+
+test('typing a portraits number does not change the customers number, and the other way round', () => {
+  const r = real(12, null, 0, 40);
+  assert.deepEqual([proof.resolve({ stat_portraits: '1500' }, r).customers.text, proof.resolve({ stat_portraits: '1500' }, r).customers.source], ['12+', 'counted']);
+  assert.deepEqual([proof.resolve({ stat_customers: '800' }, r).portraits.text, proof.resolve({ stat_customers: '800' }, r).portraits.source], ['40+', 'counted']);
+});
+
+test('describe: the portraits sentence says what is shown and why', () => {
+  const d = proof.describe({}, real(0, null, 0, 12));
+  assert.equal(d.portraits, 'Showing 12+: 12 portraits delivered here.');
+  assert.deepEqual([d.showingPortraits, d.portraitsCounted, d.portraitsBefore, d.portraitsTotal, d.minPortraits], ['12+', 12, 0, 12, 10]);
+  assert.equal(proof.describe({ stat_portraits_before: '1200' }, real(0, null, 0, 35)).portraits, 'Showing 1235+: 35 portraits delivered here + 1200 from before this website.');
+  assert.equal(proof.describe({}, real(0, null, 0, 1)).portraits, 'Not shown yet: so far 1 portrait delivered here. It appears at 10 or more.');
+  assert.equal(proof.describe({}, undefined).portraits, 'Not shown yet: so far 0 portraits delivered here. It appears at 10 or more.');
+  assert.equal(proof.describe({ stat_portraits_before: '4' }, real(0, null, 0, 2)).portraits, 'Not shown yet: so far 2 portraits delivered here + 4 from before this website. It appears at 10 or more.');
+  assert.equal(proof.describe({ stat_portraits: '1500' }, real(0, null, 0, 12)).portraits, 'Showing the number you typed (1500+). Empty the box and the website will count for you.');
+  const mixed = proof.describe({ stat_portraits_before: '1200', stat_customers_before: '450' }, real(5, null, 0, 35));
+  assert.deepEqual([mixed.portraitsTotal, mixed.total, mixed.portraitsBefore, mixed.before], [1235, 455, 1200, 450], 'the two totals do not mix');
+});
+
+test('describe tells when the Numbers Bar shows another portraits number', () => {
+  const r = real(0, null, 0, 12);
+  assert.equal(proof.describe({}, r, { portraits: '12+' }).barPortraits, '', 'the same: nothing to warn about');
+  assert.equal(proof.describe({}, r, { portraits: '30000+' }).barPortraits, '30000+');
+  assert.equal(proof.describe({}, r, { portraits: '' }).barPortraits, '');
+  assert.equal(proof.describe({}, r).barPortraits, '', 'not told what visitors see: nothing to compare');
+  assert.equal(proof.describe({}, real(0, null, 0, 3), { portraits: '800+' }).barPortraits, '800+', 'a typed bar box over a number that is not ready yet');
+  assert.equal(proof.describe({}, r, { portraits: '30000+' }).barCustomers, '', 'only the portraits differ');
+});
+
+test('a counted portraits box in the Numbers Bar shows the counted number and waits until it is worth showing', () => {
+  const saved = JSON.stringify([{ icon: 'palette', auto: 'portraits', value: '', label: 'Portraits Completed' }, { icon: 'palette', value: '100%', label: 'Hand-drawn' }]);
+  assert.deepEqual(siteLayout.getStatsView({ trust_stats_json: saved }, real(0, null, 0, 9)).map((x) => x.label), ['Hand-drawn']);
+  assert.deepEqual(siteLayout.getStatsView({ trust_stats_json: saved }, real(0, null, 0, 1043)).map((x) => [x.label, x.value]), [['Portraits Completed', '1043+'], ['Hand-drawn', '100%']]);
+  assert.deepEqual(siteLayout.getStatsView({ trust_stats_json: saved, stat_portraits_before: '1200' }, real(0, null, 0, 35)).map((x) => x.value), ['1235+', '100%']);
+  assert.deepEqual(siteLayout.getStatsView({ trust_stats_json: saved, stat_portraits: '1500' }, real(0, null, 0, 35)).map((x) => x.value), ['1500+', '100%'], 'typed in Trust Numbers wins here too');
+  const both = JSON.stringify([{ icon: 'users', auto: 'customers', value: '', label: 'Happy Customers' }, { icon: 'palette', auto: 'portraits', value: '', label: 'Portraits Completed' }]);
+  assert.deepEqual(siteLayout.getStatsView({ trust_stats_json: both }, real(462, null, 0, 3)).map((x) => x.label), ['Happy Customers'], 'one counted box can show while the other waits');
+  assert.deepEqual(siteLayout.getStatsView({ trust_stats_json: both }, real(3, null, 0, 462)).map((x) => x.label), ['Portraits Completed']);
+});
+
+test('home proof numbers: the portraits number, from the bar or from the count', () => {
+  assert.equal(shown({}, real(0, null, 0, 1043)).portraits, '1043+');
+  assert.equal(shown({}, real(0, null, 0, 9)).portraits, '');
+  assert.equal(shown({ stat_portraits_before: '1200' }, real(0, null, 0, 35)).portraits, '1235+');
+  assert.equal(shown({ stat_portraits: '1500' }, undefined).portraits, '1500+');
+  const bar = (label, value) => JSON.stringify([{ icon: 'palette', value, label }]);
+  ['Portraits Created', 'Portraits Completed', 'portraits delivered', 'Portrait Drawn', 'Portraits', 'Portrait'].forEach((label) => {
+    assert.equal(shown({ trust_stats_json: bar(label, '30000+') }, real(0, null, 0, 40)).portraits, '30000+', '"' + label + '" is the portraits box and was typed by hand');
+  });
+  ['Portrait Styles', 'Portrait Sizes', 'Art Styles', 'Years of portraits'].forEach((label) => {
+    assert.equal(shown({ trust_stats_json: bar(label, '6') }, real(0, null, 0, 40)).portraits, '40+', '"' + label + '" is not a count of portraits, so the counted number is used');
+  });
+  const auto = JSON.stringify([{ icon: 'palette', auto: 'portraits', value: '', label: 'Our portraits' }]);
+  assert.equal(shown({ trust_stats_json: auto }, real(0, null, 0, 40)).portraits, '40+', 'a renamed counted box gives the same number');
+});
+
+test('Homepage Content gets the portraits status too', async () => {
+  seedForAdmin(12, [5, 5, 4, 5]);
+  const r = await call('GET /admin/homepage-content', { session: ADMIN, locals: { settings: settingsOf() } });
+  const n = r.rendered.data.numbers;
+  assert.equal(n.showingPortraits, '12+');
+  assert.equal(n.portraits, 'Showing 12+: 12 portraits delivered here.');
+  assert.equal(n.barPortraits, '');
+  const bar = JSON.stringify([{ icon: 'palette', value: '30000+', label: 'Portraits Created' }]);
+  const typed = await call('GET /admin/homepage-content', { session: ADMIN, locals: { settings: settingsOf({ trust_stats_json: bar }) } });
+  assert.equal(typed.rendered.data.numbers.barPortraits, '30000+');
+  assert.equal(typed.rendered.data.numbers.barCustomers, '', 'only the portraits box was typed');
+});
+
+test('the Numbers Bar editor gets the portraits status', async () => {
+  seedForAdmin(12, [5, 5, 4, 5]);
+  mongo.seed('orders', mongo.all('orders').concat([person(40, { _id: 'again40', phone: person(1).phone, email: person(1).email })]));   // customer 1 ordered a second portrait
+  realNumbers.reset();
+  const r = await call('GET /admin/site-layout', { session: ADMIN, locals: { settings: settingsOf({ stat_portraits_before: '100' }), navItems: [] } });
+  const n = r.rendered.data.cfg.numbers;
+  assert.deepEqual([n.showingCustomers, n.showingPortraits, n.portraitsTotal, n.portraitsCounted, n.total], ['12+', '113+', 113, 13, 12], '13 portraits for 12 customers, plus 100 from before');
+});
+
+test('Trust Numbers: the portraits boxes are saved by the normal settings save, and change what is shown at once', async () => {
+  seedForAdmin(12, [5, 5, 4]);
+  await call('POST /admin/settings/save', { session: ADMIN, body: { stat_portraits_before: '1200', stat_portraits: '' } });
+  const saved = await db.getAllSettings();
+  assert.equal(saved.stat_portraits_before, '1200');
+  assert.equal(shown(saved, await realNumbers.get()).portraits, '1212+', '12 delivered portraits + 1200 from before');
+  await call('POST /admin/settings/save', { session: ADMIN, body: { stat_portraits: '2000' } });
+  assert.equal(shown(await db.getAllSettings(), await realNumbers.get()).portraits, '2000+', 'typed wins');
+  await call('POST /admin/settings/save', { session: ADMIN, body: { stat_portraits: '' } });
+  assert.equal(shown(await db.getAllSettings(), await realNumbers.get()).portraits, '1212+', 'emptied again: counted again');
 });
 
 // every review change refreshes the numbers at once
@@ -603,12 +761,12 @@ test('the home reviews line leaves out what it cannot back up', () => {
   assert.ok(!/review-summary[^\n]*<strong><%= _proofR\.rating %>\/5<\/strong> average rating from <strong>/.test(t.replace(/<% if \(_proofR\.customers\)[\s\S]*?<% \} %>/, '')), 'the sentence is no longer built unconditionally');
 });
 
-test('the About page shows Happy Customers only when there is a true number', () => {
+test('the About page shows Happy Customers and Portraits Completed only when there is a true number', () => {
   const t = read('views/about.ejs');
   assert.match(t, /const _proofA = homeConfig\.getProofNumbers\(settings, locals\.realNumbers\);/);
   assert.match(t, /<% if \(_proofA\.customers\) \{ %><div class="about-stat"><strong><%= _proofA\.customers %><\/strong><span>Happy Customers<\/span><\/div><% \} %>/);
-  assert.ok(!/stat_customers/.test(t), 'no typed-or-sample customers any more');
-  assert.match(t, /_pick\('stat_portraits', '1000'\)/, 'Portraits Completed is a different number and is not touched here');
+  assert.match(t, /<% if \(_proofA\.portraits\) \{ %><div class="about-stat"><strong><%= _proofA\.portraits %><\/strong><span>Portraits Completed<\/span><\/div><% \} %>/);
+  assert.ok(!/stat_customers|stat_portraits|'1000'|_pick/.test(t), 'no typed-or-sample customers or portraits any more');
 });
 
 test('the artwork page shows the overall rating only when there is one, and always keeps the link to all reviews', () => {
@@ -619,39 +777,46 @@ test('the artwork page shows the overall rating only when there is one, and alwa
   assert.ok(!/"4\.9"/.test(t));
 });
 
-test('no public page holds a typed-or-sample customers or rating number any more', () => {
+test('no public page holds a typed-or-sample customers, portraits or rating number any more', () => {
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
   const views = walk(path.join(__dirname, '..', 'views')).filter((f) => f.endsWith('.ejs') && !f.includes(path.sep + 'admin' + path.sep));
   assert.ok(views.length > 20);
-  views.forEach((f) => assert.ok(!/stat_customers|stat_rating/.test(fs.readFileSync(f, 'utf8')), path.relative(path.join(__dirname, '..'), f)));
-  ['layout-config.js', 'home-config.js'].forEach((f) => assert.ok(!/stat_customers|stat_rating|'500'|'4\.9'/.test(read(f).replace(/\/\/.*$/gm, '')), f));
+  views.forEach((f) => assert.ok(!/stat_customers|stat_portraits|stat_rating/.test(fs.readFileSync(f, 'utf8')), path.relative(path.join(__dirname, '..'), f)));
+  ['layout-config.js', 'home-config.js'].forEach((f) => assert.ok(!/stat_customers|stat_portraits|stat_rating|'500'|'4\.9'|'1000'/.test(read(f).replace(/\/\/.*$/gm, '')), f));
 });
 
-test('the Numbers Bar editor offers "I type the number / Count my customers / Average of my reviews"', () => {
+test('the Numbers Bar editor offers "I type the number / Count my customers / Count my portraits / Average of my reviews"', () => {
   const t = read('views/admin/site-layout.ejs');
-  assert.match(t, /var SOURCES = \[\['', 'I type the number'\], \['customers', 'Count my customers'\], \['rating', 'Average of my reviews'\]\];/);
+  assert.match(t, /var SOURCES = \[\['', 'I type the number'\], \['customers', 'Count my customers'\], \['portraits', 'Count my portraits'\], \['rating', 'Average of my reviews'\]\];/);
+  assert.match(t, /var AUTO_LABEL = \{ customers: 'Happy Customers', portraits: 'Portraits Completed', rating: 'Average Rating' \};/);
   assert.match(t, /s\.auto = sel\.value;/);
   assert.match(t, /s\.auto \? countedBox\(s\) : textInput\(s\.value, 'Value e\.g\. 30000\+'/);
   assert.match(t, /disabled: 'disabled'/, 'a counted box cannot be typed into');
   assert.match(t, /style: 'opacity:\.7;cursor:not-allowed'/, 'and it looks locked');
   assert.match(t, /JSON\.stringify\(stats\)/, 'the markers travel with the boxes when saved');
-  assert.match(t, /<%= _num\.minCustomers \|\| 10 %> customers, <%= _num\.minReviews \|\| 3 %> reviews/);
+  assert.match(t, /<%= _num\.minCustomers \|\| 10 %> customers, <%= _num\.minPortraits \|\| 10 %> portraits, <%= _num\.minReviews \|\| 3 %> reviews/);
   assert.match(t, /placeholder: 'Hidden: ' \+ have \+ ' of ' \+ need/, 'a hidden counted box says how far it is, in a few words that fit the box');
-  assert.match(t, /var have = s\.auto === 'customers' \? \(NUM\.total \|\| 0\) : \(NUM\.reviews \|\| 0\);/);
-  assert.match(t, /var need = s\.auto === 'customers' \? \(NUM\.minCustomers \|\| 10\) : \(NUM\.minReviews \|\| 3\);/);
+  assert.match(t, /var now = s\.auto === 'customers' \? NUM\.showingCustomers : s\.auto === 'portraits' \? NUM\.showingPortraits : NUM\.showingRating;/);
+  assert.match(t, /var have = s\.auto === 'customers' \? \(NUM\.total \|\| 0\) : s\.auto === 'portraits' \? \(NUM\.portraitsTotal \|\| 0\) : \(NUM\.reviews \|\| 0\);/);
+  assert.match(t, /var need = s\.auto === 'customers' \? \(NUM\.minCustomers \|\| 10\) : s\.auto === 'portraits' \? \(NUM\.minPortraits \|\| 10\) : \(NUM\.minReviews \|\| 3\);/);
 });
 
-test('Trust Numbers explains the empty boxes and has the "customers from before" box and the status', () => {
+test('Trust Numbers explains the empty boxes and has the "from before" boxes and the status', () => {
   const t = read('views/admin/homepage-content.ejs');
   assert.match(t, /name="stat_customers_before"/);
+  assert.match(t, /name="stat_portraits_before" value="<%= settings\.stat_portraits_before %>" placeholder="0" inputmode="numeric"/);
   assert.match(t, /name="stat_customers" value="<%= settings\.stat_customers %>" placeholder="Empty = count for me"/);
+  assert.match(t, /name="stat_portraits" value="<%= settings\.stat_portraits %>" placeholder="Empty = count for me"/);
   assert.match(t, /name="stat_rating" value="<%= settings\.stat_rating %>" placeholder="Empty = use my reviews"/);
-  assert.match(t, /Leave Happy Customers and Average Rating empty/);
+  assert.match(t, /Leave Happy Customers, Portraits Completed and Average Rating empty/);
   assert.match(t, /const _n = locals\.numbers \|\| null;/);
   assert.match(t, /id="numbersNow"/);
   assert.match(t, /<%= _n\.customers %>/);
+  assert.match(t, /<%= _n\.portraits %>/);
   assert.match(t, /<%= _n\.rating %>/);
-  assert.match(t, /_n\.barCustomers \|\| _n\.barRating/);
+  assert.match(t, /_n\.barCustomers \|\| _n\.barPortraits \|\| _n\.barRating/);
+  assert.match(t, /<strong>Count my portraits<\/strong>/);
+  assert.match(t, /_n\.barPortraits \? 'portraits ' \+ _n\.barPortraits : ''/, 'the warning names the portraits number that was typed in the bar');
   assert.match(t, /href="\/admin\/site-layout"/);
   assert.ok(!/placeholder="500"|placeholder="4\.9"/.test(t), 'no sample numbers as hints');
   assert.ok(!/colou?r:\s*#/.test(t.slice(t.indexOf('numbersNow') - 200, t.indexOf('numbersNow') + 1500)), 'no hard-coded colours in the new panel');

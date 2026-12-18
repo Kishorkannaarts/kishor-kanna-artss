@@ -60,6 +60,12 @@ test('"everywhere" questions are the ones with no style (missing, empty or blank
   assert.deepEqual(extras.generalFaqs(null), []);
 });
 
+test('a question or an answer made only of spaces is not shown (Home, About and the How It Works page), but real ones next to it are', () => {
+  const list = [F('   ', 'answer', '', 1), F('question', '   ', '', 2), F('\n\t', 'answer', '', 3), F('question', '\n', '', 4), F('  real  ', ' also real ', '', 5), { question: 0, answer: 'x' }, { question: 'q', answer: null }];
+  assert.deepEqual(extras.generalFaqs(list).map(f => f.question), ['  real  ']);
+  assert.deepEqual(extras.generalFaqs([{ question: 'q', answer: 'a' }, { question: ' ', answer: 'a' }], 1).map(f => f.question), ['q']);
+});
+
 test('a style page lists that style\'s own questions first, then the everywhere ones, never another style\'s, at most 6', () => {
   const list = [F('g1', 'x', '', 1), F('own1', 'x', 'charcoal art', 2), F('other', 'x', 'Graphite Pencil Art', 3), F('g2', 'x', undefined, 4), F('own2', 'x', 'Charcoal Art ', 5)];
   assert.deepEqual(extras.faqsForStyle(list, 'Charcoal Art').map(f => f.question), ['own1', 'own2', 'g1', 'g2']);

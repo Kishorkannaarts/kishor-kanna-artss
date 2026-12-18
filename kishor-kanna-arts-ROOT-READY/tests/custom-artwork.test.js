@@ -224,7 +224,7 @@ test('the "Custom Artwork" menu link opens the new page; other links are untouch
     { type: 'link', label: 'Order Now', url: '/order', children: [] },
     { type: 'dropdown', label: 'More', url: '', children: [{ label: ' custom artwork ', url: '/order/' }, { label: 'Order', url: '/order' }, { label: 'Custom Artwork', url: '/somewhere-else' }] }
   ]);
-  const nav = layout.getNav({ nav_portfolio_decided: '1', nav_items_json: saved });
+  const nav = layout.getNav({ nav_portfolio_decided: '1', nav_how_decided: '1', nav_items_json: saved });     // (a menu the owner has saved: no automatic Portfolio or How It Works link added in front of her own)
   assert.equal(nav.find(i => i.label === 'Custom Artwork').url, '/custom-artwork');
   assert.equal(nav.find(i => i.label === 'Order Now').url, '/order');
   const more = nav.find(i => i.label === 'More').children;
