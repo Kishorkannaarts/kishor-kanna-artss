@@ -252,6 +252,7 @@ module.exports = function registerAdminCoreRoutes(app) {
       'seo_shop_title', 'seo_shop_description',
       'seo_about_title', 'seo_about_description',
       'seo_how_title', 'seo_how_description',
+      'seo_prices_title', 'seo_prices_description',
       'seo_contact_title', 'seo_contact_description',
       'seo_order_title', 'seo_order_description'
     ];
