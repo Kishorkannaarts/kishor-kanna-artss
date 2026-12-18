@@ -406,6 +406,9 @@ Give a gift they'll treasure forever — a custom hand-made portrait from {{site
   await db.collection('manual_payments').createIndex({ open_lock: 1 }, { unique: true, sparse: true, background: true });
   await db.collection('manual_payments').createIndex({ order_id: 1, stage: 1, status: 1 }, { background: true });
   await db.collection('manual_payments').createIndex({ status: 1, created_at: -1 }, { background: true });
+  // Verified reviews: ONE review per delivered order. review_lock holds the order id, and only on a review that came from that order's own
+  // "Leave a review" link (services/review-link.js), so a double tap on Submit can never save two. All other reviews have no review_lock.
+  await db.collection('testimonials').createIndex({ review_lock: 1 }, { unique: true, sparse: true, background: true });
   await db.collection('outbox').createIndex({ dedupe_key: 1 }, { unique: true, sparse: true, background: true });
   await db.collection('outbox').createIndex({ status: 1, next_attempt_at: 1 }, { background: true });
   await db.collection('audit_log').createIndex({ at: -1 }, { background: true });
