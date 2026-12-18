@@ -1,0 +1,82 @@
+<% pageTitle = settings.seo_how_title || 'How It Works' %>
+<% pageDescription = settings.seo_how_description || `See how ${settings.site_name} turns your photo into a hand-made portrait: send your photo, choose a style and size, approve the artwork and get it delivered to your door.` %>
+<%- include('partials/header') %>
+
+<div class="container" style="padding-top:18px;">
+  <% crumbs = [{ name: 'Home', url: '/' }, { name: 'How It Works' }]; %>
+  <%- include('partials/breadcrumbs') %>
+</div>
+
+<%
+  // The steps are the same words as the home page strip (Admin > Homepage Content > "How It Works" Steps). The videos are the ones ticked
+  // "How It Works page" in Admin > Videos, shown by the same player as the home page and the About page, standing in a grid.
+  // Under them come the "Everywhere" questions from Admin > FAQs (the first 6, drawn by the same block as the Home page).
+  // The headings follow what is set for those sections in the Homepage Builder.
+  var _sec = function (key) { return homeConfig.getSections(settings).filter(function (s) { return s.key === key; })[0] || {}; };
+  var _how = _sec('how'), _vid = _sec('videos'), _faqSec = _sec('faq');
+  var _steps = (typeof steps !== 'undefined' && Array.isArray(steps)) ? steps : [];
+  var _videos = (typeof videos !== 'undefined' && Array.isArray(videos)) ? videos : [];
+  var _faqs = (typeof faqs !== 'undefined' && Array.isArray(faqs)) ? faqs : [];
+  var _faqTotal = (typeof faqTotal === 'number') ? faqTotal : 0;
+%>
+<section class="hiw">
+  <div class="container">
+    <h1 class="section-title" style="text-align:center;">How It Works</h1>
+    <p class="sub" style="text-align:center; max-width:620px; margin:0 auto 6px;"><%= _how.heading || 'From Your Photo to a Masterpiece' %></p>
+    <% if (_steps.length) { %>
+    <ol class="hiw-steps">
+      <% _steps.forEach(function (s, i) { %>
+        <li class="hiw-step">
+          <span class="hiw-num" aria-hidden="true"><%= i + 1 %></span>
+          <span class="hiw-txt"><b><%= s.title %></b><span><%= s.text %></span></span>
+        </li>
+      <% }) %>
+    </ol>
+    <% } %>
+    <p class="hiw-cta">
+      <a class="btn btn-primary" href="/order">Start your portrait</a>
+      <a class="btn btn-outline" href="/our-portfolio">See our portfolio</a>
+    </p>
+  </div>
+</section>
+
+<%- include('partials/home/videos', { videos: _videos, sec: { heading: _vid.heading || 'Watch the Art Come Alive', sub: _vid.sub || '' }, tint: true, layout: 'grid' }) %>
+
+<%# The questions: tinted only when there is no tinted video section above them (the colours take turns); no Google markup here (Home and About have it); the button to all the questions only when there are more than shown. %>
+<%- include('partials/home/faq', { faqs: _faqs, sec: { heading: _faqSec.heading || 'Frequently Asked Questions', sub: '' }, faqTint: !_videos.length, faqSchema: false, faqMore: _faqTotal > _faqs.length }) %>
+
+<style>
+  .hiw { padding: 0 0 34px; }
+  .hiw .section-title { margin: 0 0 8px; }
+  .hiw-steps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .hiw-step {
+    display: flex; align-items: flex-start; gap: 14px; min-width: 0; padding: 14px 16px;
+    background: var(--bg-secondary, #f7f2ea); border: 1px solid var(--border-color); border-radius: 16px;
+  }
+  .hiw-num {
+    flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--color-charcoal, #1c1c1c); color: #fff; font: 700 1rem/1 var(--font-display);
+  }
+  .hiw-txt { display: block; min-width: 0; }
+  .hiw-txt b { display: block; font: 600 1.05rem/1.25 var(--font-display); color: var(--text-primary); overflow-wrap: anywhere; }
+  .hiw-txt span { display: block; margin-top: 3px; font: 400 .9rem/1.4 var(--font-body); color: var(--text-secondary); overflow-wrap: anywhere; }
+  .hiw-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 22px 0 0; }
+  .hiw-cta .btn { margin: 0; }
+  @media (max-width: 480px) {
+    .hiw { padding-bottom: 26px; }
+    .hiw-cta { gap: 8px; margin-top: 18px; }
+    .hiw-cta .btn { padding: 12px 16px; font-size: .9rem; }
+  }
+  @media (min-width: 900px) {
+    .hiw-steps { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
+    .hiw-step { flex-direction: column; gap: 12px; padding: 20px 16px 22px; transition: transform .2s ease, box-shadow .2s ease; }
+    .hiw-step:hover { transform: translateY(-3px); box-shadow: 0 10px 26px rgba(0, 0, 0, .10); }
+    .hiw-num { width: 40px; height: 40px; }
+    .hiw-txt b { font-size: 1.1rem; }
+    .hiw-txt span { margin-top: 6px; font-size: .92rem; }
+    .hiw-cta { margin-top: 28px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .hiw-step { transition: none; } .hiw-step:hover { transform: none; } }
+</style>
+
+<%- include('partials/footer') %>

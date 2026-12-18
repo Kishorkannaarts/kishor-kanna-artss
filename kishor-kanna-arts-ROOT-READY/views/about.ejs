@@ -5,8 +5,7 @@
 <section class="section">
   <div class="container">
     <%
-      const _pick = function (k, d) { return (settings[k] && String(settings[k]).trim()) || d; };
-      // Happy Customers is a real, counted number (or the one the artist typed); the box is left out until there is a true number
+      // Portraits Completed and Happy Customers are real, counted numbers (or the ones the artist typed); a box is left out until there is a true number
       const _proofA = homeConfig.getProofNumbers(settings, locals.realNumbers);
     %>
     <div class="artist-hero<%= settings.about_image_url ? '' : ' no-photo' %>">
@@ -18,7 +17,7 @@
         <p><%= settings.about_text %></p>
         <div class="about-stats">
           <% if (settings.about_years_experience) { %><div class="about-stat"><strong><%= settings.about_years_experience %>+</strong><span>Years Experience</span></div><% } %>
-          <div class="about-stat"><strong><%= _pick('stat_portraits', '1000') %>+</strong><span>Portraits Completed</span></div>
+          <% if (_proofA.portraits) { %><div class="about-stat"><strong><%= _proofA.portraits %></strong><span>Portraits Completed</span></div><% } %>
           <% if (_proofA.customers) { %><div class="about-stat"><strong><%= _proofA.customers %></strong><span>Happy Customers</span></div><% } %>
           <div class="about-stat"><strong>100%</strong><span>Handmade</span></div>
         </div>
