@@ -5,6 +5,7 @@ const originalsService = require('../services/originals');
 const courseAccess = require('../services/courses');
 const pricing = require('../services/pricing');
 const priceGuide = require('../services/price-guide');   // the Prices page: every style and size, add-ons and delivery, from the order form's own calculator
+const readyBy = require('../services/ready-by');   // "Ready to ship by about <date>": the Prices page and the art style pages say the same date as the order form
 const seoData = require('../services/seo-data');
 const gifts = require('../services/gifts');
 const styleExtras = require('../services/style-extras');
@@ -257,8 +258,8 @@ module.exports = function registerPublicRoutes(app) {
   // with the same functions and settings as the order form (services/price-guide.js), so it can never show a different number. A style or size
   // with no price yet is left out, and with no prices at all the page says so instead of showing an empty table.
   app.get('/prices', ah(async (req, res) => {
-    const [artTypes, services, sizes, cfg] = await Promise.all([db.getArtTypes(), getAllServices(), db.getSizes(), pricing.getConfig()]);
-    res.render('prices', { guide: priceGuide.build({ artTypes, services, sizes, cfg }, slugify) });
+    const [artTypes, services, sizes, cfg, readyNote] = await Promise.all([db.getArtTypes(), getAllServices(), db.getSizes(), pricing.getConfig(), readyBy.forPage(db)]);
+    res.render('prices', { guide: priceGuide.build({ artTypes, services, sizes, cfg }, slugify), readyNote });
   }));
 
   // The How It Works page: the order steps (the same words as the home page strip, edited in Admin > Homepage Content), a standing
@@ -422,8 +423,8 @@ module.exports = function registerPublicRoutes(app) {
     const key = String(name).trim().toLowerCase();
     const same = (c) => String(c || '').trim().toLowerCase() === key;
 
-    const [services, sizes, allArtworks, allPhotos, steps] = await Promise.all([
-      getAllServices(), db.getSizes(), db.find('artworks', {}, { created_at: -1 }), db.find('portfolio_items', {}, { created_at: -1 }), db.getHowItWorks()
+    const [services, sizes, allArtworks, allPhotos, steps, readyNote] = await Promise.all([
+      getAllServices(), db.getSizes(), db.find('artworks', {}, { created_at: -1 }), db.find('portfolio_items', {}, { created_at: -1 }), db.getHowItWorks(), readyBy.forPage(db)
     ]);
     // Extras that must never stop the page: if a lookup fails the section is simply left out.
     let faqs = [], occasionList = [];
@@ -449,7 +450,7 @@ module.exports = function registerPublicRoutes(app) {
 
     res.render('art-style', {
       style: { name, slug: slugify(name), description: service && service.description ? String(service.description).trim() : '', image: (service && service.image) || (cards[0] && cards[0].image) || '' },
-      priced, fromPrice, cards: cards.slice(0, shown), totalCards: cards.length,
+      priced, fromPrice, readyNote, cards: cards.slice(0, shown), totalCards: cards.length,
       others: artTypes.filter(t => t !== name).slice(0, 8).map(t => ({ name: t, slug: slugify(t) })),
       steps: (steps || []).slice(0, 4), orderHref: '/order?art_type=' + encodeURIComponent(name),
       faqs, giftLinks: styleExtras.occasionLinks(occasionList, db.normalize(allPhotos), name, slugify),
@@ -717,7 +718,13 @@ module.exports = function registerPublicRoutes(app) {
   }));
 
   app.get('/privacy-policy', (req, res) => res.render('privacy-policy'));
-  app.get('/shipping-policy', (req, res) => res.render('shipping-policy'));
+  // The shipping policy: its fixed words, plus how many days delivery takes in each country group when the owner has set them (Admin > Delivery &
+  // Extra Charges). A policy page must always open, so a delivery time that cannot be read is only left out.
+  app.get('/shipping-policy', ah(async (req, res) => {
+    let deliveryTimes = [];
+    try { deliveryTimes = pricing.deliveryTimes(await pricing.getConfig()); } catch (e) { deliveryTimes = []; }
+    res.render('shipping-policy', { deliveryTimes });
+  }));
   app.get('/refund-policy', (req, res) => res.render('refund-policy'));
   app.get('/cancellation-policy', (req, res) => res.render('cancellation-policy'));
   app.get('/terms', (req, res) => res.render('terms'));};
