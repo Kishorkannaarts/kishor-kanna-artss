@@ -1,5 +1,20 @@
+<%
+  // Options, all optional (with none, this is exactly the Home page's block):
+  //   faqTint: false    draws it on the plain page colour (for a page where the section above is already tinted)
+  //   faqSchema: false  leaves out the Google markup (Google wants a repeated question marked up on one page only; Home and About already do it)
+  //   faqMore: false    hides the "More Questions" button
+  var _faqTint = (typeof faqTint === 'undefined') ? true : !!faqTint;
+  var _faqSchema = (typeof faqSchema === 'undefined') ? true : !!faqSchema;
+  var _faqMore = (typeof faqMore === 'undefined') ? true : !!faqMore;
+%>
 <% if (typeof faqs !== 'undefined' && faqs.length) { %>
-<section class="section section-tint" id="faq">
+<style>
+  /* The boxes were always white, so in dark mode the questions (light text) were unreadable. They follow the page colours now; light mode looks as before. */
+  #faq .faq-home-item { background: var(--bg-primary); }
+  #faq .faq-home-item summary { color: var(--text-primary); }
+  [data-theme="dark"] #faq .faq-home-item { border: 1px solid var(--border-color); box-shadow: none; }
+</style>
+<section class="section<%= _faqTint ? ' section-tint' : '' %>" id="faq">
   <div class="container" style="max-width:760px;">
     <h2><%= sec.heading %></h2>
     <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
@@ -9,9 +24,10 @@
         <p><%= f.answer %></p>
       </details>
     <% }) %>
-    <p style="text-align:center; margin-top:20px;"><a class="btn btn-outline btn-sm" href="/about#faq">More Questions</a></p>
+    <% if (_faqMore) { %><p style="text-align:center; margin-top:20px;"><a class="btn btn-outline btn-sm" href="/about#faq">More Questions</a></p><% } %>
   </div>
 </section>
+<% if (_faqSchema) { %>
 <script type="application/ld+json">
 <%- safeJson({
   "@context": "https://schema.org",
@@ -19,4 +35,5 @@
   "mainEntity": faqs.map(function (f) { return { "@type": "Question", "name": f.question, "acceptedAnswer": { "@type": "Answer", "text": f.answer } }; })
 }) %>
 </script>
+<% } %>
 <% } %>
