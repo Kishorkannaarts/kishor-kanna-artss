@@ -1,0 +1,60 @@
+// The Prices page (/prices): every art style and size in one table, and what a frame, more people, express priority and delivery add.
+//
+// Nothing here is typed in, and nothing is worked out a second way. The art prices are read with the same functions the order form and the
+// server use (services/pricing.js -> public/js/pricing-core.js), from the same price list (Admin > Shop Categories & Sizes). The add-ons and
+// delivery come from the same settings (Admin > Delivery & Extra Charges) through the same calculator. So when a price changes in the admin,
+// this page, the art style pages and the order form change together, and this page can never show a number the order form does not.
+const pricing = require('./pricing');
+const core = pricing.core;
+
+// The same words as the order form's "Number of people in the portrait" list (a test keeps the two together).
+// One person is the price in the table itself, so only 2 and 3+ are listed.
+const PEOPLE = [['2', '2 people / couple'], ['3', '3+ people / family']];
+
+// A list of names with each one once (capital letters and stray spaces ignored, the first spelling kept), in the order given.
+// A list that is not a list gives nothing. An empty or odd entry can never show: only a style or size that has a price reaches the page.
+function unique(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).map(String).filter((name) => {
+    const k = name.trim().toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+// The art price the order form works from for this style and size, before any add-on: it is the same for 1 person or 3, with or without a
+// frame, for any country (those are added on top). 0 = no price set yet.
+const artPrice = (services, artType, size, cfg) => pricing.quote({ services, artType, size }, cfg).basePrice;
+
+// artTypes, sizes: the lists from Admin > Shop Categories & Sizes. services: the price list (getAllServices). cfg: the normalized delivery and
+// extra-charges settings (pricing.getConfig). slugify: turns a style name into its page address, the same function the style pages use.
+//
+// Returns the table (only sizes and styles that have a price: an empty row or column would only be noise), the cheapest price, and the add-ons and
+// delivery exactly as the calculator applies them.
+function build({ artTypes, services, sizes, cfg }, slugify) {
+  const allSizes = unique(sizes);
+  const rows = unique(artTypes)
+    .map((name) => ({ name, prices: allSizes.map((size) => artPrice(services, name, size, cfg)) }))
+    .filter((r) => r.prices.some((p) => p > 0));
+  const used = allSizes.map((size, i) => rows.some((r) => r.prices[i] > 0));
+  const prices = [].concat(...rows.map((r) => r.prices)).filter((p) => p > 0);
+
+  // Add-ons, asked of the real calculator with a price of 100 (so an extra of "35" is 35%, and a fee is the fee).
+  const pub = pricing.publicConfig(cfg);
+  const probe = (o) => core.calculate(Object.assign({ basePrice: 100, subjects: '1', frame: core.FRAME_NONE, country: '' }, o), pub);
+
+  return {
+    sizes: allSizes.filter((size, i) => used[i]),
+    styles: rows.map((r) => ({ name: r.name, slug: slugify(r.name), prices: r.prices.filter((p, i) => used[i]) })),
+    fromPrice: prices.length ? Math.min.apply(null, prices) : 0,
+    frame: cfg.frame.enabled ? { price: probe({ frame: core.FRAME_YES }).framePrice } : null,
+    people: PEOPLE.map(([k, label]) => ({ label, more: probe({ subjects: k }).subjectsExtra })),
+    customFee: probe({ customRequirements: true }).customFee,
+    expressFee: probe({ express: true }).expressFee,
+    delivery: cfg.zones.filter((z) => z.countries.length).map((z) => ({ name: z.name, charge: z.charge, countries: z.countries.slice() })),
+    rest: { name: cfg.rest.name, charge: cfg.rest.charge }
+  };
+}
+
+module.exports = { PEOPLE, build };
