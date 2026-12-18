@@ -65,8 +65,10 @@ function getFonts(settings) {
 
 // ---------- Defaults ----------
 const HOW_PAGE = '/how-it-works';
+const PRICES_PAGE = '/prices';
 const MORE_LINKS = [
   { label: 'How It Works', url: HOW_PAGE },
+  { label: 'Prices', url: PRICES_PAGE },
   { label: 'About Us', url: '/about' },
   { label: 'Blog', url: '/blog' },
   { label: 'Refer & Earn', url: '/refer-and-earn' },
@@ -90,7 +92,7 @@ function recommendedNav() {
     { type: 'dropdown', label: 'Learn', url: '', children: [{ label: 'Art Courses & Academy', url: '/courses' }, { label: 'Workshops', url: '/workshops' }] },
     { type: 'link', label: 'Our Journey', url: '/about', children: [] },
     { type: 'dropdown', label: 'More', url: '', children: [
-      { label: 'How It Works', url: HOW_PAGE }, { label: 'Track Order', url: '/track-order' }, { label: 'Contact', url: '/contact' },
+      { label: 'How It Works', url: HOW_PAGE }, { label: 'Prices', url: PRICES_PAGE }, { label: 'Track Order', url: '/track-order' }, { label: 'Contact', url: '/contact' },
       { label: 'About Us', url: '/about' }, { label: 'Blog', url: '/blog' }, { label: 'Refer & Earn', url: '/refer-and-earn' }, { label: 'Gallery', url: '/gallery' }
     ] }
   ];
@@ -230,11 +232,25 @@ function getNav(settings) {
     const more = nav.find(i => i.type === 'dropdown' && /^more$/i.test(i.label));      // (the saved menu was cleaned on the way in: labels and addresses are trimmed, a dropdown always has its list)
     if (more) more.children = [{ label: 'How It Works', url: HOW_PAGE }].concat(more.children);
   }
+  // The Prices page (/prices) is added the same way: right after How It Works in the "More" dropdown (or at the top when there is no such link),
+  // until the admin saves the menu in Admin > Site Layout (nav_prices_decided). Then the saved menu is used exactly as it is.
+  if (!(settings && String(settings.nav_prices_decided || '') === '1') && !hasPricesLink(nav)) {
+    const more = nav.find(i => i.type === 'dropdown' && /^more$/i.test(i.label));
+    if (more) {
+      const afterHow = more.children.findIndex(c => HOW_URL_RE.test(String(c.url || ''))) + 1;      // 0 when there is no How It Works link: the top
+      more.children.splice(afterHow, 0, { label: 'Prices', url: PRICES_PAGE });
+    }
+  }
   return nav;
 }
 const HOW_URL_RE = /^(?:https?:\/\/[^/]+)?\/how-it-works\/?(?:[?#].*)?$/i;
 function hasHowLink(nav) {
   const hit = u => HOW_URL_RE.test(String(u || ''));
+  return nav.some(i => hit(i.url) || (Array.isArray(i.children) && i.children.some(c => hit(c && c.url))));
+}
+const PRICES_URL_RE = /^(?:https?:\/\/[^/]+)?\/prices\/?(?:[?#].*)?$/i;
+function hasPricesLink(nav) {
+  const hit = u => PRICES_URL_RE.test(String(u || ''));
   return nav.some(i => hit(i.url) || (Array.isArray(i.children) && i.children.some(c => hit(c && c.url))));
 }
 const PORTFOLIO_PAGE = '/our-portfolio';
