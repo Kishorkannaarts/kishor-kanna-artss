@@ -9,7 +9,8 @@
     <div class="admin-topbar"><h1>FAQs</h1></div>
     <%- include('partials/page-help') %>
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-16px; margin-bottom:20px;">
-      Questions marked "Everywhere" show on your Home page, your About Us page and every art style page, in the order added below.
+      Questions marked "Everywhere" show on your Home page, your How It Works page, your About Us page and every art style page, in the order added below
+      (the Home and How It Works pages show the first 6; the About Us page shows all of them).
       A question you limit to one art style shows only on that style's page (for example, "How long does a charcoal portrait take?").
     </p>
 
@@ -62,7 +63,7 @@
       <div class="form-group">
         <label>Show on</label>
         <select name="art_type">
-          <option value="">Everywhere (Home, About and every art style page)</option>
+          <option value="">Everywhere (Home, How It Works, About and every art style page)</option>
           <% (artTypes || []).forEach(function (t) { %><option value="<%= t %>"><%= t %> page only</option><% }) %>
         </select>
       </div>

@@ -9,27 +9,50 @@
     <div class="admin-topbar"><h1>Videos</h1></div>
     <%- include('partials/page-help') %>
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Paste a YouTube / Instagram / Google Drive video link — no need to upload large video files.</p>
+    <% if (locals.saved) { %><div class="alert alert-success" role="status" style="margin-bottom:14px;">✔ Saved.</div><% } %>
+    <% if (locals.problem) { %><div class="alert alert-error" role="alert" style="margin-bottom:14px;">Please type a title and a full link that starts with https:// (up to 500 letters long).</div><% } %>
+    <p style="color:var(--muted); font-size:0.9rem;">Tick the pages where each video should show: the <a href="/how-it-works" target="_blank">How It Works page</a> (a grid of videos, opened from the "More" menu), the home page, and the Artist (About) page. Videos added before these boxes existed show on all three until you change them.
+      <% const _c = locals.counts || {}; %>
+      Showing now: <strong><%= _c.how || 0 %></strong> on How It Works, <strong><%= _c.home || 0 %></strong> on Home, <strong><%= _c.artist || 0 %></strong> on Artist.</p>
 
     <table style="margin-bottom:30px;">
-      <tr><th>Title</th><th>Link</th><th>Actions</th></tr>
+      <tr><th>Video</th><th>Shows on</th></tr>
       <% videos.forEach(v => { %>
         <tr>
-          <td><%= v.title %></td>
-          <td><a href="<%= v.video_url %>" target="_blank">Open link</a></td>
+          <td><%= v.title %><br><a href="<%= v.video_url %>" target="_blank" style="font-size:0.85rem;">Open link</a></td>
           <td>
-            <form action="/admin/videos/<%= v.id %>/delete" method="POST" data-confirm="Delete this video?">
-              <button class="btn btn-danger btn-sm" type="submit">Delete</button>
-            </form>
+            <div style="display:flex; flex-wrap:wrap; align-items:flex-start; gap:10px 16px;">
+              <form action="/admin/videos/<%= v.id %>/places" method="POST" style="display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px;">
+                <% places.forEach(p => { %>
+                  <label style="display:inline-flex; align-items:center; gap:6px; white-space:nowrap; cursor:pointer;"><input type="checkbox" name="show_on" value="<%= p %>" style="width:auto;"<%= v.places.includes(p) ? ' checked' : '' %>> <%= labels[p] %></label>
+                <% }) %>
+                <button class="btn btn-primary btn-sm" type="submit">Save</button>
+              </form>
+              <form action="/admin/videos/<%= v.id %>/delete" method="POST" data-confirm="Delete this video?">
+                <button class="btn btn-danger btn-sm" type="submit">Delete</button>
+              </form>
+            </div>
+            <% if (!v.places.length) { %><div style="color:var(--muted); font-size:0.85rem; margin-top:6px;">Hidden: not shown anywhere</div><% } %>
           </td>
         </tr>
       <% }) %>
-      <% if (videos.length === 0) { %><tr><td colspan="3">No videos yet.</td></tr><% } %>
+      <% if (videos.length === 0) { %><tr><td colspan="2">No videos yet.</td></tr><% } %>
     </table>
 
     <h2 style="font-size:1.1rem;">Add Video</h2>
     <form class="admin-form" action="/admin/videos/save" method="POST">
-      <div class="form-group"><label>Title</label><input type="text" name="title" required></div>
+      <div class="form-group"><label>Title</label><input type="text" name="title" required maxlength="120"></div>
       <div class="form-group"><label>Video URL</label><input type="url" name="video_url" required placeholder="https://youtube.com/..."></div>
+      <div class="form-group">
+        <label>Show on</label>
+        <input type="hidden" name="places_sent" value="1">
+        <div style="display:flex; flex-wrap:wrap; gap:8px 18px;">
+          <% places.forEach(p => { %>
+            <label style="display:inline-flex; align-items:center; gap:6px; margin:0; cursor:pointer;"><input type="checkbox" name="show_on" value="<%= p %>" style="width:auto; padding:0;"<%= p === 'how' ? ' checked' : '' %>> <%= labels[p] %></label>
+          <% }) %>
+        </div>
+        <p style="color:var(--muted); font-size:0.85rem; margin:6px 0 0;">Tip: tick the How It Works page for every video, and tick Home and Artist only for the few you want to show there.</p>
+      </div>
       <button class="btn btn-primary" type="submit">Save Video</button>
     </form>
   </div>
