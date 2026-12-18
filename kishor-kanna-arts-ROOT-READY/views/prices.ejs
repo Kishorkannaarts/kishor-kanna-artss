@@ -1,0 +1,136 @@
+<%
+  // The prices come ready from services/price-guide.js: the same price list, settings and calculator as the order form.
+  var _g = guide;
+  var _from = _g.fromPrice > 0 ? inr(_g.fromPrice) : '';
+  pageTitle = settings.seo_prices_title || 'Prices';
+  pageDescription = settings.seo_prices_description || ('Prices for every art style and size at ' + settings.site_name + (_from ? ', from ' + _from : '') + ', plus what a frame, extra people and delivery cost.');
+%>
+<%- include('partials/header') %>
+
+<div class="container" style="padding-top:18px;">
+  <% crumbs = [{ name: 'Home', url: '/' }, { name: 'Prices' }]; %>
+  <%- include('partials/breadcrumbs') %>
+</div>
+
+<section class="pg">
+  <div class="container">
+    <h1 class="section-title" style="text-align:center;">Prices</h1>
+    <% if (_g.styles.length) { %>
+    <p class="pg-lead">Prices are for 1 person, without a frame, before delivery. Choose a price to start your order with that style and size picked.</p>
+    <table class="pg-table pg-n<%= Math.min(_g.sizes.length, 4) %>">
+      <caption class="pg-sr">Price of each art style and size, for 1 person, without a frame, before delivery</caption>
+      <thead>
+        <tr>
+          <th scope="col">Art style</th>
+          <% _g.sizes.forEach(function (sz) { %><th scope="col"><%= sz %></th><% }) %>
+        </tr>
+      </thead>
+      <tbody>
+        <% _g.styles.forEach(function (st) { %>
+        <tr>
+          <th scope="row"><a href="/art/<%= st.slug %>"><%= st.name %></a></th>
+          <% _g.sizes.forEach(function (sz, i) { %>
+            <% if (st.prices[i] > 0) { %>
+          <td data-label="<%= sz %>"><a href="/order?art_type=<%= encodeURIComponent(st.name) %>&amp;size=<%= encodeURIComponent(sz) %>" aria-label="Order <%= st.name %>, size <%= sz %>, <%= inr(st.prices[i]) %>"><%= inr(st.prices[i]) %></a></td>
+            <% } else { %>
+          <td class="pg-na" data-label="<%= sz %>"><span aria-hidden="true">&mdash;</span><span class="pg-sr">Not available</span></td>
+            <% } %>
+          <% }) %>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <% } else { %>
+    <p class="pg-lead">Our price list is being updated. Tell us what you would like and we will send you a price.</p>
+    <% } %>
+
+    <div class="pg-extra">
+      <div class="pg-card">
+        <h2 class="pg-h2">Add-ons</h2>
+        <ul class="pg-list">
+          <% if (_g.frame) { %><li><span>Frame</span><b><%= _g.frame.price ? '+' + inr(_g.frame.price) : 'No extra charge' %></b></li><% } %>
+          <% _g.people.forEach(function (pp) { %><li><span><%= pp.label %></span><b><%= pp.more ? '+' + pp.more + '%' : 'Same price' %></b></li><% }) %>
+          <% if (_g.customFee) { %><li><span>Custom requirements</span><b>+<%= inr(_g.customFee) %></b></li><% } %>
+          <li><span>Express priority</span><b><%= _g.expressFee ? '+' + inr(_g.expressFee) : 'No extra charge' %></b></li>
+        </ul>
+        <p class="pg-note">Added to the price of your style and size. You always see your full total before you pay.</p>
+      </div>
+      <div class="pg-card">
+        <h2 class="pg-h2">Delivery</h2>
+        <ul class="pg-list">
+          <% _g.delivery.forEach(function (z) { %><li><span><%= z.name %></span><b><%= z.charge ? inr(z.charge) : 'Free' %></b></li><% }) %>
+          <li><span><%= _g.rest.name %></span><b><%= _g.rest.charge ? inr(_g.rest.charge) : 'Free' %></b></li>
+        </ul>
+        <% if (_g.delivery.length) { %>
+        <details class="pg-more">
+          <summary>Which countries are in each group?</summary>
+          <dl>
+            <% _g.delivery.forEach(function (z) { %><dt><%= z.name %></dt><dd><%= z.countries.join(', ') %></dd><% }) %>
+            <dt><%= _g.rest.name %></dt><dd>Every other country</dd>
+          </dl>
+        </details>
+        <% } %>
+        <p class="pg-note">Your delivery charge is shown on the order form before you pay. See our <a href="/shipping-policy">shipping policy</a>.</p>
+      </div>
+    </div>
+
+    <p class="pg-cta">
+      <a class="btn btn-primary" href="/order">Start your order</a>
+      <a class="btn btn-outline" href="/custom-artwork">Ask for a custom size</a>
+    </p>
+  </div>
+</section>
+
+<style>
+  .pg { padding: 0 0 34px; }
+  .pg .section-title { margin: 0 0 8px; }
+  .pg-lead { text-align: center; max-width: 640px; margin: 0 auto 18px; color: var(--text-secondary); line-height: 1.5; }
+  .pg-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .pg-table { width: 100%; max-width: 960px; margin: 0 auto; border-collapse: separate; border-spacing: 0; border: 1px solid var(--border-color); border-radius: 16px; overflow: hidden; background: var(--bg-secondary, #f7f2ea); }
+  .pg-table th, .pg-table td { padding: 12px 14px; text-align: center; border-top: 1px solid var(--border-color); }
+  .pg-table thead th { border-top: 0; font-size: .85rem; font-weight: 600; color: var(--text-secondary); }
+  .pg-table thead th:first-child { text-align: left; padding-left: 18px; }
+  .pg-table tbody th { text-align: left; font-weight: 600; padding-left: 18px; }
+  .pg-table a { color: inherit; text-decoration: none; }
+  .pg-table td a { display: block; padding: 4px 0; font-weight: 600; }
+  .pg-table a:hover, .pg-table a:focus-visible { color: var(--accent); outline: none; text-decoration: underline; text-underline-offset: 3px; }
+  .pg-na { color: var(--text-secondary); }
+  .pg-extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 960px; margin: 22px auto 0; }
+  .pg-card { min-width: 0; padding: 16px 18px; background: var(--bg-secondary, #f7f2ea); border: 1px solid var(--border-color); border-radius: 16px; }
+  .pg-h2 { margin: 0 0 6px; font-size: 1.15rem; }
+  .pg-list { list-style: none; margin: 0; padding: 0; }
+  .pg-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 9px 0; border-top: 1px solid var(--border-color); }
+  .pg-list li:first-child { border-top: 0; }
+  .pg-list span { min-width: 0; overflow-wrap: anywhere; }
+  .pg-list b { flex: none; text-align: right; }
+  .pg-note { margin: 8px 0 0; font-size: .85rem; line-height: 1.45; color: var(--text-secondary); }
+  .pg-note a { text-decoration: underline; text-underline-offset: 3px; color: inherit; }
+  .pg-more { margin: 6px 0 0; }
+  .pg-more summary { cursor: pointer; font-size: .9rem; font-weight: 600; color: var(--accent); }
+  .pg-more dl { margin: 6px 0 0; }
+  .pg-more dt { margin-top: 8px; font-weight: 600; font-size: .9rem; }
+  .pg-more dd { margin: 2px 0 0; font-size: .85rem; line-height: 1.45; color: var(--text-secondary); }
+  .pg-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 22px 0 0; }
+  .pg-cta .btn { margin: 0; }
+  @media (min-width: 720px) { .pg-extra { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; } }
+  @media (max-width: 719px) {
+    .pg-table, .pg-table tbody { display: block; border: 0; background: none; border-radius: 0; }
+    .pg-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .pg-table tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 10px; padding: 12px; background: var(--bg-secondary, #f7f2ea); border: 1px solid var(--border-color); border-radius: 14px; }
+    .pg-n1 tr { grid-template-columns: minmax(0, 1fr); }
+    .pg-n2 tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pg-n3 tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .pg-table tbody th { grid-column: 1 / -1; padding: 0 0 4px; border: 0; font-size: 1.05rem; }
+    .pg-table td { display: flex; flex-direction: column; align-items: stretch; padding: 0; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-primary); text-align: center; }
+    .pg-table td::before { content: attr(data-label); padding-top: 7px; color: var(--text-secondary); font-size: .75rem; line-height: 1; }
+    .pg-table td a { padding: 6px 2px 9px; font-size: .95rem; white-space: nowrap; }
+    .pg-table td.pg-na { display: none; }
+  }
+  @media (max-width: 480px) {
+    .pg { padding-bottom: 26px; }
+    .pg-cta { gap: 8px; margin-top: 18px; }
+    .pg-cta .btn { padding: 12px 16px; font-size: .9rem; }
+  }
+</style>
+
+<%- include('partials/footer') %>
