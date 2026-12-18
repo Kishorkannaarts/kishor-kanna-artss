@@ -11,7 +11,7 @@
     <% if (typeof notice !== 'undefined' && notice) { %><div class="alert alert-success" role="status"><%= notice %></div><% } %>
 
     <h2 style="font-size:1.1rem;">How long a portrait takes</h2>
-    <p style="color:var(--muted); font-size:0.9rem; margin-top:-6px;">The order form tells customers when their portrait will be ready to ship, and does not accept an earlier date. Every full week of portraits already waiting moves the date one week later. Express priority skips that wait. Custom work and originals are not held to this date.</p>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-6px;">The order form tells customers when their portrait will be ready to ship, and does not accept an earlier date. The same date is shown on your Prices page and on each art style page. Every full week of portraits already waiting moves the date one week later. Express priority skips that wait. Custom work and originals are not held to this date.</p>
     <form class="admin-form" action="/admin/calendar/lead-time" method="POST" style="margin-bottom:12px;">
       <div class="form-group"><label>Show a "ready by" date</label>
         <select name="enabled"><option value="1" <%= ready.enabled ? 'selected' : '' %>>On</option><option value="0" <%= ready.enabled ? '' : 'selected' %>>Off</option></select>
