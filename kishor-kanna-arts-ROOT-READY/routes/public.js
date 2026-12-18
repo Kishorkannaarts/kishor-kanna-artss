@@ -12,6 +12,7 @@ const mailer = require('../mailer');
 const referral = require('../referral');
 const refer = require('../services/refer');
 const reviewLink = require('../services/review-link');
+const videoPlaces = require('../services/video-places');   // which videos show on the How It Works, Home and Artist pages (ticked in Admin > Videos)
 const { GALLERY_PAGE_SIZE, ah, csrfCheck, slugify, getAllServices, withGridPrices, isSpamBot, memoryUpload, renderTemplate, uploadImage, videoEmbedUrl } = require('../services/helpers');
 const { chatLimiter, contactLimiter } = require('../services/limiters');
 
@@ -67,6 +68,7 @@ module.exports = function registerPublicRoutes(app) {
       { loc: '/order', priority: '0.8', changefreq: 'monthly' },
       { loc: '/custom-artwork', priority: '0.6', changefreq: 'monthly' },
       { loc: '/about', priority: '0.7', changefreq: 'monthly' },
+      { loc: '/how-it-works', priority: '0.6', changefreq: 'monthly' },
       { loc: '/blog', priority: '0.7', changefreq: 'weekly' },
       { loc: '/contact', priority: '0.6', changefreq: 'monthly' },
       { loc: '/refer-and-earn', priority: '0.5', changefreq: 'monthly' },
@@ -126,7 +128,7 @@ module.exports = function registerPublicRoutes(app) {
     ] = await Promise.all([
       db.find('artworks', { featured: true }, { created_at: -1 }, 8),
       db.find('testimonials', { approved: true }, { created_at: -1 }, 6),
-      db.find('videos', {}, { created_at: -1 }, 12),
+      db.find('videos', {}, { created_at: -1 }, 100),     // all of them (a few dozen at most): the ticks in Admin > Videos decide which 12 the home row shows
       getAllServices(),
       db.find('offers', { active: true }, { created_at: -1 }),
       db.find('blocks', {}, { created_at: 1 }),
@@ -174,7 +176,7 @@ module.exports = function registerPublicRoutes(app) {
       portfolioLink = '/our-portfolio';      // "See all" always opens the Portfolio page (every photo, still), never the Shop
     }
     const testimonials = db.normalize(testimonialsRaw).map(t => ({ ...t, embed_url: videoEmbedUrl(t.video_url) }));
-    const videos = db.normalize(videosRaw).map(v => ({ ...v, embed_url: videoEmbedUrl(v.video_url) }));
+    const videos = videoPlaces.forPlace(db.normalize(videosRaw), 'home', videoPlaces.HOME_LIMIT).map(v => ({ ...v, embed_url: videoEmbedUrl(v.video_url) }));
     const recentPostsNorm = db.normalize(recentPosts);
     const beforeAfter = db.normalize(beforeAfterRaw).filter(a => a.image && a.before_image);
     const galleryPhotos = db.normalize(galleryPhotosRaw);
@@ -247,6 +249,18 @@ module.exports = function registerPublicRoutes(app) {
     let students = { works: [], total: 0 };
     try { students = await courseAccess.homeStudents(res.locals.settings); } catch (e) { /* the student artwork section simply stays hidden */ }
     res.render('index', { academy, students, featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions: occasionCards, howItWorks, portfolioStrip, portfolioTotal, portfolioLink, referBanner });
+  }));
+
+  // The How It Works page: the order steps (the same words as the home page strip, edited in Admin > Homepage Content), a standing
+  // grid of the videos ticked "How It Works page" in Admin > Videos, and the first 6 questions marked "Everywhere" in Admin > FAQs (the same
+  // ones as the Home page). It never fails for lack of videos or questions, and a question list that cannot be read only leaves them out.
+  app.get('/how-it-works', ah(async (req, res) => {
+    const HOW_FAQ_LIMIT = 6;
+    const readFaqs = async () => { try { return await db.find('faqs', {}, { created_at: 1 }, 60); } catch (e) { return []; } };      // the questions are extra: if they cannot be read, the page still opens without them
+    const [steps, videosRaw, faqsRaw] = await Promise.all([db.getHowItWorks(), db.find('videos', {}, { created_at: -1 }, 100), readFaqs()]);
+    const videos = videoPlaces.forPlace(db.normalize(videosRaw), 'how', videoPlaces.HOW_LIMIT).map(v => ({ ...v, embed_url: videoEmbedUrl(v.video_url) }));
+    const everywhere = styleExtras.generalFaqs(db.normalize(faqsRaw));      // only the "Everywhere" ones, in the order added (a question for one art style belongs on that style's page)
+    res.render('how-it-works', { steps, videos, faqs: everywhere.slice(0, HOW_FAQ_LIMIT), faqTotal: everywhere.length });
   }));
 
   // The Portfolio page: a photo wall using the Portfolio photos (separate from the Shop photos). Price and size come from
@@ -492,8 +506,8 @@ module.exports = function registerPublicRoutes(app) {
     const studioPhotos = db.normalize(await db.find('studio_photos', {}, { created_at: 1 }));
     const awards = db.normalize(await db.find('awards', {}, { created_at: 1 }));
     const timeline = db.normalize(await db.find('timeline_milestones', {}, { created_at: 1 }));
-    const videos = db.normalize(await db.find('videos', {}, { created_at: -1 })).slice(0, 6)
-      .map(v => ({ ...v, embed_url: videoEmbedUrl(v.video_url) })).filter(v => v.embed_url);
+    const videos = videoPlaces.forPlace(db.normalize(await db.find('videos', {}, { created_at: -1 })), 'artist')
+      .map(v => ({ ...v, embed_url: videoEmbedUrl(v.video_url) })).filter(v => v.embed_url).slice(0, videoPlaces.ARTIST_LIMIT);
     // The "Leave a review" button of a delivered order (Track Order page, review email) carries a signed code for that order
     // (services/review-link.js). A good one shows the form for that order, with the name filled in; a wrong, old or damaged
     // one just shows the normal form. It never gives an error and never says why, so nobody can use it to look up orders.
