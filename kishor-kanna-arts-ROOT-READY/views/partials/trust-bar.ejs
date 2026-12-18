@@ -1,6 +1,7 @@
 <%
+  // The counted boxes (customers, rating) show the REAL number and stay out until there is one (services/proof-numbers.js)
   const _stats = (typeof siteLayout !== 'undefined')
-    ? siteLayout.getStats(locals.settings || {})
+    ? siteLayout.getStatsView(locals.settings || {}, locals.realNumbers)
     : [];
 %>
 <% if (_stats.length) { %>
