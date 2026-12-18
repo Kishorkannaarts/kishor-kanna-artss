@@ -73,6 +73,15 @@
     return { known: true, zone: rest.zone, charge: num(rest.charge) };
   }
 
+  // How long delivery takes to this country, in words ("2\u20134 days"), as the owner set it for the country's group; '' when none is set or no
+  // country is chosen. The group is found the way shippingFor finds it: the country's zone, else "rest of the world".
+  function deliveryDays(cfg, country) {
+    var c = key(country);
+    if (!c) return '';
+    var group = (cfg.countryMap && cfg.countryMap[c]) || cfg.rest;
+    return (group && group.days) || '';
+  }
+
   /*
    * input: {
    *   basePrice,        // number: art type + size price (or the fixed price of a ready-made original)
@@ -133,6 +142,6 @@
   return {
     FRAME_NONE: FRAME_NONE, FRAME_YES: FRAME_YES,
     num: num, normalizeFrame: normalizeFrame, findService: findService,
-    servicePrice: servicePrice, shippingFor: shippingFor, calculate: calculate
+    servicePrice: servicePrice, shippingFor: shippingFor, deliveryDays: deliveryDays, calculate: calculate
   };
 });
