@@ -71,7 +71,7 @@
         <% } %>
         <% if ((flow === 'Advance Payment Pending' || flow === 'Balance Payment Pending') && typeof waPay !== 'undefined' && waPay) { %>
           <%- include('partials/payment-whatsapp', { waPay: waPay }) %>
-          <div class="le-help" style="flex-basis:100%;">Waiting for the customer to pay <%= money(waPay.amountMinor) %>. You can send them <%= waPay.kind === 'details' ? 'the payment details' : 'a payment reminder' %> on WhatsApp.</div>
+          <div class="le-help" style="flex-basis:100%;">Waiting for the customer to pay <%= money(waPay.amountMinor) %>. You can send them <%= waPay.kind === 'details' ? 'the payment details' : 'a payment reminder' %> on WhatsApp. When they reply with the UTR, type it in under "Payment submissions" below.</div>
         <% } %>
         <% if (next.indexOf('Order Cancelled') !== -1) { %>
           <form method="POST" action="/admin/orders/cancel" data-confirm="Cancel this order? Any refund due will be worked out from the payments received.">
@@ -83,14 +83,23 @@
       <% if (flow === 'Fully Paid') { %><p class="le-help">Fully paid. Use Packing, Tracking and Delivered on the Orders page to finish.</p><% } %>
     </section>
 
-    <section class="le-card">
+    <section class="le-card" id="payment-submissions">
       <h2>Payment submissions</h2>
       <p class="le-help">Check your real bank statement or UPI app first. Never approve from the screenshot alone. Enter the amount you actually received.</p>
+      <% if (typeof canRecordUtr !== 'undefined' && canRecordUtr) { %>
+        <%# The customer paid from their own UPI app and replied on WhatsApp with the UTR: it is typed in here and then waits for the bank check, like a UTR sent from the website. %>
+        <form method="POST" action="/admin/orders/<%= order.id %>/flow/record-utr" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:10px 0;">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label>UTR number the customer sent you on WhatsApp<br><input type="text" name="utr" maxlength="40" required autocomplete="off" placeholder="for example 412345678901"></label>
+          <button class="btn btn-primary">Save UTR</button>
+          <span class="le-help" style="flex-basis:100%;margin:0;">The customer paid and replied with the UTR? Type it here. It then waits for your bank check below. Nothing is approved until you do that.</span>
+        </form>
+      <% } %>
       <% if (!payments.length) { %><p>No payment has been submitted yet.</p><% } %>
       <% payments.forEach(function (p) { %>
         <div style="border:1px solid var(--border,#ddd);border-radius:10px;padding:12px;margin-bottom:12px;">
           <p><b><%= p.stage === 'advance' ? 'Advance' : 'Balance' %></b> · asked <%= money(p.amount_due_minor) %> · UTR <b><%= p.utr %></b> · <b><%= p.status %></b></p>
-          <p class="le-help">Submitted <%= new Date(p.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) %></p>
+          <p class="le-help"><%= p.recorded_by ? 'UTR typed in by ' + p.recorded_by + ' from the customer\'s WhatsApp reply (no screenshot)' : 'Submitted' %> <%= new Date(p.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) %></p>
           <% if (p.screenshot_link) { %><p><a href="<%= p.screenshot_link %>" target="_blank" rel="noopener noreferrer">View screenshot (private link, expires in 10 minutes)</a></p><% } %>
           <% if (p.status === 'awaiting') { %>
             <form method="POST" action="/admin/orders/<%= order.id %>/flow/verify/<%= p._id %>" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:8px;">

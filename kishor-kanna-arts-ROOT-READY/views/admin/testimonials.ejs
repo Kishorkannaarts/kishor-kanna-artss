@@ -10,7 +10,7 @@
     <%- include('partials/page-help') %>
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-16px; margin-bottom:20px;">
       Approved reviews show on the live site. Pending ones stay hidden until you approve them.
-      Reviews submitted by a logged-in customer are marked Verified automatically — you can toggle it manually for any review.
+      A review sent from a delivered order's own "Leave a review" button (the Track Order page or the review email) is marked Verified automatically and shows its Order ID under the name. The same goes for a logged-in customer. You can switch Verified on or off for any review.
     </p>
 
     <table style="margin-bottom:30px;">
@@ -23,7 +23,7 @@
             <% } else { %><span style="color:var(--muted);">Text</span><% } %>
           </td>
           <td><%= '★'.repeat(t.rating) %><%= '☆'.repeat(5 - t.rating) %></td>
-          <td><%= t.name %></td>
+          <td><%= t.name %><% if (t.order_code) { %><div style="color:var(--muted); font-size:0.78rem; margin-top:2px; white-space:nowrap;">Order <%= t.order_code %></div><% } %></td>
           <td style="max-width:340px;"><%= t.message %></td>
           <td style="color:var(--muted); font-size:0.85rem;"><% const linked = t.artwork_id ? artworks.find(a => a.id === t.artwork_id) : null; %><%= linked ? linked.title : '—' %></td>
           <td><span class="badge <%= t.approved ? 'badge-ok' : 'badge-new' %>"><%= t.approved ? 'Approved' : 'Pending' %></span></td>

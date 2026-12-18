@@ -28,6 +28,7 @@
           <p><b>Order total:</b> <%= money(p.total) %> · <b>Verified so far:</b> <%= money(p.received) %></p>
           <p><b>Submitted:</b> <%= new Date(p.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) %></p>
         </div>
+        <% if (p.recorded_by) { %><p class="le-help">UTR typed in by <b><%= p.recorded_by %></b> from the customer's WhatsApp reply. There is no screenshot.</p><% } %>
         <% if (p.submitted_note) { %><p class="le-help">Customer note: <%= p.submitted_note %></p><% } %>
         <% if (p.screenshot_link) { %><p><a href="<%= p.screenshot_link %>" target="_blank" rel="noopener noreferrer">View screenshot (private link, expires in 10 minutes)</a></p><% } %>
 
