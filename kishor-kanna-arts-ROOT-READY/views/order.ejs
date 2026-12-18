@@ -342,6 +342,7 @@
                 <div class="rv-row" id="pv_express_row" style="display:none;"><dt>Priority</dt><dd>Express priority</dd></div>
                 <div class="rv-row"><dt>Preferred date</dt><dd id="pv_date"></dd></div>
                 <div class="rv-row" id="pv_ready_row" style="display:none;"><dt>Ready to ship</dt><dd id="pv_ready"></dd></div>
+                <div class="rv-row" id="pv_days_row" style="display:none;"><dt>Delivery time</dt><dd id="pv_days"></dd></div>
               </dl>
             </section>
 
@@ -377,7 +378,7 @@
   </div>
 </div>
 
-<script src="/public/js/pricing-core.js?v=1"></script>
+<script src="/public/js/pricing-core.js?v=2"></script>
 <script>
   <% if (success) { %>
   try { sessionStorage.removeItem('kka_order_draft'); } catch (e) {}
@@ -495,7 +496,9 @@
     updateSizeLabels();
     const r = calcNow();
     if (shipCountryLabel && countrySelect) shipCountryLabel.textContent = countrySelect.value;
-    if (shipChargeLabel) shipChargeLabel.textContent = r.shippingKnown ? ('delivery ' + (r.shippingCharge ? rupee(r.shippingCharge) : 'free') + ' (' + r.shippingZone + ')') : '';
+    // How long delivery takes to this country (set per country group in Admin; nothing is added when it is not set).
+    const shipDays = countrySelect ? KKAPricing.deliveryDays(PRICING_CFG, countrySelect.value) : '';
+    if (shipChargeLabel) shipChargeLabel.textContent = r.shippingKnown ? ('delivery ' + (r.shippingCharge ? rupee(r.shippingCharge) : 'free') + ' (' + r.shippingZone + ')' + (shipDays ? ', about ' + shipDays + ' after it ships' : '')) : '';
     const isCustomSize = sizeSelect.value.toLowerCase() === 'custom' && !IS_ORIGINAL;
     customNote.style.display = isCustomSize ? 'block' : 'none';
     if (!r.priceKnown) {
@@ -940,6 +943,9 @@
     const rule = dateRule();
     show('pv_ready_row', !!rule);
     if (rule) set('pv_ready', rule.custom ? 'We confirm the date together with your price.' : 'About ' + rule.label + '. Your artwork begins once your advance payment is approved.');
+    const pvDays = countrySelect ? KKAPricing.deliveryDays(PRICING_CFG, countrySelect.value) : '';
+    show('pv_days_row', !!pvDays);
+    if (pvDays) set('pv_days', 'About ' + pvDays + ' after it ships.');
 
     const notes = orderForm.notes.value.trim();
     show('pv_notes_row', !!notes); set('pv_notes', orderForm.notes.value);

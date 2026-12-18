@@ -2,6 +2,7 @@
   // The prices come ready from services/price-guide.js: the same price list, settings and calculator as the order form.
   var _g = guide;
   var _from = _g.fromPrice > 0 ? inr(_g.fromPrice) : '';
+  var _hasDays = _g.delivery.some(function (z) { return z.days; }) || !!_g.rest.days;      // the owner has set a delivery time for at least one group
   pageTitle = settings.seo_prices_title || 'Prices';
   pageDescription = settings.seo_prices_description || ('Prices for every art style and size at ' + settings.site_name + (_from ? ', from ' + _from : '') + ', plus what a frame, extra people and delivery cost.');
 %>
@@ -61,8 +62,8 @@
       <div class="pg-card">
         <h2 class="pg-h2">Delivery</h2>
         <ul class="pg-list">
-          <% _g.delivery.forEach(function (z) { %><li><span><%= z.name %></span><b><%= z.charge ? inr(z.charge) : 'Free' %></b></li><% }) %>
-          <li><span><%= _g.rest.name %></span><b><%= _g.rest.charge ? inr(_g.rest.charge) : 'Free' %></b></li>
+          <% _g.delivery.forEach(function (z) { %><li><span><%= z.name %><% if (z.days) { %><small class="pg-days"><%= z.days %></small><% } %></span><b><%= z.charge ? inr(z.charge) : 'Free' %></b></li><% }) %>
+          <li><span><%= _g.rest.name %><% if (_g.rest.days) { %><small class="pg-days"><%= _g.rest.days %></small><% } %></span><b><%= _g.rest.charge ? inr(_g.rest.charge) : 'Free' %></b></li>
         </ul>
         <% if (_g.delivery.length) { %>
         <details class="pg-more">
@@ -73,7 +74,7 @@
           </dl>
         </details>
         <% } %>
-        <p class="pg-note">Your delivery charge is shown on the order form before you pay. See our <a href="/shipping-policy">shipping policy</a>.</p>
+        <p class="pg-note">Your delivery charge is shown on the order form before you pay.<% if (_hasDays) { %> Delivery time counts from the day your portrait ships.<% } %> See our <a href="/shipping-policy">shipping policy</a>.</p>
       </div>
     </div>
 
@@ -108,6 +109,7 @@
   .pg-list li:first-child { border-top: 0; }
   .pg-list span { min-width: 0; overflow-wrap: anywhere; }
   .pg-list b { flex: none; text-align: right; }
+  .pg-days { display: block; margin-top: 1px; font-size: .8rem; line-height: 1.3; color: var(--text-secondary); }
   .pg-note { margin: 8px 0 0; font-size: .85rem; line-height: 1.45; color: var(--text-secondary); }
   .pg-note a { text-decoration: underline; text-underline-offset: 3px; color: inherit; }
   .pg-more { margin: 6px 0 0; }
