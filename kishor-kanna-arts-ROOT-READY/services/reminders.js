@@ -19,6 +19,7 @@ const orderflow = require('./orderflow');
 const trackLink = require('./track-link');
 const notifier = require('./notifier');
 const quoteLink = require('./quote-link');
+const reviewLink = require('./review-link');
 const { renderTemplate } = require('./helpers');
 const { renderEmailTemplate } = require('./email-links');
 
@@ -107,7 +108,7 @@ async function sendReviewInvites(now, settings, since) {
       const claim = await mdb.collection('orders').updateOne({ _id: raw._id, review_requested: { $ne: true }, auto_review_invite_at: { $exists: false } },
         { $set: { review_requested: true, auto_review_invite_at: new Date(now).toISOString() } });
       if (!claim || claim.modifiedCount !== 1) continue;
-      const reviewUrl = `${base}/about#leave-review`;
+      const reviewUrl = reviewLink.urlFor(order, base);   // signed for this order: the review comes back with the Verified tag
       const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, review_url: reviewUrl, site_name: settings.site_name };
       await notifier.sendEvent(order, 'review_invite', {
         siteName: settings.site_name, reviewUrl,

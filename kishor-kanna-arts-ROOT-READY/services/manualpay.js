@@ -26,10 +26,14 @@ function classifyAmount(verifiedMinor, dueMinor) {
   return verifiedMinor < dueMinor ? 'partial' : 'overpaid';
 }
 
+// A customer's submission always comes with a screenshot. When the artist types in a UTR the customer sent on WhatsApp (p.byAdmin is the
+// artist's name), there is no screenshot, and none is needed: the artist still checks the real bank credit before anything is approved, and the
+// UTR is locked the same way, so it can never be used twice.
 async function createSubmission(p, mdb) {
   const utr = normalizeUtr(p.utr);
   if (!UTR_RE.test(utr)) { const e = new Error('INVALID_UTR'); e.code = 'INVALID_UTR'; throw e; }
-  if (!p.screenshotUrl) { const e = new Error('SCREENSHOT_REQUIRED'); e.code = 'SCREENSHOT_REQUIRED'; throw e; }
+  const byAdmin = p.byAdmin ? String(p.byAdmin).trim().slice(0, 60) || 'admin' : '';
+  if (!p.screenshotUrl && !byAdmin) { const e = new Error('SCREENSHOT_REQUIRED'); e.code = 'SCREENSHOT_REQUIRED'; throw e; }
   const col = (await getMdb(mdb)).collection('manual_payments');
   const open = await col.findOne({ order_id: p.orderId, stage: p.stage, status: 'awaiting' });
   if (open) { const e = new Error('ALREADY_SUBMITTED'); e.code = 'ALREADY_SUBMITTED'; throw e; }
@@ -37,11 +41,12 @@ async function createSubmission(p, mdb) {
   const row = {
     _id: 'mp_' + crypto.randomBytes(8).toString('hex'),
     order_id: p.orderId, order_code: p.orderCode, stage: p.stage,
-    amount_due_minor: p.dueMinor, utr, utr_lock: utr, open_lock: `${p.orderId}:${p.stage}`, screenshot_url: p.screenshotUrl,
+    amount_due_minor: p.dueMinor, utr, utr_lock: utr, open_lock: `${p.orderId}:${p.stage}`, screenshot_url: p.screenshotUrl || '',
     submitted_note: String(p.note || '').slice(0, 300),
     status: 'awaiting', created_at: now,
-    history: [{ at: now, action: 'submitted', by: 'customer' }]
+    history: [byAdmin ? { at: now, action: 'recorded', by: byAdmin, note: 'UTR sent by the customer on WhatsApp' } : { at: now, action: 'submitted', by: 'customer' }]
   };
+  if (byAdmin) row.recorded_by = byAdmin;
   try { await col.insertOne(row); }
   catch (e) {
     if (e && e.code === 11000) {

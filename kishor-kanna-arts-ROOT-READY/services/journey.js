@@ -7,6 +7,7 @@
 // Why this exists: the old tracking page only looked at the legacy `status` field, which has no entry for
 // "Packing" or "Shipped", so those orders showed "0% complete". Reading the workflow state fixes that.
 const wf = require('./workflow');
+const reviewLink = require('./review-link');
 
 const STEPS = [
   { key: 'received',  label: 'Order Received' },
@@ -305,8 +306,9 @@ function buildJourney(order, opts) {
       step.action = { label: 'Review & approve', href: '#artwork-review', external: false };
     }
     // Once it is delivered: a review first (the website's own "Leave a review" form), then sharing a photo.
+    // The review button carries a signed code for THIS order (services/review-link.js), so the review is saved with the Verified tag.
     if (def.key === 'delivered' && state === 'done') {
-      step.action = { label: 'Leave a review', href: '/about#leave-review', external: false };
+      step.action = { label: 'Leave a review', href: reviewLink.hrefFor(o), external: false };
       step.action2 = { label: 'Share your photo', href: '/gallery', external: false };
     }
     return step;

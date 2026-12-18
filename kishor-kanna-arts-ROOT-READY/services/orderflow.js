@@ -132,7 +132,11 @@ async function dueFor(order, stage) {
 }
 
 // Customer submits UTR + (already uploaded) private screenshot id.
-async function submitPayment(order, stage, { utr, screenshotId, note }, ctx) {
+// byAdmin (the artist's name) is for a UTR the customer sent on WhatsApp and the artist types in: it is saved and checked exactly like a UTR the
+// customer typed on the website (same rules, same bank check), only without a screenshot and without a "we received your details" message,
+// because the customer has just been talking to the artist.
+async function submitPayment(order, stage, { utr, screenshotId, note, byAdmin }, ctx) {
+  const by = byAdmin ? (String(byAdmin).trim().slice(0, 60) || 'admin') : '';
   const flow = wf.deriveFlowStatus(order);
   if (!wf.canSubmitPayment(flow, stage, order.rejected_stage)) throw fail('NOT_ACCEPTING', 'This order is not waiting for that payment right now.');
   const due = await dueFor(order, stage);
@@ -144,21 +148,22 @@ async function submitPayment(order, stage, { utr, screenshotId, note }, ctx) {
     const a = await originals.availability(order);
     if (!a.ok) throw fail('ORIGINAL_UNAVAILABLE', `${originals.messageFor(a)} Please do not pay for this order. Contact us if you have already paid.`);
   }
-  const rec = await manualpay.createSubmission({ orderId: order.id, orderCode: order.order_code, stage, utr, screenshotUrl: screenshotId, dueMinor: due, note });
+  const rec = await manualpay.createSubmission({ orderId: order.id, orderCode: order.order_code, stage, utr, screenshotUrl: screenshotId, dueMinor: due, note, byAdmin: by });
   try {
     // Once a payment is waiting for the admin's bank check, the piece stays reserved until the admin decides (no end time).
     if (original) {
       const h = await originals.reserve(order, { indefinite: true });
       if (!h.ok) throw fail('ORIGINAL_UNAVAILABLE', `${originals.messageFor(h)} Please do not pay for this order. Contact us if you have already paid.`);
     }
-    await transition(order, stage === 'advance' ? 'Advance Payment Verification' : 'Balance Payment Verification', { by: 'customer', note: 'UTR submitted' });
+    await transition(order, stage === 'advance' ? 'Advance Payment Verification' : 'Balance Payment Verification',
+      by ? { by, note: 'UTR typed in by the artist (the customer sent it on WhatsApp)' } : { by: 'customer', note: 'UTR submitted' });
   } catch (e) {
     await manualpay.rejectPayment({ paymentId: rec._id, note: 'System: order state changed before this submission was recorded', admin: 'system' }).catch(() => {});
     // The order did not move on: put the hold back the way the order's real state needs it (see settleHoldAfterFailedSubmit).
     if (original) await settleHoldAfterFailedSubmit(order).catch(() => {});
     throw e;
   }
-  await notify(order, 'payment_submitted', { stage, amountMinor: due }, `pay_sub:${rec._id}`, ctx);
+  if (!by) await notify(order, 'payment_submitted', { stage, amountMinor: due }, `pay_sub:${rec._id}`, ctx);
   return rec;
 }
 
