@@ -40,6 +40,8 @@
       <section class="le-card">
         <h2>2. Numbers Bar <span class="le-sub">(30000+ Portraits Created, 5.0★ Customer Rating …)</span></h2>
         <p class="le-help">Type the big text in <strong>Value</strong> (e.g. <code>30000+</code>, <code>5.0★</code>, <code>Worldwide</code>) and the small text in <strong>Label</strong>. Values that start with a number count up when visitors scroll to them. Add up to 8 boxes. <strong>Only enter numbers that are true.</strong></p>
+        <% const _num = cfg.numbers || {}; %>
+        <p class="le-help">Rather not type a number? Choose <strong>Count my customers</strong> or <strong>Average of my reviews</strong> for a box and the website fills in the real number by itself. That box stays hidden until there is enough to be worth showing (<%= _num.minCustomers || 10 %> customers, <%= _num.minReviews || 3 %> reviews).</p>
         <div id="statsEditor"></div>
         <button type="button" class="btn btn-ghost btn-sm" id="addStat">+ Add Box</button>
       </section>
@@ -211,6 +213,33 @@
 
   // ---------- Numbers bar ----------
   var statsBox = document.getElementById('statsEditor');
+  var NUM = CFG.numbers || {};   // what the website has counted so far (see services/real-numbers.js)
+  var SOURCES = [['', 'I type the number'], ['customers', 'Count my customers'], ['rating', 'Average of my reviews']];
+  var AUTO_LABEL = { customers: 'Happy Customers', rating: 'Average Rating' };
+  // Where the number of a box comes from: typed by hand, or counted by the website.
+  function sourcePicker(s) {
+    var sel = h('select', { 'class': 'le-src', title: 'Where this number comes from', style: 'flex:1 1 190px' });
+    SOURCES.forEach(function (o) {
+      var op = h('option', { value: o[0], text: o[1] });
+      if ((s.auto || '') === o[0]) op.selected = true;
+      sel.appendChild(op);
+    });
+    sel.addEventListener('change', function () {
+      s.auto = sel.value;
+      if (s.auto && (!s.label || s.label === 'New Stat')) s.label = AUTO_LABEL[s.auto];
+      renderStats();
+    });
+    return sel;
+  }
+  // A counted box cannot be typed into: it shows the number the website would show now, or says how far it has to go.
+  function countedBox(s) {
+    var now = s.auto === 'customers' ? NUM.showingCustomers : NUM.showingRating;
+    var have = s.auto === 'customers' ? (NUM.total || 0) : (NUM.reviews || 0);
+    var need = s.auto === 'customers' ? (NUM.minCustomers || 10) : (NUM.minReviews || 3);
+    var i = h('input', { type: 'text', disabled: 'disabled', 'class': 'le-short', style: 'opacity:.7;cursor:not-allowed', placeholder: 'Hidden: ' + have + ' of ' + need, title: 'Counted by the website. It appears here and on your pages once there are ' + need + ' (so far ' + have + ').' });
+    i.value = now || '';
+    return i;
+  }
   function renderStats() {
     statsBox.innerHTML = '';
     if (!stats.length) statsBox.appendChild(empty('No boxes — the numbers bar is hidden on the website.'));
@@ -218,7 +247,8 @@
       statsBox.appendChild(h('div', { 'class': 'le-row' }, [
         h('div', { 'class': 'le-fields' }, [
           iconPicker(s.icon || 'none', function (v) { s.icon = v; }),
-          textInput(s.value, 'Value e.g. 30000+', 20, function (v) { s.value = v; }, 'le-short'),
+          sourcePicker(s),
+          s.auto ? countedBox(s) : textInput(s.value, 'Value e.g. 30000+', 20, function (v) { s.value = v; }, 'le-short'),
           textInput(s.label, 'Label e.g. Portraits Created', 40, function (v) { s.label = v; })
         ]),
         controls(stats, i, renderStats)
