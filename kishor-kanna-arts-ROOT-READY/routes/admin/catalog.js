@@ -191,17 +191,17 @@ module.exports = function registerAdminCatalogRoutes(app) {
 
   app.post('/admin/extra-charges/save', requireAdmin, csrfCheck, ah(async (req, res) => {
     const b = req.body;
-    // Zones arrive as parallel arrays: zone_name[], zone_charge[], zone_countries[]
+    // Zones arrive as parallel arrays: zone_name[], zone_charge[], zone_countries[], zone_min_days[], zone_max_days[] (every card sends all five, so they line up)
     const arr = v => (Array.isArray(v) ? v : (v === undefined ? [] : [v]));
-    const names = arr(b.zone_name), charges = arr(b.zone_charge), countries = arr(b.zone_countries);
-    const zones = names.map((name, i) => ({ name, charge: charges[i], countries: countries[i] })).filter(z => String(z.name || '').trim());
+    const names = arr(b.zone_name), charges = arr(b.zone_charge), countries = arr(b.zone_countries), minDays = arr(b.zone_min_days), maxDays = arr(b.zone_max_days);
+    const zones = names.map((name, i) => ({ name, charge: charges[i], countries: countries[i], minDays: minDays[i], maxDays: maxDays[i] })).filter(z => String(z.name || '').trim());
     await pricing.saveConfig({
       frame: { enabled: b.frame_enabled === '1', price: b.frame_price },
       subjects: { '1': 1, '2': b.subjects_2, '3': b.subjects_3 },
       customFee: b.custom_fee,
       expressFee: b.express_fee,
       zones,
-      rest: { name: b.rest_name, charge: b.rest_charge }
+      rest: { name: b.rest_name, charge: b.rest_charge, minDays: b.rest_min_days, maxDays: b.rest_max_days }
     });
     res.redirect('/admin/extra-charges?saved=1');
   }));
