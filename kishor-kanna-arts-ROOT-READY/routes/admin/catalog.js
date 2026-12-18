@@ -3,6 +3,7 @@ const cloudinaryTransform = require('../../cloudinary-transform');
 const db = require('../../db');
 const pricing = require('../../services/pricing');
 const audit = require('../../services/audit');
+const videoPlaces = require('../../services/video-places');   // which pages show each video (How It Works / Home / Artist)
 const { ah, csrfCheck, extractPrices, getAllServices, withGridPrices, memoryUpload, requireAdmin, uploadImage } = require('../../services/helpers');
 
 module.exports = function registerAdminCatalogRoutes(app) {
@@ -206,13 +207,26 @@ module.exports = function registerAdminCatalogRoutes(app) {
   }));
 
   // ---- Videos ----
+  // Each video has three tick-boxes: the pages that show it (the How It Works page, the home page, the Artist page).
+  // A video saved before the boxes existed shows everywhere until the boxes are saved for it (services/video-places.js).
   app.get('/admin/videos', requireAdmin, ah(async (req, res) => {
-    res.render('admin/videos', { videos: db.normalize(await db.find('videos', {}, { created_at: -1 })) });
+    const videos = db.normalize(await db.find('videos', {}, { created_at: -1 })).map(v => ({ ...v, places: videoPlaces.placesOf(v) }));
+    res.render('admin/videos', { videos, counts: videoPlaces.counts(videos), places: videoPlaces.PLACES, labels: videoPlaces.LABELS, saved: req.query.saved === '1', problem: req.query.problem === '1' });
   }));
 
   app.post('/admin/videos/save', requireAdmin, ah(async (req, res) => {
-    await db.insertOne('videos', { title: req.body.title, video_url: req.body.video_url });
-    res.redirect('/admin/videos');
+    const title = String(req.body.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const url = String(req.body.video_url || '').trim();
+    if (!title || url.length > 500 || !/^https?:\/\/\S+$/i.test(url)) return res.redirect('/admin/videos?problem=1');   // a title and a full link (not cut short, so never a broken one) are needed
+    // The boxes ticked on the form (none ticked = hidden for now). A form that did not send the boxes at all (an old page left open) puts the video on the How It Works page.
+    const show_on = req.body.places_sent ? videoPlaces.clean(req.body.show_on) : ['how'];
+    await db.insertOne('videos', { title, video_url: url, show_on });
+    res.redirect('/admin/videos?saved=1');
+  }));
+
+  app.post('/admin/videos/:id/places', requireAdmin, ah(async (req, res) => {
+    await db.updateById('videos', req.params.id, { show_on: videoPlaces.clean(req.body.show_on) });
+    res.redirect('/admin/videos?saved=1');
   }));
 
   app.post('/admin/videos/:id/delete', requireAdmin, ah(async (req, res) => {
