@@ -63,6 +63,9 @@
         Group countries into zones and set one delivery charge per zone. A country can be in only one zone. Any country you do not list is charged the "Rest of the world" amount, so every country on earth always has a delivery price. Delivery charges are never discounted by coupons.
         <strong><%= unassignedCount %></strong> countries currently use "Rest of the world".
       </p>
+      <p style="color:var(--muted); font-size:0.88rem; margin-top:-4px;">
+        Optional: say how many days delivery takes in each zone, counted from the day your parcel ships (for example 2 to 4). Customers see it next to the delivery charge on the order form, the Prices page and the shipping policy. Leave both boxes empty to show nothing.
+      </p>
 
       <div id="zones">
         <% cfg.zones.forEach(z => { %>
@@ -70,6 +73,10 @@
             <div style="display:flex; gap:12px; flex-wrap:wrap;">
               <div class="form-group" style="flex:2; min-width:200px;"><label>Zone name</label><input type="text" name="zone_name" value="<%= z.name %>" maxlength="80"></div>
               <div class="form-group" style="flex:1; min-width:140px;"><label>Delivery charge (₹)</label><input type="number" name="zone_charge" min="0" step="1" value="<%= z.charge %>"></div>
+            </div>
+            <div style="display:flex; gap:12px; flex-wrap:wrap;">
+              <div class="form-group" style="flex:1; min-width:140px;"><label>Delivery takes, from (days)</label><input type="number" name="zone_min_days" min="1" max="90" step="1" value="<%= z.minDays || '' %>" placeholder="e.g. 2"></div>
+              <div class="form-group" style="flex:1; min-width:140px;"><label>to (days)</label><input type="number" name="zone_max_days" min="1" max="90" step="1" value="<%= z.maxDays || '' %>" placeholder="e.g. 4"></div>
             </div>
             <div class="form-group" style="margin-bottom:6px;"><label>Countries in this zone (separate with commas)</label><textarea name="zone_countries" rows="3"><%= z.countries.join(', ') %></textarea></div>
             <button type="button" class="btn btn-danger btn-sm" data-remove=".zone-card">Remove zone</button>
@@ -82,6 +89,10 @@
         <div style="display:flex; gap:12px; flex-wrap:wrap;">
           <div class="form-group" style="flex:2; min-width:200px;"><label>Fallback zone name</label><input type="text" name="rest_name" value="<%= cfg.rest.name %>" maxlength="80"></div>
           <div class="form-group" style="flex:1; min-width:140px;"><label>Delivery charge (₹)</label><input type="number" name="rest_charge" min="0" step="1" value="<%= cfg.rest.charge %>"></div>
+        </div>
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+          <div class="form-group" style="flex:1; min-width:140px;"><label>Delivery takes, from (days)</label><input type="number" name="rest_min_days" min="1" max="90" step="1" value="<%= cfg.rest.minDays || '' %>" placeholder="e.g. 10"></div>
+          <div class="form-group" style="flex:1; min-width:140px;"><label>to (days)</label><input type="number" name="rest_max_days" min="1" max="90" step="1" value="<%= cfg.rest.maxDays || '' %>" placeholder="e.g. 15"></div>
         </div>
         <small style="color:var(--muted);">Used for every country that is not listed in a zone above.</small>
       </div>
@@ -98,6 +109,9 @@
     d.innerHTML = '<div style="display:flex; gap:12px; flex-wrap:wrap;">' +
       '<div class="form-group" style="flex:2; min-width:200px;"><label>Zone name</label><input type="text" name="zone_name" maxlength="80"></div>' +
       '<div class="form-group" style="flex:1; min-width:140px;"><label>Delivery charge (₹)</label><input type="number" name="zone_charge" min="0" step="1" value="0"></div></div>' +
+      '<div style="display:flex; gap:12px; flex-wrap:wrap;">' +
+      '<div class="form-group" style="flex:1; min-width:140px;"><label>Delivery takes, from (days)</label><input type="number" name="zone_min_days" min="1" max="90" step="1" placeholder="e.g. 2"></div>' +
+      '<div class="form-group" style="flex:1; min-width:140px;"><label>to (days)</label><input type="number" name="zone_max_days" min="1" max="90" step="1" placeholder="e.g. 4"></div></div>' +
       '<div class="form-group" style="margin-bottom:6px;"><label>Countries in this zone (separate with commas)</label><textarea name="zone_countries" rows="3"></textarea></div>' +
       '<button type="button" class="btn btn-danger btn-sm" data-remove=".zone-card">Remove zone</button>';
     document.getElementById('zones').appendChild(d);
