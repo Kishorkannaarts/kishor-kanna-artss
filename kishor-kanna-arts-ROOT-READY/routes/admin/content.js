@@ -5,10 +5,19 @@ const mailer = require('../../mailer');
 const gifts = require('../../services/gifts');
 const styleExtras = require('../../services/style-extras');
 const siteLayout = require('../../layout-config');
+const realNumbers = require('../../services/real-numbers');
+const proofNumbers = require('../../services/proof-numbers');
 const { ah, csrfCheck, getAllServices, memoryUpload, parseJsonField, requireAdmin, slugify, uploadImage, videoEmbedUrl, withGridPrices } = require('../../services/helpers');
 
 module.exports = function registerAdminContentRoutes(app) {
 
+  // What the website counted (customers from delivered orders, stars from approved reviews) and what visitors see, in plain sentences for the
+  // two admin pages that edit these numbers. Counts again first, so the artist never sees a number that is a minute old.
+  async function numbersStatus(settings) {
+    realNumbers.invalidate();
+    const real = await realNumbers.get();
+    return proofNumbers.describe(settings, real, homeConfig.getProofNumbers(settings, real));
+  }
 
   // ---- Testimonials ----
   app.get('/admin/testimonials', requireAdmin, ah(async (req, res) => {
@@ -29,16 +38,19 @@ module.exports = function registerAdminContentRoutes(app) {
       photo_url: photoUrl || null, video_url: validVideoUrl, verified: true,
       artwork_id: artwork_id || null
     });
+    realNumbers.invalidate();   // the average rating changed
     res.redirect('/admin/testimonials');
   }));
 
   app.post('/admin/testimonials/:id/approve', requireAdmin, ah(async (req, res) => {
     await db.updateById('testimonials', req.params.id, { approved: true });
+    realNumbers.invalidate();
     res.redirect('/admin/testimonials');
   }));
 
   app.post('/admin/testimonials/:id/unapprove', requireAdmin, ah(async (req, res) => {
     await db.updateById('testimonials', req.params.id, { approved: false });
+    realNumbers.invalidate();
     res.redirect('/admin/testimonials');
   }));
 
@@ -51,11 +63,13 @@ module.exports = function registerAdminContentRoutes(app) {
   app.post('/admin/testimonials/:id/update', requireAdmin, ah(async (req, res) => {
     const { name, message, rating, artwork_id } = req.body;
     await db.updateById('testimonials', req.params.id, { name, message, rating: parseInt(rating) || 5, artwork_id: artwork_id || null });
+    realNumbers.invalidate();
     res.redirect('/admin/testimonials');
   }));
 
   app.post('/admin/testimonials/:id/delete', requireAdmin, ah(async (req, res) => {
     await db.deleteById('testimonials', req.params.id);
+    realNumbers.invalidate();
     res.redirect('/admin/testimonials');
   }));
 
@@ -234,7 +248,9 @@ module.exports = function registerAdminContentRoutes(app) {
   }));
 
   // ---- Homepage Content ----
-  app.get('/admin/homepage-content', requireAdmin, (req, res) => res.render('admin/homepage-content'));
+  app.get('/admin/homepage-content', requireAdmin, ah(async (req, res) => {
+    res.render('admin/homepage-content', { numbers: await numbersStatus(res.locals.settings) });
+  }));
 
   // ---- Meet the Artist: photo, name/title, bio (Home + About pages) ----
   app.get('/admin/meet-artist', requireAdmin, (req, res) => {
@@ -268,11 +284,12 @@ module.exports = function registerAdminContentRoutes(app) {
     res.redirect('/admin/meet-artist?saved=1' + (uploadFailed ? '&upload=failed' : ''));
   }));
 
-  app.get('/admin/site-layout', requireAdmin, (req, res) => {
+  app.get('/admin/site-layout', requireAdmin, ah(async (req, res) => {
     res.render('admin/site-layout', {
       saved: req.query.saved === '1',
       reset: req.query.reset === '1',
       cfg: {
+        numbers: await numbersStatus(res.locals.settings),   // what the two counted boxes would show right now
         nav: res.locals.navItems,
         recommendedNav: siteLayout.recommendedNav(),
         stats: siteLayout.getStats(res.locals.settings),
@@ -283,7 +300,7 @@ module.exports = function registerAdminContentRoutes(app) {
         bodyFonts: Object.keys(siteLayout.BODY_FONTS)
       }
     });
-  });
+  }));
 
   app.post('/admin/site-layout/save', requireAdmin, ah(async (req, res) => {
     const b = req.body || {};
