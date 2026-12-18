@@ -1,10 +1,14 @@
 <% if (typeof testimonials !== 'undefined' && testimonials.length) {
-     const _proofR = homeConfig.getProofNumbers(settings); %>
+     const _proofR = homeConfig.getProofNumbers(settings, locals.realNumbers); %>
 <section class="section" id="reviews">
   <div class="container">
     <h2><%= sec.heading %></h2>
     <% if (sec.sub) { %><p class="sub"><%= sec.sub %></p><% } %>
-    <p class="review-summary"><span class="stars" aria-hidden="true">★★★★★</span><strong><%= _proofR.rating %>/5</strong> average rating from <strong><%= _proofR.customers %></strong> customers</p>
+    <% if (_proofR.rating) { %>
+      <p class="review-summary"><span class="stars" aria-hidden="true">★★★★★</span><strong><%= _proofR.rating %>/5</strong> average rating<% if (_proofR.customers) { %> from <strong><%= _proofR.customers %></strong> customers<% } %></p>
+    <% } else if (_proofR.customers) { %>
+      <p class="review-summary"><strong><%= _proofR.customers %></strong> happy customers</p>
+    <% } %>
   </div>
   <div class="reviews-marquee">
     <div class="reviews-track" id="reviewsTrack">
