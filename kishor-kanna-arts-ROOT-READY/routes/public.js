@@ -4,6 +4,7 @@ const db = require('../db');
 const originalsService = require('../services/originals');
 const courseAccess = require('../services/courses');
 const pricing = require('../services/pricing');
+const priceGuide = require('../services/price-guide');   // the Prices page: every style and size, add-ons and delivery, from the order form's own calculator
 const seoData = require('../services/seo-data');
 const gifts = require('../services/gifts');
 const styleExtras = require('../services/style-extras');
@@ -69,6 +70,7 @@ module.exports = function registerPublicRoutes(app) {
       { loc: '/custom-artwork', priority: '0.6', changefreq: 'monthly' },
       { loc: '/about', priority: '0.7', changefreq: 'monthly' },
       { loc: '/how-it-works', priority: '0.6', changefreq: 'monthly' },
+      { loc: '/prices', priority: '0.7', changefreq: 'weekly' },
       { loc: '/blog', priority: '0.7', changefreq: 'weekly' },
       { loc: '/contact', priority: '0.6', changefreq: 'monthly' },
       { loc: '/refer-and-earn', priority: '0.5', changefreq: 'monthly' },
@@ -249,6 +251,14 @@ module.exports = function registerPublicRoutes(app) {
     let students = { works: [], total: 0 };
     try { students = await courseAccess.homeStudents(res.locals.settings); } catch (e) { /* the student artwork section simply stays hidden */ }
     res.render('index', { academy, students, featured, testimonials, videos, services, offers, blocks, recentPosts: recentPostsNorm, beforeAfter, galleryPhotos, instagramPhotos, categoryPreviews, faqs, occasions: occasionCards, howItWorks, portfolioStrip, portfolioTotal, portfolioLink, referBanner });
+  }));
+
+  // The Prices page: every art style and size in one table, and what a frame, more people, express priority and delivery add. All of it is read
+  // with the same functions and settings as the order form (services/price-guide.js), so it can never show a different number. A style or size
+  // with no price yet is left out, and with no prices at all the page says so instead of showing an empty table.
+  app.get('/prices', ah(async (req, res) => {
+    const [artTypes, services, sizes, cfg] = await Promise.all([db.getArtTypes(), getAllServices(), db.getSizes(), pricing.getConfig()]);
+    res.render('prices', { guide: priceGuide.build({ artTypes, services, sizes, cfg }, slugify) });
   }));
 
   // The How It Works page: the order steps (the same words as the home page strip, edited in Admin > Homepage Content), a standing
