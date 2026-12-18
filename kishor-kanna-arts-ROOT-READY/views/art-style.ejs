@@ -20,7 +20,8 @@
     <div class="as-copy">
       <h1 class="section-title as-h1"><%= _name %></h1>
       <p class="as-intro"><%= _intro %></p>
-      <% if (_fromTxt) { %><p class="as-from">Prices start at <b><%= _fromTxt %></b></p><% } %>
+      <% if (_fromTxt) { %><p class="as-from">Prices start at <b><%= _fromTxt %></b></p>
+      <% if (typeof readyNote !== 'undefined' && readyNote) { %><p class="as-ready">Order today and it is ready to ship by about <b><%= readyNote.label %></b>.<% if (readyNote.expressLabel) { %> With Express priority: <b><%= readyNote.expressLabel %></b>.<% } %></p><% } %><% } %>
       <div class="as-actions">
         <a class="btn btn-primary" href="<%= orderHref %>">Order <%= _name %></a>
         <a class="btn as-ghost" href="/portfolio?category=<%= encodeURIComponent(_name) %>">See in the Shop</a>
@@ -136,6 +137,8 @@
   .as-h1 { text-align: left; margin: 0 0 8px; }
   .as-intro { margin: 0 0 10px; color: var(--text-secondary); line-height: 1.55; max-width: 60ch; }
   .as-from { margin: 0 0 14px; }
+  .as-ready { margin: -8px 0 14px; font-size: .95rem; line-height: 1.4; color: var(--text-secondary); }
+  .as-ready b { white-space: nowrap; }
   .as-actions { display: flex; flex-wrap: wrap; gap: 10px; }
   .as-actions .btn { text-align: center; }
   .as-ghost { background: transparent; color: var(--text-primary, inherit); border: 1px solid var(--border-color); }
