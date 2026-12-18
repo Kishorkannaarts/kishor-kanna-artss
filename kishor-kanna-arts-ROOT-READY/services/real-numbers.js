@@ -1,5 +1,6 @@
-// Counts the two real numbers (see services/proof-numbers.js for what is shown and why):
+// Counts the three real numbers (see services/proof-numbers.js for what is shown and why):
 //   customers = DIFFERENT customers whose order was delivered on this website
+//   portraits = orders delivered on this website (one order is one portrait; a customer who orders twice has two portraits)
 //   rating    = average stars of the reviews the artist has approved
 // It is asked on every page, so the answer is kept for a minute and the database is asked at most once in that time. It never throws:
 // if the database is busy the last good answer is used (or "nothing counted yet", which simply shows no number).
@@ -9,7 +10,7 @@ const reviewShare = require('./review-share');
 
 const TTL_MS = 60 * 1000;     // the answer is reused for this long
 const RETRY_MS = 15 * 1000;   // after a database problem, wait this long before asking again
-const NOTHING = Object.freeze({ customers: 0, rating: null });
+const NOTHING = Object.freeze({ customers: 0, portraits: 0, rating: null });
 
 // Average stars of the rows given. Only real stars (1 to 5) count; anything else (empty, text, 0, 9) is left out, so one typing mistake in the
 // admin cannot move the average. The average is CUT to one decimal, never rounded up: 4.96 shows as 4.9, so the website never claims more than it has.
@@ -53,11 +54,16 @@ function countCustomers(orders) {
   return people.size + alone;
 }
 
+// How many portraits have been delivered: every delivered order is one (an order that was cancelled after it was marked is not).
+function countPortraits(orders) {
+  return (Array.isArray(orders) ? orders : []).filter((o) => reviewShare.isDelivered(o)).length;
+}
+
 // One look at the database. `db` is the project's db.js.
 async function compute(db) {
   const reviews = await db.find('testimonials', { approved: true }, { _id: 1 }, 0, { rating: 1 });   // _id order: no sorting work for the database
   const orders = await db.find('orders', { $or: [{ status: 'Delivered' }, { flow_status: 'Delivered' }] }, { _id: 1 }, 0, { status: 1, flow_status: 1, phone: 1, email: 1 });
-  return { customers: countCustomers(orders), rating: ratingStats(reviews) };
+  return { customers: countCustomers(orders), portraits: countPortraits(orders), rating: ratingStats(reviews) };
 }
 
 let cache = null;        // { at, value } - the last good answer
@@ -90,4 +96,4 @@ async function get() {
 function invalidate() { generation += 1; if (cache) cache.at = 0; failedAt = 0; }
 function reset() { cache = null; pending = null; failedAt = 0; generation = 0; }
 
-module.exports = { TTL_MS, RETRY_MS, NOTHING, ratingStats, keysOf, countCustomers, compute, get, invalidate, reset };
+module.exports = { TTL_MS, RETRY_MS, NOTHING, ratingStats, keysOf, countCustomers, countPortraits, compute, get, invalidate, reset };

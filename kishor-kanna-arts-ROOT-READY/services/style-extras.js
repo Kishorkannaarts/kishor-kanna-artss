@@ -21,7 +21,7 @@ const isGeneral = (f) => !!f && !String(f.art_type == null ? '' : f.art_type).tr
 
 // Home and About show only the "Everywhere" questions, so a question written for one style never appears out of place.
 function generalFaqs(list, max) {
-  const out = (Array.isArray(list) ? list : []).filter(f => f && f.question && f.answer && isGeneral(f));
+  const out = (Array.isArray(list) ? list : []).filter(f => f && String(f.question || '').trim() && String(f.answer || '').trim() && isGeneral(f));     // a question or answer of only spaces is left out, as on the style pages
   return max > 0 ? out.slice(0, max) : out;
 }
 
