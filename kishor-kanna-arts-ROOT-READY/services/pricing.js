@@ -22,6 +22,32 @@ const DEFAULT_CONFIG = {
 
 const SETTING_KEY = 'pricing_config';
 
+// How many days delivery takes in a zone is optional, so every page can leave it out when the owner has not set it.
+const MAX_DELIVERY_DAYS = 90;
+
+// A number of days as it was typed in Admin: a whole number from 1 to 90, or 0 when it is not one (empty, a word, a decimal, a list).
+function dayCount(v) {
+  const n = typeof v === 'number' ? v : (typeof v === 'string' && /^\s*\d+\s*$/.test(v) ? parseInt(v, 10) : NaN);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_DELIVERY_DAYS ? n : 0;
+}
+
+// The "from" and "to" days of a zone, cleaned: one number alone means the same for both, the smaller comes first, and nothing usable means
+// the zone has no delivery time at all (the two keys are then simply absent, so a zone without one looks exactly as it always did).
+function cleanDays(min, max) {
+  let a = dayCount(min), b = dayCount(max);
+  if (!a && !b) return {};
+  if (!a) a = b;
+  if (!b) b = a;
+  return a <= b ? { minDays: a, maxDays: b } : { minDays: b, maxDays: a };
+}
+
+// "2\u20134 days", "3 days", "1 day": a zone's delivery time in words, or '' when it has none. Every page that shows delivery time uses this one.
+function daysText(min, max) {
+  if (!min || !max) return '';
+  if (min === max) return min + (min === 1 ? ' day' : ' days');
+  return min + '\u2013' + max + ' days';
+}
+
 function money(v, fallback) {
   const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.]/g, ''));
   return isFinite(n) && n >= 0 ? Math.round(n) : fallback;
@@ -37,7 +63,7 @@ function normalizeConfig(raw) {
     customFee: money(r.customFee, d.customFee),
     expressFee: money(r.expressFee, d.expressFee),
     zones: [],
-    rest: { name: String((r.rest && r.rest.name) || d.rest.name).trim().slice(0, 80) || d.rest.name, charge: money(r.rest && r.rest.charge, d.rest.charge) }
+    rest: Object.assign({ name: String((r.rest && r.rest.name) || d.rest.name).trim().slice(0, 80) || d.rest.name, charge: money(r.rest && r.rest.charge, d.rest.charge) }, cleanDays(r.rest && r.rest.minDays, r.rest && r.rest.maxDays))
   };
   ['1', '2', '3'].forEach(k => {
     const m = parseFloat(r.subjects && r.subjects[k]);
@@ -56,7 +82,7 @@ function normalizeConfig(raw) {
       // A country can live in only one zone — first zone wins.
       if (canon && !seen.has(canon)) { seen.add(canon); countries.push(canon); }
     });
-    cfg.zones.push({ name, charge: money(z.charge, 0), countries });
+    cfg.zones.push(Object.assign({ name, charge: money(z.charge, 0), countries }, cleanDays(z.minDays, z.maxDays)));
   });
   return cfg;
 }
@@ -77,11 +103,28 @@ async function saveConfig(cfg) {
 // The slim version sent to the browser: a lookup table instead of zone lists.
 function publicConfig(cfg) {
   const countryMap = {};
-  cfg.zones.forEach(z => z.countries.forEach(c => { countryMap[c.toLowerCase()] = { zone: z.name, charge: z.charge }; }));
+  cfg.zones.forEach(z => {
+    const days = daysText(z.minDays, z.maxDays);
+    z.countries.forEach(c => { countryMap[c.toLowerCase()] = Object.assign({ zone: z.name, charge: z.charge }, days ? { days } : {}); });
+  });
+  const restDays = daysText(cfg.rest.minDays, cfg.rest.maxDays);
   return {
     frame: cfg.frame, subjects: cfg.subjects, customFee: cfg.customFee, expressFee: cfg.expressFee,
-    countryMap, rest: { zone: cfg.rest.name, charge: cfg.rest.charge }
+    countryMap, rest: Object.assign({ zone: cfg.rest.name, charge: cfg.rest.charge }, restDays ? { days: restDays } : {})
   };
+}
+
+// Every group that has a delivery time, for a page that lists them (the shipping policy): [{ name: 'India', days: '2\u20134 days' }, ...] in the order of
+// Admin > Delivery & Extra Charges, "rest of the world" last. A group with no countries is left out (nobody is in it).
+function deliveryTimes(cfg) {
+  const out = [];
+  cfg.zones.forEach(z => {
+    const days = daysText(z.minDays, z.maxDays);
+    if (z.countries.length && days) out.push({ name: z.name, days });
+  });
+  const restDays = daysText(cfg.rest.minDays, cfg.rest.maxDays);
+  if (restDays) out.push({ name: cfg.rest.name, days: restDays });
+  return out;
 }
 
 // Server-side price for an order: looks up the art-type service itself, so
@@ -103,4 +146,4 @@ function unpricedArtTypes(artTypes, sizes, services) {
   });
 }
 
-module.exports = { DEFAULT_CONFIG, normalizeConfig, getConfig, saveConfig, publicConfig, quote, unpricedArtTypes, COUNTRIES, core };
+module.exports = { DEFAULT_CONFIG, normalizeConfig, getConfig, saveConfig, publicConfig, daysText, deliveryTimes, quote, unpricedArtTypes, COUNTRIES, core };

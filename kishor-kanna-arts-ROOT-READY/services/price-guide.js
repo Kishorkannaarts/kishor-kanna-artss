@@ -27,6 +27,9 @@ function unique(list) {
 // frame, for any country (those are added on top). 0 = no price set yet.
 const artPrice = (services, artType, size, cfg) => pricing.quote({ services, artType, size }, cfg).basePrice;
 
+// A delivery group's time in words, added to its row only when the owner has set one (a group without one looks exactly as before).
+const withDays = (row, group) => { const days = pricing.daysText(group.minDays, group.maxDays); return days ? Object.assign(row, { days }) : row; };
+
 // artTypes, sizes: the lists from Admin > Shop Categories & Sizes. services: the price list (getAllServices). cfg: the normalized delivery and
 // extra-charges settings (pricing.getConfig). slugify: turns a style name into its page address, the same function the style pages use.
 //
@@ -52,8 +55,8 @@ function build({ artTypes, services, sizes, cfg }, slugify) {
     people: PEOPLE.map(([k, label]) => ({ label, more: probe({ subjects: k }).subjectsExtra })),
     customFee: probe({ customRequirements: true }).customFee,
     expressFee: probe({ express: true }).expressFee,
-    delivery: cfg.zones.filter((z) => z.countries.length).map((z) => ({ name: z.name, charge: z.charge, countries: z.countries.slice() })),
-    rest: { name: cfg.rest.name, charge: cfg.rest.charge }
+    delivery: cfg.zones.filter((z) => z.countries.length).map((z) => withDays({ name: z.name, charge: z.charge, countries: z.countries.slice() }, z)),
+    rest: withDays({ name: cfg.rest.name, charge: cfg.rest.charge }, cfg.rest)
   };
 }
 

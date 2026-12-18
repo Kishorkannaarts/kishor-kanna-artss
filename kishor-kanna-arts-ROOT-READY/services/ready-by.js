@@ -93,6 +93,15 @@ async function forForm(db, nowMs) {
   }
 }
 
+// What a page that is not the order form may say (the Prices page, an art style page): the ordinary date, and the Express date only when Express
+// really is sooner. It comes from the very same forForm() as the order form, so the pages can never give a different date. Only the two dates leave
+// here, never how many portraits are waiting. null when the date is switched off or could not be worked out: the page then leaves the line out.
+async function forPage(db, nowMs) {
+  const rb = await forForm(db, nowMs);
+  if (!rb) return null;
+  return { label: rb.normal.label, expressLabel: rb.express.date < rb.normal.date ? rb.express.label : '' };
+}
+
 // A chosen delivery date earlier than we can finish? Returns the message to show, or '' when it is fine (or nothing to check).
 function tooEarlyMessage(chosen, readyBy, express) {
   if (!readyBy || !readyBy.enabled || typeof chosen !== 'string' || !YMD.test(chosen)) return '';
@@ -103,4 +112,4 @@ function tooEarlyMessage(chosen, readyBy, express) {
   return msg + ' Please choose a later date' + (express ? '.' : ', or leave the date empty.');
 }
 
-module.exports = { DEFAULTS, settingsFrom, wholeNumber, estimate, label, addDays, istToday, forForm, tooEarlyMessage, clearCache, DONE_STATUS, CACHE_MS };
+module.exports = { DEFAULTS, settingsFrom, wholeNumber, estimate, label, addDays, istToday, forForm, forPage, tooEarlyMessage, clearCache, DONE_STATUS, CACHE_MS };
