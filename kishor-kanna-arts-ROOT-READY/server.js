@@ -10,6 +10,7 @@ const helmet = require('helmet');
 const db = require('./db');
 const siteLayout = require('./layout-config');
 const homeConfig = require('./home-config');
+const realNumbers = require('./services/real-numbers');   // customers and star rating counted from real orders and reviews
 const { priceForSize, FACE_LABELS } = require('./services/helpers');
 const csrf = require('./services/csrf');
 const traffic = require('./services/traffic');
@@ -177,6 +178,8 @@ app.use(async (req, res, next) => {
     // them here keeps each value inside its own page. tests/audit-fixes.test.js checks this list against every template.
     PAGE_VARS.forEach((k) => { res.locals[k] = undefined; });
     res.locals.settings = siteLayout.applyTheme(await db.getAllSettings());   // old default colours -> the Black & Gold brand colours
+    // The real customer count and star rating (kept for a minute; never throws), so every page shows the same true numbers.
+    res.locals.realNumbers = await realNumbers.get();
     // Admin-editable header menu + fonts (Admin > Site Layout).
     res.locals.navItems = siteLayout.getNav(res.locals.settings);
     res.locals.fontCfg = siteLayout.getFonts(res.locals.settings);

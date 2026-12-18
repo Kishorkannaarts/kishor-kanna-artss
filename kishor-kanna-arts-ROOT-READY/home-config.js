@@ -12,6 +12,7 @@
 // design) are used.
 
 const L = require('./layout-config');
+const proofNumbers = require('./services/proof-numbers');   // the real customer count and star rating (see getProofNumbers)
 const refer = require('./services/refer');   // the Refer & Earn banner's heading is the same line the Refer & Earn page uses
 
 // ---------- Built-in homepage sections (default order) ----------
@@ -362,22 +363,24 @@ function getFooter(settings) {
   return saved && typeof saved === 'object' && !Array.isArray(saved) ? sanitizeFooter(saved) : defaultFooter();
 }
 
-// ---------- Social-proof numbers (hero line + reviews line) ----------
-// Reads the SAME numbers the admin typed in the numbers bar, so the hero never
-// says "500+ customers" while the bar says "30000+".
-function getProofNumbers(settings) {
+// ---------- Social-proof numbers (reviews line, About page, artwork page) ----------
+// Reads the SAME numbers the visitor sees in the numbers bar, so a page never says "500+ customers" while the bar says "30000+".
+// `real` is what the website counted (res.locals.realNumbers, services/real-numbers.js). A number nobody typed and the website cannot
+// back up yet is '' - the page leaves that sentence out instead of showing a sample.
+function getProofNumbers(settings, real) {
   const s = settings || {};
-  const stats = L.getStats(s);
+  const stats = L.getStatsView(s, real);
   let rating = '', customers = '';
   stats.forEach(st => {
     const label = String(st.label || '').toLowerCase();
     if (!rating && /rating/.test(label)) {
       const m = /(\d+(?:\.\d+)?)/.exec(st.value || ''); if (m) rating = m[1];
     }
-    if (!customers && /customer/.test(label)) customers = String(st.value || '').trim();
+    // "Customer Rating" is the rating box, not the customers box
+    if (!customers && /customer/.test(label) && !/rating|review|star/.test(label)) customers = String(st.value || '').trim();
   });
-  const pick = (k, d) => (s[k] && String(s[k]).trim()) || d;
-  return { rating: rating || pick('stat_rating', '4.9'), customers: customers || (pick('stat_customers', '500') + '+') };
+  const shown = proofNumbers.resolve(s, real);
+  return { rating: rating || (shown.rating ? shown.rating.text : ''), customers: customers || (shown.customers ? shown.customers.text : '') };
 }
 
 module.exports = {

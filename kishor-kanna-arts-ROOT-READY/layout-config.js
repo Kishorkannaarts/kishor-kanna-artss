@@ -1,6 +1,8 @@
 // layout-config.js — site layout helpers: icons, fonts, header menu, trust stats, promise strip.
 // Rebuilt as a working replacement; defaults can be edited in Admin > Site Layout.
 
+const proofNumbers = require('./services/proof-numbers');   // the real customer count and star rating (no database in it)
+
 const ICONS = {
   palette: '<path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.1 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4c0-4.4-4-7.4-9-7.4z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15.5" cy="7" r="1"/>',
   camera: '<path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/>',
@@ -91,12 +93,12 @@ function recommendedNav() {
     ] }
   ];
 }
-function defaultStats(settings) {
-  const s = settings || {};
-  const pick = (k, d) => (s[k] && String(s[k]).trim()) || d;
+// The two counted boxes carry `auto`: their number is NOT written here. The website fills in the real figure when the page is shown
+// (services/proof-numbers.js), and the box is left out until there is a true number to show. No sample "500+" or "4.9" any more.
+function defaultStats() {
   return [
-    { icon: 'users', value: pick('stat_customers', '500') + '+', label: 'Happy Customers' },
-    { icon: 'star', value: pick('stat_rating', '4.9'), label: 'Average Rating' },
+    { icon: 'users', auto: 'customers', value: '', label: 'Happy Customers' },
+    { icon: 'star', auto: 'rating', value: '', label: 'Average Rating' },
     { icon: 'palette', value: '100%', label: 'Hand-drawn' },
     { icon: 'truck', value: 'Worldwide', label: 'Delivery' }
   ];
@@ -137,11 +139,16 @@ function sanitizeNav(list) {
   });
   return out;
 }
+// A box can fill its own number from real data: auto 'customers' (customers counted from delivered orders) or 'rating' (average of approved reviews).
+const AUTO_LABELS = { customers: 'Happy Customers', rating: 'Average Rating' };
 function sanitizeStats(list) {
   const out = [];
   (Array.isArray(list) ? list : []).slice(0, 6).forEach(it => {
     if (!it || typeof it !== 'object') return;
-    const value = cleanText(it.value, 20), label = cleanText(it.label, 40);
+    const auto = Object.prototype.hasOwnProperty.call(AUTO_LABELS, it.auto) ? it.auto : '';
+    const label = cleanText(it.label, 40) || (auto ? AUTO_LABELS[auto] : '');
+    if (auto) { out.push({ icon: cleanIcon(it.icon), auto, value: '', label }); return; }   // a counted box has no number of its own, whatever was typed
+    const value = cleanText(it.value, 20);
     if (!value && !label) return;
     out.push({ icon: cleanIcon(it.icon), value, label });
   });
@@ -221,6 +228,18 @@ function hasPortfolioLink(nav) {
   return nav.some(i => hit(i.url) || (Array.isArray(i.children) && i.children.some(c => hit(c && c.url))));
 }
 function getStats(settings) { return readList(settings, 'trust_stats_json', sanitizeStats, () => defaultStats(settings)); }
+// The boxes as a visitor sees them: each counted box gets its real number, and is left out while there is none to show.
+// `real` is what services/real-numbers.js counted (res.locals.realNumbers); without it only typed numbers can show.
+function getStatsView(settings, real) {
+  const shown = proofNumbers.resolve(settings, real);
+  const out = [];
+  getStats(settings).forEach(st => {
+    if (!st.auto) { out.push(st); return; }
+    const n = shown[st.auto];
+    if (n) out.push({ icon: st.icon, value: n.text, label: st.label });
+  });
+  return out;
+}
 function getPromises(settings) { return readList(settings, 'promise_items_json', sanitizePromises, defaultPromises); }
 
 // "500+" -> {to:500, decimals:0, suffix:'+'}; "4.9" -> {to:4.9, decimals:1, suffix:''}; text -> null
@@ -236,5 +255,5 @@ module.exports = {
   THEME_DEFAULTS, THEME_OLD_DEFAULTS, applyTheme, defaultNav, recommendedNav, defaultStats, defaultPromises,
   cleanText, cleanUrl, cleanIcon,
   sanitizeNav, sanitizeStats, sanitizePromises,
-  getNav, getStats, getPromises, parseCountable
+  getNav, getStats, getStatsView, getPromises, parseCountable
 };
