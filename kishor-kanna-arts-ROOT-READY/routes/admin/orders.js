@@ -15,6 +15,7 @@ const artworkShare = require('../../services/artwork-share');
 const paymentShare = require('../../services/payment-share');
 const shippingShare = require('../../services/shipping-share');
 const reviewShare = require('../../services/review-share');
+const reviewLink = require('../../services/review-link');
 const upiSvc = require('../../services/upi');
 const paymentConfig = require('../../services/paymentconfig');
 const ledger = require('../../services/ledger');
@@ -60,13 +61,12 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
     const pageOrders = matching.slice((page - 1) * perPage, page * perPage);
     const ledPage = ledAll || dashboard.ledgerIndex(await loadLedger(pageOrders.map((o) => o.id)));
-    // Customers who were sent their finished artwork and have not answered: how many days, and a WhatsApp message that tells them how to open it on the website (services/artwork-share.js).
-    const siteBase = `${req.protocol}://${req.get('host')}`;
-    // Customers who were asked to pay and have not: a WhatsApp payment reminder with the amount and their UPI link (services/payment-share.js).
+    // Customers who were asked to pay and have not: a WhatsApp message with the amount, the UPI ID and the Order ID to write in the note (services/payment-share.js).
     // The shop's UPI details are read once for the whole page; orders that are not waiting for a payment cost nothing.
     let payInfo = null;
     try { payInfo = upiSvc.publicPaymentInfo(await paymentConfig.getConfig()); } catch (e) { payInfo = null; }
-    const payShares = await Promise.all(pageOrders.map((o) => paymentShare.share(o, { baseUrl: siteBase, siteName: res.locals.settings.site_name, info: payInfo })));
+    const payShares = await Promise.all(pageOrders.map((o) => paymentShare.share(o, { siteName: res.locals.settings.site_name, info: payInfo })));
+    // Customers who were sent their finished artwork and have not answered: how many days, and a WhatsApp message that tells them how to open it on the website (services/artwork-share.js).
     const orders = pageOrders.map((o, i) => Object.assign({}, o, { _money: dashboard.moneyOf(o, ledPage[o.id]), _placed: dashboard.istStamp(o.created_at),
       _waiting: artworkShare.waitingWords(o), _wa: artworkShare.share(o, res.locals.settings.site_name), _waPay: payShares[i],
       _waShip: shippingShare.share(o, res.locals.settings.site_name),
@@ -526,7 +526,8 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
     const s = res.locals.settings;
-    const reviewUrl = `${res.locals.siteUrl}/about#leave-review`;
+    // The button in the email carries a signed code for this order, so the review comes back with the Verified tag (services/review-link.js).
+    const reviewUrl = reviewLink.urlFor(order, res.locals.siteUrl);
     const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, review_url: reviewUrl, site_name: s.site_name };
     if (order.email) {
       await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_review_request_subject, data), html: renderEmailTemplate(s.tmpl_review_request_body, data).replace(/\n/g, '<br>') });
