@@ -785,26 +785,27 @@ const countHow = (nav) => nav.filter((i) => /how-it-works/i.test(i.url || '')).l
 
 test('menu: the standard menu has How It Works first in More, with the other More links after it, and it is the same every time', () => {
   const nav = lc.getNav({});
-  assert.deepEqual(more(nav).children.map((c) => c.label), ['How It Works', 'About Us', 'Blog', 'Refer & Earn', 'Track Order', 'Contact']);
+  assert.deepEqual(more(nav).children.map((c) => c.label), ['How It Works', 'Prices', 'About Us', 'Blog', 'Refer & Earn', 'Track Order', 'Contact']);
   assert.deepEqual(more(nav).children[0], HOW);
   assert.equal(countHow(nav), 1);
   assert.deepEqual(lc.getNav({}), nav);
   assert.deepEqual(lc.defaultNav().find((i) => i.type === 'dropdown').children[0], HOW);
   assert.deepEqual(lc.recommendedNav().find((i) => i.label === 'More').children[0], HOW);
   assert.equal(countHow(lc.getNav({ nav_how_decided: '1', nav_items_json: JSON.stringify(lc.recommendedNav()) })), 1);
+  assert.deepEqual(more(lc.recommendedNav()).children.slice(0, 2), [HOW, { label: 'Prices', url: '/prices' }]);
 });
 
 test('menu: a menu saved before the page existed gets the link at the top of More; the rest of the menu is untouched', () => {
   const saved = [{ type: 'link', label: 'Home', url: '/' }, { type: 'shop', label: 'Shop', url: '/portfolio' },
     { type: 'dropdown', label: 'More', children: [{ label: 'About Us', url: '/about' }, { label: 'Contact', url: '/contact' }] }];
-  const nav = lc.getNav({ nav_items_json: JSON.stringify(saved), nav_portfolio_decided: '1' });
+  const nav = lc.getNav({ nav_items_json: JSON.stringify(saved), nav_portfolio_decided: '1', nav_prices_decided: '1' });
   assert.deepEqual(label(nav), ['Home', 'Shop', 'More']);
   assert.deepEqual(more(nav).children.map((c) => c.label), ['How It Works', 'About Us', 'Contact']);
   assert.equal(more(nav).children[0].url, '/how-it-works');
   assert.equal(countHow(nav), 1);
-  const again = lc.getNav({ nav_items_json: JSON.stringify(saved), nav_portfolio_decided: '1' });
+  const again = lc.getNav({ nav_items_json: JSON.stringify(saved), nav_portfolio_decided: '1', nav_prices_decided: '1' });
   assert.equal(countHow(again), 1, 'asking twice never adds a second link');
-  const noKids = lc.getNav({ nav_items_json: JSON.stringify([{ type: 'link', label: 'Home', url: '/' }, { type: 'dropdown', label: ' MORE ' }]), nav_portfolio_decided: '1' });
+  const noKids = lc.getNav({ nav_items_json: JSON.stringify([{ type: 'link', label: 'Home', url: '/' }, { type: 'dropdown', label: ' MORE ' }]), nav_portfolio_decided: '1', nav_prices_decided: '1' });
   assert.deepEqual(more(noKids).children.map((c) => c.label), ['How It Works'], 'a More menu with nothing inside gets the link, and the label is matched without caring about capitals or spaces');
 });
 
@@ -818,25 +819,25 @@ test('menu: never a second link when the menu already has one (any label, top le
     base.concat([{ type: 'link', label: 'Steps', url: ' /HOW-IT-WORKS ' }])
   ];
   cases.forEach((c, i) => {
-    const nav = lc.getNav({ nav_items_json: JSON.stringify(c), nav_portfolio_decided: '1' });
+    const nav = lc.getNav({ nav_items_json: JSON.stringify(c), nav_portfolio_decided: '1', nav_prices_decided: '1' });
     assert.equal(countHow(nav), 1, 'case ' + i);
     assert.equal(nav.length, c.length, 'case ' + i);
   });
   const near = [base[0], { type: 'dropdown', label: 'More', children: [{ label: 'Other', url: '/how-it-works-more' }, { label: 'Other 2', url: '/blog/how-it-works' }] }];
-  const nav = lc.getNav({ nav_items_json: JSON.stringify(near), nav_portfolio_decided: '1' });
+  const nav = lc.getNav({ nav_items_json: JSON.stringify(near), nav_portfolio_decided: '1', nav_prices_decided: '1' });
   assert.deepEqual(more(nav).children.map((c) => c.label), ['How It Works', 'Other', 'Other 2'], 'other addresses that only look similar do not count');
 });
 
 test('menu: once the admin has saved the menu it is used exactly as saved (the link can be removed for good)', () => {
   const saved = [{ type: 'link', label: 'Home', url: '/' }, { type: 'dropdown', label: 'More', children: [{ label: 'Contact', url: '/contact' }] }];
-  const nav = lc.getNav({ nav_items_json: JSON.stringify(saved), nav_portfolio_decided: '1', nav_how_decided: '1' });
+  const nav = lc.getNav({ nav_items_json: JSON.stringify(saved), nav_portfolio_decided: '1', nav_how_decided: '1', nav_prices_decided: '1' });
   assert.deepEqual(more(nav).children.map((c) => c.label), ['Contact']);
   assert.equal(countHow(lc.getNav({ nav_how_decided: '1', nav_portfolio_decided: '1' })), 1, 'the standard menu already has it');
   assert.equal(countHow(lc.getNav({ nav_how_decided: '0', nav_items_json: JSON.stringify(saved), nav_portfolio_decided: '1' })), 1, 'only the saved value 1 counts');
 });
 
 test('menu: a menu with no "More" dropdown is left alone (the page is still linked from the home page and the footer)', () => {
-  const run = (items) => lc.getNav({ nav_items_json: JSON.stringify(items), nav_portfolio_decided: '1' });
+  const run = (items) => lc.getNav({ nav_items_json: JSON.stringify(items), nav_portfolio_decided: '1', nav_prices_decided: '1' });
   assert.equal(countHow(run([{ type: 'link', label: 'Home', url: '/' }, { type: 'link', label: 'More', url: '/blog' }])), 0, 'a plain link called More is not a dropdown');
   assert.equal(countHow(run([{ type: 'link', label: 'Home', url: '/' }])), 0);
   const learn = run([{ type: 'link', label: 'Home', url: '/' }, { type: 'dropdown', label: 'Learn', children: [{ label: 'Courses', url: '/courses' }] }]);
@@ -847,7 +848,7 @@ test('menu: a menu with no "More" dropdown is left alone (the page is still link
 });
 
 test('the menu link goes to the right place when a top-level "More" has other links first', () => {
-  const nav = lc.getNav({ nav_items_json: JSON.stringify([{ type: 'dropdown', label: 'Learn', children: [{ label: 'Workshops', url: '/workshops' }] }, { type: 'dropdown', label: 'More', children: [{ label: 'Blog', url: '/blog' }] }]), nav_portfolio_decided: '1' });
+  const nav = lc.getNav({ nav_items_json: JSON.stringify([{ type: 'dropdown', label: 'Learn', children: [{ label: 'Workshops', url: '/workshops' }] }, { type: 'dropdown', label: 'More', children: [{ label: 'Blog', url: '/blog' }] }]), nav_portfolio_decided: '1', nav_prices_decided: '1' });
   assert.equal(nav[0].children.length, 1);
   assert.deepEqual(nav[1].children.map((c) => c.label), ['How It Works', 'Blog']);
 });
@@ -858,7 +859,7 @@ test('admin Site Layout: saving the menu marks it as the admin\'s own (a removed
   let o = await call('POST /admin/site-layout/save', { session: ADMIN, body: { nav_json: navJson, stats_json: '[]', promises_json: '[]', footer_json: '{}' } });
   assert.equal(o.redirected, '/admin/site-layout?saved=1');
   assert.equal(await mongo.db.getSetting('nav_how_decided'), '1');
-  const settings = { nav_items_json: await mongo.db.getSetting('nav_items_json'), nav_how_decided: await mongo.db.getSetting('nav_how_decided'), nav_portfolio_decided: await mongo.db.getSetting('nav_portfolio_decided') };
+  const settings = { nav_items_json: await mongo.db.getSetting('nav_items_json'), nav_how_decided: await mongo.db.getSetting('nav_how_decided'), nav_prices_decided: await mongo.db.getSetting('nav_prices_decided'), nav_portfolio_decided: await mongo.db.getSetting('nav_portfolio_decided') };
   assert.deepEqual(more(lc.getNav(settings)).children.map((c) => c.label), ['Contact']);
   o = await call('POST /admin/site-layout/reset', { session: ADMIN });
   assert.equal(o.redirected, '/admin/site-layout?reset=1');
