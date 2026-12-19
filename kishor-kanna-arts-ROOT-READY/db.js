@@ -394,6 +394,12 @@ Give a gift they'll treasure forever — a custom hand-made portrait from {{site
   await db.collection('orders').createIndex({ balance_payment_link_id: 1 }, { sparse: true, background: true });
   await db.collection('orders').createIndex({ status: 1, created_at: -1 }, { background: true });
   await db.collection('wallet_transactions').createIndex({ customer_id: 1, created_at: -1 }, { background: true });
+  // Gift vouchers (services/vouchers.js): the buyer's private link, the secret code and the payment reference can each belong to one voucher only.
+  // code_key and utr_lock exist only while they mean something (a voucher without a code yet has no code_key; a refused payment frees its utr_lock).
+  await db.collection('gift_vouchers').createIndex({ token: 1 }, { unique: true, background: true });
+  await db.collection('gift_vouchers').createIndex({ code_key: 1 }, { unique: true, sparse: true, background: true });
+  await db.collection('gift_vouchers').createIndex({ utr_lock: 1 }, { unique: true, sparse: true, background: true });
+  await db.collection('gift_vouchers').createIndex({ status: 1, created_at: -1 }, { background: true });
   await db.collection('payment_transactions').createIndex({ order_id: 1, created_at: -1 }, { background: true });
   // Manual UPI payments: utr_lock is set only while a UTR is "in use" (awaiting or verified), so the same UTR can never be
   // used for two payments, while a rejected submission releases it so the customer can correct a typo.

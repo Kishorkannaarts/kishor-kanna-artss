@@ -247,6 +247,7 @@ app.locals.COUNTRIES = pricing.COUNTRIES;
 // ---------- Routes (see routes/ and services/) ----------
 require('./routes/public')(app);
 require('./routes/orders')(app);
+require('./routes/vouchers')(app);
 require('./routes/academy')(app);
 require('./routes/academy-extras')(app);
 require('./routes/webhooks')(app);
@@ -256,6 +257,7 @@ require('./routes/account-link')(app);
 require('./routes/quotes')(app);
 require('./routes/admin/core')(app);
 require('./routes/admin/orders')(app);
+require('./routes/admin/vouchers')(app);
 require('./routes/admin/finance')(app);
 require('./routes/admin/payment-settings')(app);
 require('./routes/admin/payflow')(app);
@@ -345,6 +347,10 @@ initDbWithRetry()
       const reminderTimer = setInterval(safeJob('reminders', () => require('./services/reminders').run()), 30 * 60 * 1000);
       reminderTimer.unref();
       setTimeout(safeJob('reminders', () => require('./services/reminders').run()), 120 * 1000).unref();
+      // The morning summary e-mail to the owner: at most one a day, after 8 in the morning India time (see services/morning-summary.js).
+      const summaryTimer = setInterval(safeJob('morning-summary', () => require('./services/morning-summary').run()), 30 * 60 * 1000);
+      summaryTimer.unref();
+      setTimeout(safeJob('morning-summary', () => require('./services/morning-summary').run()), 150 * 1000).unref();
       // First run shortly after boot instead of waiting a full interval.
       setTimeout(safeJob('abandoned-recovery', runAbandonedRecoveryJob), 60 * 1000).unref();
       setTimeout(safeJob('gift-reminder', runGiftReminderJob), 90 * 1000).unref();
