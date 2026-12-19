@@ -14,7 +14,23 @@
     <p class="sub">Takes about 60 seconds — we'll confirm your order shortly</p>
 
     <div class="form-box wizard-box">
-      <% if (success) { %>
+      <% if (success && typeof lead !== 'undefined' && lead && lead.type === 'quote_request') { %>
+        <div class="alert alert-success" id="quoteRequested">
+          Thank you! We have your request. Your Order ID is:<br>
+          <span class="order-code"><%= success %></span><br><br>
+          <b>We will send you a quotation within 24 hours</b> to your email or WhatsApp. You pay nothing until you accept it.
+          Save this ID: you need it (with your phone number) to track your order on the
+          <a href="/track-order?order_code=<%= encodeURIComponent(success) %>">Track Order</a> page.
+          <br><br>
+          <b>What happens next</b>
+          <ol style="text-align:left;margin:8px auto 0;max-width:520px;">
+            <li>We look at what you asked for and send you a quotation (the price).</li>
+            <li>If you are happy with it, you accept it online.</li>
+            <li>You then get the advance payment details by email and WhatsApp. After you pay by UPI, your artwork begins.</li>
+          </ol>
+          <p style="margin-top:12px;"><a class="btn btn-gold" href="/track-order?order_code=<%= encodeURIComponent(success) %>">Track my order</a></p>
+        </div>
+      <% } else if (success) { %>
         <div class="alert alert-success">
           Order placed successfully! Your Order ID is:<br>
           <span class="order-code"><%= success %></span><br><br>
@@ -132,6 +148,14 @@
                 </div>
               </div>
               <% if (!_orig) { %>
+              <div class="form-group" id="styleNote" style="background:var(--bg-secondary,#f7f7f7); border:1px solid var(--border-color,#e6dcc8); border-radius:8px; padding:10px 14px; display:none; font-size:0.9rem;">
+                <ul id="styleNoteList" style="margin:0; padding-left:18px;"></ul>
+              </div>
+              <div class="form-group" id="quoteNote" style="background:#fff2cc; border:1px solid #e6cf87; border-radius:8px; padding:12px 16px; display:none;">
+                <strong>Made to your requirements.</strong> Place your order and tell us what you would like in the notes (size, subject, colours). We send you a <strong>quotation within 24 hours</strong> to your email or WhatsApp. You pay nothing until you accept it.
+              </div>
+              <% } %>
+              <% if (!_orig) { %>
               <details class="size-more">
                 <summary>See how big each size is</summary>
                 <%- include('partials/size-visual', { svId: 'svOrder', svSizes: sizeOptions, svDefault: (old.size || sizeOptions[0]), svImage: '', svOrderBase: '', svWide: false, svSync: '#sizeSelect' }) %>
@@ -142,18 +166,26 @@
               <div class="form-group">
                 <label>Number of people in the portrait</label>
                 <select name="faces_count" id="facesSelect">
-                  <% [['1','1 person'],['2','2 people / couple'],['3','3+ people / family']].forEach(f => { %>
+                  <% [['1','1 person'],['2','2 people / couple'],['3','3+ people / family'],['4','4 people']].forEach(f => { %>
                     <option value="<%= f[0] %>" <%= String(old.faces_count || '1') === f[0] ? 'selected' : '' %>><%= f[1] %></option>
                   <% }) %>
                 </select>
+                <small id="peopleNote" role="status" style="display:none; margin-top:6px; color:var(--text-secondary,#777);"></small>
+                <small id="peopleHint" style="display:none; margin-top:6px; color:var(--text-secondary,#777);"></small>
               </div>
               <% } %>
               <% if (pricingCfg.frame.enabled) { %>
+              <% const _frameIncl = !!pricingCfg.frame.included && !_orig; /* the prices in the list already include the frame: it is picked by default and "Without frame" takes its price off */ %>
               <div class="form-group">
                 <label>Frame</label>
                 <select name="frame" id="frameSelect">
+                  <% if (_frameIncl) { %>
+                  <option value="With Frame" <%= old.frame !== 'No Frame' ? 'selected' : '' %>>With frame</option>
+                  <option value="No Frame" <%= old.frame === 'No Frame' ? 'selected' : '' %>>Without frame</option>
+                  <% } else { %>
                   <option value="No Frame" <%= old.frame !== 'With Frame' ? 'selected' : '' %>>Without frame</option>
                   <option value="With Frame" <%= old.frame === 'With Frame' ? 'selected' : '' %>>With frame<%= pricingCfg.frame.price ? ' (+' + _m(pricingCfg.frame.price) + ')' : '' %></option>
+                  <% } %>
                 </select>
               </div>
               <% } %>
@@ -407,7 +439,7 @@
   </div>
 </div>
 
-<script src="/public/js/pricing-core.js?v=2"></script>
+<script src="/public/js/pricing-core.js?v=3"></script>
 <script>
   <% if (success) { %>
   try { sessionStorage.removeItem('kka_order_draft'); } catch (e) {}
@@ -458,6 +490,106 @@
 
   function rupee(n) { return '₹' + Math.round(n).toLocaleString('en-IN'); }
 
+  // ---- The art style's own price list, notes and quotation ----
+  // FRAME_INCLUDED: the prices in the list already include the frame (the owner's own price list). A style may also have an exact price for 2, 3 and 4 people in
+  // each size (service.people_prices), and a style with only a "from" price (Acrylic, Canvas) is quoted instead of priced.
+  const FRAME_INCLUDED = !!(PRICING_CFG.frame && PRICING_CFG.frame.included) && !IS_ORIGINAL;
+  const sizeNames = sizeSelect ? Array.prototype.map.call(sizeSelect.options, function (o) { return o.value; }) : [];
+  const peopleNote = document.getElementById('peopleNote');
+  const peopleHint = document.getElementById('peopleHint');
+  const styleNote = document.getElementById('styleNote');
+  const styleNoteList = document.getElementById('styleNoteList');
+  const quoteNote = document.getElementById('quoteNote');
+  let quoteLine = '';
+  const PEOPLE_LEGACY = { '1': '1 person', '2': '2 people / couple', '3': '3+ people / family', '4': '4 people' };
+  const PEOPLE_EXACT = { '1': '1 person', '2': '2 people / couple', '3': '3 people', '4': '4 people' };
+  const isCustomName = function (sz) { return String(sz).toLowerCase() === 'custom'; };
+  function currentService() { return KKAPricing.findService(servicesData, artTypeSelect.value); }
+  function isQuoteStyle() { return !IS_ORIGINAL && KKAPricing.quoteOnly(currentService(), sizeNames); }
+
+  // What the customer should read about the chosen style (Blood Art: what is included, delivery, clinic timings), and the quotation note.
+  // Built with textContent: text typed in the admin is never put in as HTML.
+  function showStyleExtras() {
+    if (IS_ORIGINAL || !styleNote) return;
+    const svc = currentService();
+    const lines = String(svc && svc.style_note || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    styleNoteList.textContent = '';
+    lines.forEach(function (l) { const li = document.createElement('li'); li.textContent = l; styleNoteList.appendChild(li); });
+    styleNote.style.display = lines.length ? 'block' : 'none';
+    quoteNote.style.display = isQuoteStyle() ? 'block' : 'none';
+  }
+
+  // Frame choice words. A list with the frame in the price: "Without frame (- ₹250)". The older kind: "With frame (+₹250)". The amount depends on the size.
+  function showFrameWords() {
+    if (!frameSelect) return;
+    // A style that is quoted (Canvas, Acrylic) shows no prices at all, so the frame words carry no amount either.
+    const amount = isQuoteStyle() ? 0 : KKAPricing.frameFor(PRICING_CFG, sizeSelect.value);
+    Array.prototype.forEach.call(frameSelect.options, function (opt) {
+      const yes = opt.value === 'With Frame';
+      if (FRAME_INCLUDED) opt.textContent = yes ? 'With frame' : 'Without frame' + (amount ? ' (−' + rupee(amount) + ')' : '');
+      else opt.textContent = yes ? 'With frame' + (amount ? ' (+' + rupee(amount) + ')' : '') : 'Without frame';
+    });
+  }
+
+  // Number of people. A style with an exact price list takes only some numbers in each size (for example 2 people from A3, 4 people in A2). A number the
+  // chosen size does not take stays in the list with the sizes that do ("3 people — A2 only"), and choosing it moves the size. Choosing a smaller
+  // size lowers the number of people to what that size takes. Either way a short note says what was changed, so nobody is surprised.
+  function syncPeople(changed) {
+    if (!facesSelect || IS_ORIGINAL) return;
+    const svc = currentService();
+    const exact = KKAPricing.tableMode(svc, PRICING_CFG);
+    const labels = exact ? PEOPLE_EXACT : PEOPLE_LEGACY;
+    const takes = function (sz) { return KKAPricing.peopleOffered(svc, sz, PRICING_CFG); };
+    const sizesFor = function (k) { return sizeNames.filter(function (sz) { return !isCustomName(sz) && takes(sz).indexOf(k) !== -1; }); };
+    let note = '';
+    if (exact && !isQuoteStyle()) {
+      let k = facesSelect.value;
+      if (takes(sizeSelect.value).indexOf(k) === -1) {
+        const fit = sizesFor(k);
+        if (changed === 'people' && fit.length) {
+          sizeSelect.value = fit[0];
+          note = labels[k] + ' needs ' + fit[0] + ', so the size is now ' + fit[0] + '.';
+        } else {
+          const ok = takes(sizeSelect.value).filter(function (n) { return parseInt(n, 10) <= parseInt(k, 10); });
+          const pick = ok.length ? ok[ok.length - 1] : (takes(sizeSelect.value)[0] || '1');
+          facesSelect.value = pick;
+          const most = takes(sizeSelect.value).slice(-1)[0] || '1';
+          note = sizeSelect.value + ' takes ' + (most === '1' ? '1 person only' : 'up to ' + most + ' people') + ', so it is now ' + labels[pick] + '.';
+        }
+      }
+    }
+    const here = takes(sizeSelect.value);
+    Array.prototype.forEach.call(facesSelect.options, function (opt) {
+      const k = opt.value;
+      const where = exact ? sizesFor(k) : [];
+      const hide = exact ? !where.length : here.indexOf(k) === -1;
+      opt.hidden = hide; opt.disabled = hide;
+      if (!hide) opt.textContent = labels[k] + (exact && here.indexOf(k) === -1 ? ' — ' + where.join(' or ') + ' only' : '');
+    });
+    if (facesSelect.options[facesSelect.selectedIndex] && facesSelect.options[facesSelect.selectedIndex].disabled) facesSelect.value = '1';
+    if (peopleNote) { peopleNote.textContent = note; peopleNote.style.display = note ? 'block' : 'none'; }
+    if (peopleHint) {
+      peopleHint.textContent = '';
+      let most = 1; const parts = [];
+      if (exact && !isQuoteStyle()) {
+        sizeNames.forEach(function (sz) {
+          if (isCustomName(sz)) return;
+          const m = parseInt(takes(sz).slice(-1)[0] || '1', 10);
+          if (m > 1) parts.push(sz + ' up to ' + m);
+          if (m > most) most = m;
+        });
+      }
+      if (parts.length) {
+        peopleHint.appendChild(document.createTextNode('Bigger sizes fit more people: ' + parts.join(', ') + '. '));
+        const a = document.createElement('a');
+        a.href = '/custom-artwork?art_type=' + encodeURIComponent(artTypeSelect.value);
+        a.textContent = 'More than ' + most + ' people? Ask for a custom price.';
+        peopleHint.appendChild(a);
+        peopleHint.style.display = 'block';
+      } else peopleHint.style.display = 'none';
+    }
+  }
+
   function calcNow() {
     let basePrice;
     if (IS_ORIGINAL && presetPrice) {
@@ -466,6 +598,8 @@
       basePrice = refPriceFor(artTypeSelect.value, sizeSelect.value) || KKAPricing.servicePrice(KKAPricing.findService(servicesData, artTypeSelect.value), sizeSelect.value);
     }
     return KKAPricing.calculate({
+      service: IS_ORIGINAL ? null : currentService(),
+      size: sizeSelect.value,
       basePrice: basePrice,
       isOriginal: IS_ORIGINAL,
       subjects: facesSelect ? facesSelect.value : '1',
@@ -488,10 +622,12 @@
       if (strong) { a.style.fontWeight = '600'; b.style.fontWeight = '600'; }
       tr.appendChild(a); tr.appendChild(b); table.appendChild(tr);
     }
-    const artLabel = IS_ORIGINAL ? 'Original artwork' : (artTypeSelect.value + ' · ' + sizeSelect.value);
-    row(artLabel, rupee(r.basePrice));
+    // With the owner's own price list the first line is the number from that list: the portrait with its frame (or without it, when "Without frame" is chosen).
+    const framed = r.listIncludesFrame;
+    const artLabel = IS_ORIGINAL ? 'Original artwork' : (artTypeSelect.value + ' · ' + sizeSelect.value + (framed ? (r.framePrice ? ' (with frame)' : ' (without frame)') : ''));
+    row(artLabel, rupee(framed ? r.basePrice + r.framePrice : r.basePrice));
     if (r.subjectsExtra) row('More than 1 person', '+ ' + rupee(r.subjectsExtra));
-    if (r.framePrice) row('Frame', '+ ' + rupee(r.framePrice));
+    if (r.framePrice && !framed) row('Frame', '+ ' + rupee(r.framePrice));
     if (r.customFee) row('Custom requirements', '+ ' + rupee(r.customFee));
     if (r.expressFee) row('Express priority', '+ ' + rupee(r.expressFee));
     if (r.discountAmount) {
@@ -502,27 +638,46 @@
     if (r.shippingKnown) row('Delivery to ' + (countrySelect ? countrySelect.value : '') + ' (' + r.shippingZone + ')', r.shippingCharge ? '+ ' + rupee(r.shippingCharge) : 'Free');
   }
 
-  // Show the exact price next to every size ("A2 — ₹3,000") for the chosen art type.
+  // Show the exact price next to every size ("A2 — ₹3,000") for the chosen art type. With the owner's own price list the number is what the customer
+  // pays for the people and frame chosen (before delivery and extras); a size that does not take that many people says how many it takes.
   function updateSizeLabels() {
     if (IS_ORIGINAL || !sizeSelect) return;
-    const svc = KKAPricing.findService(servicesData, artTypeSelect.value);
+    const svc = currentService();
+    const quoted = isQuoteStyle();
+    const exact = KKAPricing.tableMode(svc, PRICING_CFG);
+    const people = facesSelect ? facesSelect.value : '1';
     Array.prototype.forEach.call(sizeSelect.options, function (opt) {
       const sz = opt.value;
-      if (sz.toLowerCase() === 'custom') { opt.textContent = sz + ' — price on request'; return; }
-      const p = refPriceFor(artTypeSelect.value, sz) || KKAPricing.servicePrice(svc, sz);
-      opt.textContent = p ? sz + ' — ' + rupee(p) : sz + ' — price not set';
-      opt.disabled = !p; // sizes with no price can't be picked
+      if (isCustomName(sz)) { opt.textContent = sz + ' — price on request'; return; }
+      if (quoted) { opt.textContent = sz + ' — we send a quotation'; opt.disabled = false; return; }
+      const listed = refPriceFor(artTypeSelect.value, sz) || KKAPricing.servicePrice(svc, sz);
+      if (!listed) { opt.textContent = sz + ' — price not set'; opt.disabled = true; return; }
+      opt.disabled = false;
+      const takes = exact ? KKAPricing.peopleOffered(svc, sz, PRICING_CFG) : [];
+      const use = (exact && takes.indexOf(people) === -1) ? '1' : people;
+      if (exact && use !== people) {
+        const most = takes.slice(-1)[0] || '1';
+        opt.textContent = sz + ' — ' + (most === '1' ? '1 person only' : 'up to ' + most + ' people');
+        return;
+      }
+      if (!FRAME_INCLUDED) { opt.textContent = sz + ' — ' + rupee(listed); return; }
+      const r = KKAPricing.calculate({ service: svc, size: sz, basePrice: listed, subjects: use, frame: frameSelect ? frameSelect.value : 'No Frame', country: '', discountPercent: 0 }, PRICING_CFG);
+      opt.textContent = sz + ' — ' + rupee(r.itemsSubtotal);
     });
     // If the current size has no price (e.g. it came from a link), move to the first size that does.
     const cur = sizeSelect.options[sizeSelect.selectedIndex];
     if (cur && cur.disabled) {
-      const firstPriced = Array.prototype.find.call(sizeSelect.options, function (o) { return !o.disabled && o.value.toLowerCase() !== 'custom'; });
+      const firstPriced = Array.prototype.find.call(sizeSelect.options, function (o) { return !o.disabled && !isCustomName(o.value); });
       if (firstPriced) sizeSelect.value = firstPriced.value;
     }
   }
 
-  function updatePrice() {
+  function updatePrice(changed) {
+    showStyleExtras();
     updateSizeLabels();
+    syncPeople(changed);
+    updateSizeLabels();
+    showFrameWords();
     const r = calcNow();
     if (shipCountryLabel && countrySelect) shipCountryLabel.textContent = countrySelect.value;
     // How long delivery takes to this country (set per country group in Admin; nothing is added when it is not set).
@@ -533,7 +688,11 @@
     if (!r.priceKnown) {
       // Never hide the price box: tell the customer why there is no amount yet.
       priceBreakdown.textContent = '';
-      priceDisplay.textContent = isCustomSize
+      const from = isQuoteStyle() ? KKAPricing.fromPrice(currentService()) : 0;
+      quoteLine = from ? 'From ' + rupee(from) + ' · quotation in 24 hours' : '';
+      priceDisplay.textContent = from
+        ? 'To be confirmed — from ' + rupee(from) + '. We send you a quotation within 24 hours.'
+        : isCustomSize
         ? 'To be confirmed (custom size)'
         : 'To be confirmed — price for ' + artTypeSelect.value + ' is not set yet';
       priceBox.style.display = 'block';
@@ -541,6 +700,7 @@
       discountAppliedInput.value = '';
       return;
     }
+    quoteLine = '';
     renderBreakdown(priceBreakdown, r);
     priceDisplay.textContent = rupee(r.total);
     priceBox.style.display = 'block';
@@ -549,9 +709,9 @@
   }
   if (artTypeSelect) {
     [artTypeSelect, sizeSelect, facesSelect, frameSelect, expressCheck, customReqCheck, countrySelect].forEach(function (el) {
-      if (el) el.addEventListener('change', function () { updatePrice(); syncMobileBar(); });
+      if (el) el.addEventListener('change', function () { updatePrice(el === facesSelect ? 'people' : 'other'); syncMobileBar(); });
     });
-    updatePrice();
+    updatePrice('other');
   }
   const changeCountryLink = document.getElementById('changeCountryLink');
   if (changeCountryLink) changeCountryLink.addEventListener('click', function (e) {
@@ -653,7 +813,7 @@
     else mobileOrderBtn.textContent = 'Next →';
     const pt = priceDisplay ? priceDisplay.textContent : '';
     mobileOrderPrice.textContent = !pt ? 'Choose your art & size to see the price'
-      : (pt.indexOf('To be confirmed') === 0 ? 'Price to be confirmed' : 'Total ' + pt);
+      : (pt.indexOf('To be confirmed') === 0 ? (quoteLine || 'Price to be confirmed') : 'Total ' + pt);
   }
 
   function goToStep(n) {
@@ -1009,7 +1169,7 @@
     const pvR = calcNow();
     const pvTable = document.getElementById('pv_breakdown');
     if (pvR.priceKnown) renderBreakdown(pvTable, pvR); else pvTable.textContent = '';
-    set('pv_price', pvR.priceKnown ? 'Total ' + rupee(pvR.total) : 'To be confirmed — we will quote you before work starts');
+    set('pv_price', pvR.priceKnown ? 'Total ' + rupee(pvR.total) : (isQuoteStyle() ? 'To be confirmed — we send you a quotation within 24 hours (from ' + rupee(KKAPricing.fromPrice(currentService())) + ')' : 'To be confirmed — we will quote you before work starts'));
 
     // The button always says the same thing: payment is by UPI after the shop confirms the order (see the note above it).
     document.getElementById('confirmOrderBtn').textContent = 'Confirm & Place Order';

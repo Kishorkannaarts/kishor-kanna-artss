@@ -20,6 +20,8 @@
     <div class="as-copy">
       <h1 class="section-title as-h1"><%= _name %></h1>
       <p class="as-intro"><%= _intro %></p>
+      <% var _quoteFrom = (typeof quoteFrom !== 'undefined' && quoteFrom > 0) ? quoteFrom : 0; %>
+      <% if (!_fromTxt && _quoteFrom) { %><p class="as-from">From <b>₹<%= Number(_quoteFrom).toLocaleString('en-IN') %></b>, made to your requirements. Place your order and we send you a quotation within 24 hours to your email or WhatsApp.</p><% } %>
       <% if (_fromTxt) { %><p class="as-from">Prices start at <b><%= _fromTxt %></b></p>
       <% if (typeof readyNote !== 'undefined' && readyNote) { %><p class="as-ready">Order today and it is ready to ship by about <b><%= readyNote.label %></b>.<% if (readyNote.expressLabel) { %> With Express priority: <b><%= readyNote.expressLabel %></b>.<% } %></p><% } %><% } %>
       <div class="as-actions">
@@ -42,9 +44,28 @@
         <li><a href="<%= orderHref %>&amp;size=<%= encodeURIComponent(p.size) %>"><span><%= p.size %></span><b>₹<%= Number(p.price).toLocaleString('en-IN') %></b></a></li>
       <% }) %>
     </ul>
+    <% var _inclFrame = typeof pricingCfg !== 'undefined' && pricingCfg && pricingCfg.frame && pricingCfg.frame.included; %>
+    <% if (_inclFrame) { %>
+    <p class="as-note">These prices are for 1 person, with a frame. Without a frame it costs less, and more people cost more. Delivery is added at the order step, and you see the full total before you pay. <a href="/prices">See what they cost</a>.</p>
+    <% } else { %>
     <p class="as-note">Frame, extra people and delivery are added at the order step, and you see the full total before you pay. Delivery to your country is shown there too. <a href="/prices">See what they cost</a>.</p>
+    <% } %>
   </div>
 </section>
+<% } %>
+
+<% if (typeof styleNoteLines !== 'undefined' && styleNoteLines.length) { %>
+<section class="as-block">
+  <div class="container">
+    <h2 class="as-h2">Good to know</h2>
+    <ul class="as-lines">
+      <% styleNoteLines.forEach(function (l) { %><li><%= l %></li><% }) %>
+    </ul>
+  </div>
+</section>
+<% } %>
+
+<% if (priced.length) { %>
 
 <%
   var _svList = priced.map(function (p) { return p.size; });
@@ -149,6 +170,8 @@
   .as-sizes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .as-sizes a { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-secondary, #f7f2ea); color: inherit; text-decoration: none; }
   .as-sizes a:hover, .as-sizes a:focus-visible { border-color: var(--accent); outline: none; }
+  .as-lines { margin: 0; padding-left: 20px; line-height: 1.55; }
+  .as-lines li { margin: 5px 0; overflow-wrap: anywhere; }
   .as-note { margin: 10px 0 0; font-size: .85rem; color: var(--text-secondary); }
   .as-more { margin: 14px 0 0; text-align: center; }
   .as-more a { text-decoration: underline; }

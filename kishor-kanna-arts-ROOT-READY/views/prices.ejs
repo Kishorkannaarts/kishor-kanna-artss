@@ -2,6 +2,8 @@
   // The prices come ready from services/price-guide.js: the same price list, settings and calculator as the order form.
   var _g = guide;
   var _from = _g.fromPrice > 0 ? inr(_g.fromPrice) : '';
+  var _incl = !!_g.included;                                   // the prices are the owner's own list: they include the frame
+  var _peopleTables = _g.peopleTables || [], _quoted = _g.quoted || [], _notes = _g.notes || [];
   var _hasDays = _g.delivery.some(function (z) { return z.days; }) || !!_g.rest.days;      // the owner has set a delivery time for at least one group
   pageTitle = settings.seo_prices_title || 'Prices';
   pageDescription = settings.seo_prices_description || ('Prices for every art style and size at ' + settings.site_name + (_from ? ', from ' + _from : '') + ', plus what a frame, extra people and delivery cost.');
@@ -17,12 +19,12 @@
   <div class="container">
     <h1 class="section-title" style="text-align:center;">Prices</h1>
     <% if (_g.styles.length) { %>
-    <p class="pg-lead">Prices are for 1 person, without a frame, before delivery. Choose a price to start your order with that style and size picked.</p>
+    <p class="pg-lead">Prices are for 1 person, <%= _incl ? 'with a frame' : 'without a frame' %>, before delivery. Choose a price to start your order with that style and size picked.</p>
     <% if (typeof readyNote !== 'undefined' && readyNote) { %>
     <p class="pg-ready">Order today and it is ready to ship by about <b><%= readyNote.label %></b>.<% if (readyNote.expressLabel) { %> With Express priority: <b><%= readyNote.expressLabel %></b>.<% } %></p>
     <% } %>
     <table class="pg-table pg-n<%= Math.min(_g.sizes.length, 4) %>">
-      <caption class="pg-sr">Price of each art style and size, for 1 person, without a frame, before delivery</caption>
+      <caption class="pg-sr">Price of each art style and size, for 1 person, <%= _incl ? 'with a frame' : 'without a frame' %>, before delivery</caption>
       <thead>
         <tr>
           <th scope="col">Art style</th>
@@ -44,20 +46,72 @@
         <% }) %>
       </tbody>
     </table>
-    <% } else { %>
+    <% } else if (!_quoted.length) { %>
     <p class="pg-lead">Our price list is being updated. Tell us what you would like and we will send you a price.</p>
+    <% } %>
+
+    <% if (_peopleTables.length) { %>
+    <h2 class="pg-h2 pg-h2c">More than 1 person</h2>
+    <p class="pg-lead pg-lead-s">The price for 2, 3 or 4 people, <%= _incl ? 'with a frame, ' : '' %>before delivery. Bigger sizes fit more people.</p>
+    <div class="pg-extra pg-people">
+      <% _peopleTables.forEach(function (pt) { %>
+      <div class="pg-card">
+        <h3 class="pg-h3"><a href="/art/<%= pt.slug %>"><%= pt.name %></a></h3>
+        <table class="pg-pt">
+          <caption class="pg-sr">Price of <%= pt.name %> by size and number of people</caption>
+          <thead><tr><th scope="col">Size</th><% ['1', '2', '3', '4'].forEach(function (n) { %><th scope="col"><%= n %> <%= n === '1' ? 'person' : 'people' %></th><% }) %></tr></thead>
+          <tbody>
+            <% pt.lines.forEach(function (ln) { %>
+            <tr>
+              <th scope="row"><%= ln.size %></th>
+              <% ['1', '2', '3', '4'].forEach(function (n) { var hit = ln.prices.filter(function (x) { return x.people === n; })[0]; %>
+                <% if (hit && hit.price > 0) { %><td data-label="<%= n %> <%= n === '1' ? 'person' : 'people' %>"><a href="/order?art_type=<%= encodeURIComponent(pt.name) %>&amp;size=<%= encodeURIComponent(ln.size) %>&amp;faces=<%= n %>" aria-label="Order <%= pt.name %>, size <%= ln.size %>, <%= n %> <%= n === '1' ? 'person' : 'people' %>, <%= inr(hit.price) %>"><%= inr(hit.price) %></a></td>
+                <% } else { %><td class="pg-na"><span aria-hidden="true">&mdash;</span><span class="pg-sr">Not available</span></td><% } %>
+              <% }) %>
+            </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <% }) %>
+    </div>
+    <% } %>
+
+    <% if (_quoted.length || _notes.length) { %>
+    <div class="pg-extra">
+      <% if (_quoted.length) { %>
+      <div class="pg-card" id="quoted">
+        <h2 class="pg-h2">Made to your requirements</h2>
+        <ul class="pg-list">
+          <% _quoted.forEach(function (q) { %><li><span><a href="/order?art_type=<%= encodeURIComponent(q.name) %>"><%= q.name %></a></span><b>from <%= inr(q.from) %></b></li><% }) %>
+        </ul>
+        <p class="pg-note">Place your order with what you would like. We send you a quotation within 24 hours to your email or WhatsApp. You pay nothing until you accept it.</p>
+      </div>
+      <% } %>
+      <% _notes.forEach(function (nt) { %>
+      <div class="pg-card">
+        <h2 class="pg-h2"><%= nt.name %></h2>
+        <ul class="pg-lines">
+          <% nt.lines.forEach(function (ln) { %><li><%= ln %></li><% }) %>
+        </ul>
+      </div>
+      <% }) %>
+    </div>
     <% } %>
 
     <div class="pg-extra">
       <div class="pg-card">
         <h2 class="pg-h2">Add-ons</h2>
         <ul class="pg-list">
-          <% if (_g.frame) { %><li><span>Frame</span><b><%= _g.frame.price ? '+' + inr(_g.frame.price) : 'No extra charge' %></b></li><% } %>
+          <% if (_g.frame && _incl && _g.frame.bySize) { %>
+            <li><span>Frame</span><b>Included in the prices</b></li>
+            <% _g.frame.bySize.forEach(function (f) { %><li><span>Without a frame, <%= f.size %></span><b><%= f.price ? '\u2212' + inr(f.price) : 'No change' %></b></li><% }) %>
+          <% } else if (_g.frame) { %><li><span>Frame</span><b><%= _g.frame.price ? '+' + inr(_g.frame.price) : 'No extra charge' %></b></li><% } %>
           <% _g.people.forEach(function (pp) { %><li><span><%= pp.label %></span><b><%= pp.more ? '+' + pp.more + '%' : 'Same price' %></b></li><% }) %>
           <% if (_g.customFee) { %><li><span>Custom requirements</span><b>+<%= inr(_g.customFee) %></b></li><% } %>
           <li><span>Express priority</span><b><%= _g.expressFee ? '+' + inr(_g.expressFee) : 'No extra charge' %></b></li>
         </ul>
-        <p class="pg-note">Added to the price of your style and size. You always see your full total before you pay.</p>
+        <p class="pg-note"><% if (_incl) { %>The prices above already include the frame. Express priority is added to the price of your style and size. <% } else { %>Added to the price of your style and size. <% } %>You always see your full total before you pay.</p>
       </div>
       <div class="pg-card">
         <h2 class="pg-h2">Delivery</h2>
@@ -110,6 +164,19 @@
   .pg-list span { min-width: 0; overflow-wrap: anywhere; }
   .pg-list b { flex: none; text-align: right; }
   .pg-days { display: block; margin-top: 1px; font-size: .8rem; line-height: 1.3; color: var(--text-secondary); }
+  .pg-h2c { text-align: center; margin: 26px 0 6px; font-size: 1.3rem; }
+  .pg-lead-s { margin-bottom: 14px; font-size: .95rem; }
+  .pg-people { margin-top: 0; }
+  .pg-h3 { margin: 0 0 8px; font-size: 1.05rem; }
+  .pg-h3 a { color: inherit; text-decoration: none; }
+  .pg-pt { width: 100%; border-collapse: collapse; }
+  .pg-pt th, .pg-pt td { padding: 8px 4px; text-align: center; border-top: 1px solid var(--border-color); font-size: .9rem; }
+  .pg-pt thead th { border-top: 0; font-size: .75rem; font-weight: 600; color: var(--text-secondary); line-height: 1.2; }
+  .pg-pt tbody th { text-align: left; font-weight: 600; padding-left: 2px; }
+  .pg-pt td a { display: block; padding: 3px 0; font-weight: 600; color: inherit; text-decoration: none; white-space: nowrap; }
+  .pg-pt td a:hover, .pg-pt td a:focus-visible { color: var(--accent); outline: none; text-decoration: underline; text-underline-offset: 3px; }
+  .pg-lines { margin: 0; padding-left: 18px; line-height: 1.5; }
+  .pg-lines li { margin: 4px 0; overflow-wrap: anywhere; }
   .pg-note { margin: 8px 0 0; font-size: .85rem; line-height: 1.45; color: var(--text-secondary); }
   .pg-note a { text-decoration: underline; text-underline-offset: 3px; color: inherit; }
   .pg-more { margin: 6px 0 0; }
