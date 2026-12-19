@@ -17,6 +17,7 @@
         <p><%= settings.about_text %></p>
         <div class="about-stats">
           <% if (settings.about_years_experience) { %><div class="about-stat"><strong><%= settings.about_years_experience %>+</strong><span>Years Experience</span></div><% } %>
+          <% if (_proofA.orders) { %><div class="about-stat"><strong><%= _proofA.orders %></strong><span>Orders Received</span></div><% } %>
           <% if (_proofA.portraits) { %><div class="about-stat"><strong><%= _proofA.portraits %></strong><span>Portraits Completed</span></div><% } %>
           <% if (_proofA.customers) { %><div class="about-stat"><strong><%= _proofA.customers %></strong><span>Happy Customers</span></div><% } %>
           <div class="about-stat"><strong>100%</strong><span>Handmade</span></div>

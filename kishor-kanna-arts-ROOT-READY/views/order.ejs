@@ -1148,7 +1148,8 @@
     if (reviewOrderBtn.disabled) { goToStep(3); return; }   // the chosen delivery date is not possible: the warning is on the Delivery step
     reviewOrderBtn.click();
   }
-  document.getElementById('backToReviewBtn').addEventListener('click', backToReview);
+  // (the button is not on the "order placed" page, where the form is gone, so look before using it)
+  if (document.getElementById('backToReviewBtn')) document.getElementById('backToReviewBtn').addEventListener('click', backToReview);
 
   if (reviewOrderBtn) reviewOrderBtn.addEventListener('click', function () {
     if (!orderForm.reportValidity()) return;

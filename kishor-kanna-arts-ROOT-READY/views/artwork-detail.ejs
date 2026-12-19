@@ -43,7 +43,7 @@
           </ul>
         <% } %>
 
-        <% var isOriginal = artwork.artwork_mode === 'original'; %>
+        <% var isOriginal = false; /* ready-made originals are not sold on the website any more: the shop shows an old one as ordinary finished work (services/helpers.js, withGridPrices), so every piece here is "made for you" */ %>
         <%
           // A commission artwork can carry its own price for its own size (e.g. A2 = 3000). It wins over the category list for that size only.
           var _own = (!isOriginal && parseFloat(String(artwork.price || '').replace(/[^0-9.]/g, '')) > 0) ? String(artwork.price).replace(/[^0-9.]/g, '') : '';
@@ -61,13 +61,7 @@
           var _selSize = artwork.size;
           if (!isOriginal && typeof selectedSize !== 'undefined' && selectedSize && _sizeList.indexOf(selectedSize) !== -1 && _priceFor(selectedSize)) _selSize = selectedSize;
         %>
-        <% if (isOriginal) { %>
-          <div class="pd-price-box">
-            <span class="pd-price"><%= _m(String(artwork.price || '').replace(/[^0-9.]/g,'')) %></span>
-            <% if (artwork.sold) { %><span style="margin-left:10px; color:#a2231d; font-weight:600;">● Sold</span><% } else if (typeof reserved !== 'undefined' && reserved) { %><span style="margin-left:10px; color:#b26a00; font-weight:600;">● Reserved</span><% } else { %><span style="margin-left:10px; color:#2f7a4a; font-weight:600;">● Available original</span><% } %>
-          </div>
-          <p><strong>Size:</strong> <%= artwork.size || '—' %> · Signed original · one of a kind</p>
-        <% } else if (matchedService) { %>
+        <% if (matchedService) { %>
           <!-- Real size/price table from Services -->
           <div class="pd-size-picker">
             <h4>Size</h4>
@@ -176,26 +170,8 @@
           })();
         </script>
         <% } %>
-        <% var _isReserved = (typeof reserved !== 'undefined' && reserved); %>
-        <% if (isOriginal && _isReserved) { %>
-          <p class="pd-reserved-note" style="margin:0 0 12px; padding:10px 12px; border:1px solid #e3c98a; background:#fff8e6; color:#6b4a00; border-radius:8px; font-size:.92rem;">This original is <strong>reserved for another customer</strong><% if (typeof reservedUntil !== 'undefined' && reservedUntil) { %> until <%= new Date(reservedUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) %><% } %>. If that order does not go ahead, it comes back on sale. Please check again soon.</p>
-        <% } %>
-        <% if (isOriginal && !artwork.sold && !_isReserved && _waDigits) { %>
-          <p style="margin:0 0 12px;"><a class="btn btn-outline" target="_blank" rel="noopener" href="https://wa.me/<%= _waDigits %>?text=<%= encodeURIComponent('Hi, I\'d love a quick live video view of "' + artwork.title + '"') %>">📹 Request a live video view on WhatsApp</a></p>
-        <% } %>
-
         <div class="pd-actions">
-          <% if (isOriginal && artwork.sold) { %>
-            <span class="btn btn-outline" style="pointer-events:none; opacity:.6;">Sold</span>
-            <a class="btn btn-gold" href="/order?art_type=<%= encodeURIComponent(artwork.category) %>">Commission something similar</a>
-          <% } else if (isOriginal && _isReserved) { %>
-            <span class="btn btn-outline" style="pointer-events:none; opacity:.6;">Reserved</span>
-            <a class="btn btn-gold" href="/order?art_type=<%= encodeURIComponent(artwork.category) %>">Commission something similar</a>
-          <% } else if (isOriginal) { %>
-            <a class="btn btn-gold" id="pdOrderBtn" href="/order?artwork_id=<%= artwork.id %>&frame=<%= encodeURIComponent('No Frame') %>">Buy This Original</a>
-          <% } else { %>
-          <a class="btn btn-gold" id="pdOrderBtn" href="/order?artwork_id=<%= artwork.id %>&art_type=<%= encodeURIComponent(artwork.category) %>&size=<%= encodeURIComponent(_selSize || '') %>&price=<%= encodeURIComponent((_selSize !== artwork.size && _priceFor(_selSize)) ? _priceFor(_selSize) : (artwork.price || '')) %>&frame=<%= encodeURIComponent(_frameIncl ? 'With Frame' : 'No Frame') %>">Order Now</a>
-          <% } %>
+          <a class="btn btn-gold" id="pdOrderBtn" href="/order?artwork_id=<%= artwork.id %>&art_type=<%= encodeURIComponent(artwork.category) %>&size=<%= encodeURIComponent(_selSize || '') %>&price=<%= encodeURIComponent((_selSize !== artwork.size && _priceFor(_selSize)) ? _priceFor(_selSize) : (artwork.price || '')) %>&frame=<%= encodeURIComponent(_frameIncl ? 'With Frame' : 'No Frame') %>">Create Artwork Like This</a>
           <% if (isCustomer) { %>
             <form action="/wishlist/<%= artwork.id %>/toggle" method="POST">
               <input type="hidden" name="redirect_to" value="/portfolio/<%= artwork.id %>">
@@ -333,7 +309,7 @@
     "@type": "Offer",
     "priceCurrency": "INR",
     "price": String(artwork.price).replace(/[^0-9.]/g, ''),
-    "availability": (artwork.artwork_mode === 'original' && artwork.sold) ? "https://schema.org/SoldOut" : "https://schema.org/InStock",
+    "availability": "https://schema.org/InStock",
     "url": siteUrl + currentPath,
     "shippingDetails": (typeof merchant !== 'undefined' && merchant && merchant.shipping && merchant.shipping.length) ? merchant.shipping : undefined,
     "hasMerchantReturnPolicy": (typeof merchant !== 'undefined' && merchant) ? merchant.returns : undefined
@@ -341,8 +317,8 @@
 }) %>
 </script>
 
-<% if (!(isOriginal && (artwork.sold || (typeof reserved !== 'undefined' && reserved)))) {
-  var _sp = isOriginal ? artwork.price : ((typeof _priceFor === 'function' && _priceFor(_selSize)) || artwork.price);
+<% {
+  var _sp = ((typeof _priceFor === 'function' && _priceFor(_selSize)) || artwork.price);
   _sp = String(_sp || '').replace(/[^0-9.]/g, '');
 %>
 <style>
@@ -365,7 +341,7 @@ body.pd-sticky-on .float-stack { bottom: 92px; }
       <div class="pd-sticky-title"><%= artwork.title %></div>
       <div class="pd-sticky-price" id="pdStickyPrice"><%= _m(_sp) %></div>
     </div>
-    <a class="btn btn-gold" id="pdStickyBtn" href="#" tabindex="-1"><%= isOriginal ? 'Buy This Original' : 'Order Now' %></a>
+    <a class="btn btn-gold" id="pdStickyBtn" href="#" tabindex="-1">Create Artwork Like This</a>
   </div>
 </div>
 <% } %>

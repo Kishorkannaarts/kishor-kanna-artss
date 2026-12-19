@@ -2,6 +2,7 @@
 <% var _m = function (v) { return typeof inr === 'function' ? inr(v) : (v == null || v === '' ? '' : '₹' + v); }; var _n = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.]/g, '')); return isFinite(n) ? n : 0; }; %>
 <%- include('partials/header') %>
 <% var _found = !!(typeof searched !== 'undefined' && searched && typeof order !== 'undefined' && order); %>
+<% var _see = (typeof privateView === 'undefined') ? true : !!privateView;   /* photos and delivery details: only for the customer (services/trackauth.js) */ %>
 
 <section class="section">
   <div class="container" style="max-width: 720px; margin: 0 auto;">
@@ -40,6 +41,7 @@
           var _awaiting = !!(order.final_artwork_image && !order.customer_confirmed && !_cancelled);
         %>
         <% if (_awaiting) { %><%- include('partials/artwork-review', { top: true }) %><% } %>
+        <% if (!_see && !_awaiting) { %><%- include('partials/track-unlock') %><% } %>
 
         <% if (hasJourney) { %>
           <%- include('partials/track-journey', { journey: journey }) %>
@@ -87,11 +89,13 @@
                 <%- include('partials/price-breakdown', { order: order }) %>
               <% } else if (order.estimated_price) { %><p><strong>Estimated Price:</strong> <%= _m(order.estimated_price) %><% if (order.discount_percent_applied > 0) { %> (<%= order.discount_percent_applied %>% off applied)<% } %></p><% } %>
               <% if (order.delivery_date) { %><p><strong>Preferred Delivery:</strong> <%= order.delivery_date %></p><% } %>
-              <% if (order.city) { %><p><strong>Delivering to:</strong> <%= [order.city, order.state, order.country].filter(Boolean).join(', ') %></p><% } %>
-              <% if (order.notes) { %><p><strong>Notes:</strong> <%= order.notes %></p><% } %>
+              <% if (order.city && _see) { %><p><strong>Delivering to:</strong> <%= [order.city, order.state, order.country].filter(Boolean).join(', ') %></p><% } %>
+              <% if (order.notes && _see) { %><p><strong>Notes:</strong> <%= order.notes %></p><% } %>
             </div>
 
             <%- include('partials/address-fix') %>
+
+            <% if (_see) { %><%- include('partials/photo-delete') %><% } %>
 
             <% if (order.flow_status) { %>
               <div class="track-payment-box <%= ['Fully Paid','Packing','Shipped','Delivered'].indexOf(order.flow_status) !== -1 ? 'paid' : 'pending' %>">
