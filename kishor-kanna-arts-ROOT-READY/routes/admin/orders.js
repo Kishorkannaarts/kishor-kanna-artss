@@ -4,7 +4,8 @@ const mailer = require('../../mailer');
 const notify = require('../../notify');
 const razorpay = require('../../razorpay');
 const referral = require('../../referral');
-const { ORDER_STATUSES, ah, csrfCheck, memoryUpload, renderTemplate, requireAdmin, toCsv, uploadImage } = require('../../services/helpers');
+const { ORDER_STATUSES, ah, csrfCheck, escapeHtml, memoryUpload, renderTemplate, requireAdmin, toCsv } = require('../../services/helpers');
+const photoVault = require('../../services/photo-vault');   // the photos of an order are private (see the top of that file)
 const { sendAbandonedReminder, sendGiftReminder } = require('../../services/cron');
 const { renderEmailTemplate } = require('../../services/email-links');
 
@@ -94,6 +95,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
       _waiting: artworkShare.waitingWords(o), _wa: artworkShare.share(o, res.locals.settings.site_name), _waPay: payShares[i],
       _waShip: shippingShare.share(o, res.locals.settings.site_name, arrivalText(res.locals.pricingCfg, o, arrival.shippedAtMs(o))),
       _waReview: reviewShare.share(o, res.locals.settings.site_name),
+      _photoDel: photoVault.deleteState(o),     // 'can' / 'requested' (the customer asked) / 'done' / 'none': the "Delete photos" button
       _late: dashboard.parcelWords(dashboard.parcelLate(o, parcelCtx)) }));
     // Private notes (services/order-notes.js): read for the orders on this page only. A problem reading them never stops the page.
     let notes = {};
@@ -508,11 +510,14 @@ module.exports = function registerAdminOrdersRoutes(app) {
   app.post('/admin/orders/:id/progress', requireAdmin, memoryUpload.single('progress_image'), csrfCheck, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
-    const uploadedUrl = await uploadImage(req.file, 'progress');
+    const uploadedUrl = await photoVault.store(req.file, 'progress');
     const progress_image = uploadedUrl || order.progress_image || null;
     await db.updateById('orders', req.params.id, { progress_image, progress_note: req.body.note || '', progress_sent_at: new Date().toISOString() });
+    if (uploadedUrl && order.progress_image && order.progress_image !== uploadedUrl) await photoVault.remove(order.progress_image);   // the photo it replaces is not kept
     const s = res.locals.settings;
-    const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, progress_image, progress_note: req.body.note || '', site_name: s.site_name };
+    // The photo itself is private, so the email's "See the progress photo" button opens the customer's own private Track Order page, where the photo is.
+    const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
+    const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, progress_image: progress_image ? trackUrl : '', progress_note: req.body.note || '', site_name: s.site_name };
     if (order.email && progress_image) {
       await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_progress_update_subject, data), html: renderEmailTemplate(s.tmpl_progress_update_body, data).replace(/\n/g, '<br>') });
     }
@@ -535,12 +540,13 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const fail = (text) => res.redirect(packedPage(order.id) + '?err=' + encodeURIComponent(text));
     if (!req.file) return fail('Choose a photo first.');
     let url = null;
-    try { url = await uploadImage(req.file, 'packed'); } catch (e) {
+    try { url = await photoVault.store(req.file, 'packed'); } catch (e) {
       if (e && e.message === 'INVALID_FILE_TYPE') return fail('That file is not a picture. Please choose a JPG or PNG photo.');
       throw e;
     }
     if (!url) return fail('The photo could not be saved because picture storage (Cloudinary) is not set up.');
     await db.updateById('orders', order.id, { packed_photo: url, packed_photo_at: new Date().toISOString() });
+    if (order.packed_photo && order.packed_photo !== url) await photoVault.remove(order.packed_photo);   // the photo it replaces is not kept
     audit.log(req, 'order.packed_photo', 'order', order.id);
     res.redirect(packedPage(order.id) + '?ok=' + encodeURIComponent('Saved. Your customer can see it on the Track Order page, on the Packed step.'));
   }));
@@ -549,8 +555,33 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
     await db.updateById('orders', order.id, { packed_photo: null, packed_photo_at: null });
+    if (order.packed_photo) await photoVault.remove(order.packed_photo);   // gone from the picture storage too, not only from the page
     audit.log(req, 'order.packed_photo_removed', 'order', order.id);
     res.redirect(packedPage(order.id) + '?ok=' + encodeURIComponent('The photo was removed.'));
+  }));
+
+  // ---- Delete the photos of an order (services/photo-vault.js) ----
+  // The owner presses this when a customer asked for their photos to be deleted (a badge shows on the order), or on their own. Every photo of the order
+  // (the customer's photo and extra photos, the progress photo, the finished artwork, the packed parcel) is deleted from the picture storage and cleared from the order.
+  // A picture that could not be deleted stays on the order so it can be tried again. The customer is emailed once it is done if they had asked.
+  app.post('/admin/orders/:id/delete-photos', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    const body = req.body || {};
+    const back = (extra) => res.redirect(orderNotes.listUrl(body, Object.assign({ statuses: ORDER_STATUSES, cards: dashboard.SHOW_LABELS }, extra)));
+    if (!order) return back({ notice: 'That order was not found.', warn: true });
+    if (!photoVault.hasPhotos(order)) return back({ code: order.order_code, notice: 'This order has no photos stored.' });
+    const r = await photoVault.removeAll(order);
+    const patch = Object.assign({}, r.patch);
+    if (!r.failed.length) patch.photos_deleted_at = new Date().toISOString();
+    if (Object.keys(patch).length) await db.updateById('orders', order.id, patch);
+    audit.log(req, 'order.photos_deleted', 'order', order.id, { removed: r.removed.length, failed: r.failed.length, asked: !!order.photo_delete_requested_at });
+    if (r.failed.length) return back({ code: order.order_code, notice: r.removed.length + ' photo(s) were deleted, but ' + r.failed.length + ' could not be. Please press the button again in a minute.', warn: true });
+    if (order.email && order.photo_delete_requested_at) {
+      const name = order.name || 'there';
+      mailer.sendMail({ to: order.email, subject: `Your photos were deleted - ${order.order_code}`,
+        html: `<p>Hi ${escapeHtml(name)},</p><p>As you asked, we have deleted the photos of your order <b>${escapeHtml(order.order_code)}</b> from our storage.</p><p>Thank you,<br>${escapeHtml(res.locals.settings.site_name || 'Kishor Kanna Arts')}</p>` });
+    }
+    back({ code: order.order_code, notice: 'All photos of ' + order.order_code + ' were deleted.' });
   }));
 
   // ---- Private note: a few words about an order that only the admin can see (services/order-notes.js) ----
@@ -633,7 +664,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
   app.post('/admin/orders/:id/send-artwork', requireAdmin, memoryUpload.single('artwork_image'), csrfCheck, ah(async (req, res) => {
     const order = db.normalize(await db.findById('orders', req.params.id));
     if (!order) return res.redirect('/admin/orders');
-    const uploadedUrl = await uploadImage(req.file, 'final-artwork');
+    const uploadedUrl = await photoVault.store(req.file, 'final-artwork');
     const final_artwork_image = uploadedUrl || order.final_artwork_image || null;
     const update = {
       final_artwork_image,
@@ -645,9 +676,11 @@ module.exports = function registerAdminOrdersRoutes(app) {
       revision_pending: false
     };
     await db.updateById('orders', req.params.id, update);
+    if (uploadedUrl && order.final_artwork_image && order.final_artwork_image !== uploadedUrl) await photoVault.remove(order.final_artwork_image);   // the photo it replaces is not kept
     const s = res.locals.settings;
     const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
-    const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, artwork_image: final_artwork_image, artwork_note: req.body.note || '', track_url: trackUrl, site_name: s.site_name };
+    // The photo itself is private, so the email's "See my artwork" button opens the customer's own private Track Order page, where the photo is.
+    const data = { name: order.name, order_code: order.order_code, art_type: order.art_type, artwork_image: final_artwork_image ? trackUrl : '', artwork_note: req.body.note || '', track_url: trackUrl, site_name: s.site_name };
     if (order.email && final_artwork_image) {
       await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_artwork_ready_subject, data), html: renderEmailTemplate(s.tmpl_artwork_ready_body, data).replace(/\n/g, '<br>') });
     }

@@ -12,7 +12,7 @@ module.exports = function registerAdminCatalogRoutes(app) {
 
   // ---- Artworks ----
   app.get('/admin/artworks', requireAdmin, ah(async (req, res) => {
-    res.render('admin/artworks', { artworks: withGridPrices(db.normalize(await db.find('artworks', {}, { created_at: -1 })), await getAllServices()) });
+    res.render('admin/artworks', { artworks: withGridPrices(db.normalize(await db.find('artworks', {}, { created_at: -1 })), await getAllServices(), { keepOriginals: true }) });   // the owner sees the truth (an old original stays marked as one)
   }));
 
   app.get('/admin/artworks/new', requireAdmin, (req, res) => res.render('admin/artwork-form', { artwork: null, ai: null }));

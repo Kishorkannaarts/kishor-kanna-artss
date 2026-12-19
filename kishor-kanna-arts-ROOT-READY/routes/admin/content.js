@@ -309,6 +309,7 @@ module.exports = function registerAdminContentRoutes(app) {
     await db.setSetting('nav_how_decided', '1');       // ... and no automatic How It Works link in "More" either
     await db.setSetting('nav_prices_decided', '1');    // ... nor an automatic Prices link
     await db.setSetting('trust_stats_json', JSON.stringify(siteLayout.sanitizeStats(parseJsonField(b.stats_json))));
+    await db.setSetting('stats_orders_decided', '1');  // ... and no automatic "Orders Received" box in the numbers bar
     await db.setSetting('promise_items_json', JSON.stringify(siteLayout.sanitizePromises(parseJsonField(b.promises_json))));
     await db.setSetting('footer_json', JSON.stringify(homeConfig.sanitizeFooter(parseJsonField(b.footer_json))));
     await db.setSetting('nav_cta_label', siteLayout.cleanText(b.nav_cta_label, 24));
@@ -321,7 +322,7 @@ module.exports = function registerAdminContentRoutes(app) {
 
   // Puts everything back to the original design.
   app.post('/admin/site-layout/reset', requireAdmin, ah(async (req, res) => {
-    for (const k of ['nav_items_json', 'nav_portfolio_decided', 'nav_how_decided', 'nav_prices_decided', 'trust_stats_json', 'promise_items_json', 'footer_json', 'nav_cta_label', 'nav_cta_url', 'font_display', 'font_body', 'font_scale']) {
+    for (const k of ['nav_items_json', 'nav_portfolio_decided', 'nav_how_decided', 'nav_prices_decided', 'trust_stats_json', 'stats_orders_decided', 'promise_items_json', 'footer_json', 'nav_cta_label', 'nav_cta_url', 'font_display', 'font_body', 'font_scale']) {
       await db.setSetting(k, '');
     }
     res.redirect('/admin/site-layout?reset=1');
