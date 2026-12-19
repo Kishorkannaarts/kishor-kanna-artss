@@ -1,6 +1,24 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Services | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
+<title>Services | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script>
+<style>
+  /* "Prices for 2, 3 and 4 people": the boxes shrink to fit a phone screen instead of scrolling sideways. */
+  .admin-main .pp-table { display:table; width:100%; }
+  .admin-main .pp-table th, .admin-main .pp-table td { padding:8px 6px; }
+  .admin-main .pp-table th { text-transform:none; letter-spacing:0; font-size:.8rem; }
+  .admin-main .pp-table input { width:100%; min-width:52px; box-sizing:border-box; padding:8px 6px; }
+  .admin-main textarea.note-box { width:100%; box-sizing:border-box; min-height:9em; resize:vertical; }
+  @media (max-width: 560px) {
+    .admin-main .pp-table th, .admin-main .pp-table td { padding:6px 3px; font-size:.82rem; }
+    .admin-main .pp-table th { font-size:.72rem; }
+    .admin-main .pp-table input { padding:7px 4px; font-size:.85rem; }
+  }
+  @media (max-width: 380px) {
+    .admin-main .pp-table th, .admin-main .pp-table td { padding:5px 2px; }
+    .admin-main .pp-table th { font-size:.68rem; }
+    .admin-main .pp-table input { min-width:36px; padding:6px 2px; font-size:.8rem; }
+  }
+</style></head>
 <body class="admin">
 <div class="admin-shell">
   <% active = 'services' %>
@@ -12,6 +30,18 @@
     <p style="color:var(--muted); font-size:0.85rem; margin-top:-16px;">
       Price columns come from <a href="/admin/taxonomy">Art Types &amp; Sizes</a> — add a size there and a price field for it appears here automatically.
     </p>
+
+    <% if (typeof included !== 'undefined' && included) { %>
+    <div class="alert alert-success" style="margin-bottom:18px;">
+      <strong>Your own price list is ON.</strong> Every price on this page <strong>includes the frame</strong>, the same as your WhatsApp price list.
+      <a href="/admin/price-list">See your price list, or go back to the old prices</a>
+    </div>
+    <% } else { %>
+    <div class="alert alert-warn" style="margin-bottom:18px;">
+      <strong>Your new price list is ready but NOT switched on yet.</strong> Your website still shows the old prices.
+      <a href="/admin/price-list"><strong>Check it and switch it on (one button)</strong></a>
+    </div>
+    <% } %>
 
     <table style="margin-bottom:30px;">
       <tr><th>Image</th><th>Title</th><% sizes.forEach(sz => { %><th><%= sz %></th><% }) %><th>Actions</th></tr>
@@ -36,6 +66,9 @@
 
     <% if (typeof saved !== 'undefined' && saved) { %><p class="alert alert-success">Prices saved.</p><% } %>
     <h2 style="font-size:1.1rem;">Set prices (art type × size)</h2>
+    <% if (typeof included !== 'undefined' && included) { %>
+    <p style="color:var(--muted); font-size:0.9rem;"><strong>Type the price WITH the frame, for 1 person</strong> (for example A4 graphite 1500). The site takes the frame's price off by itself when a customer chooses "Without frame". Frame prices by size are on <a href="/admin/extra-charges">Delivery &amp; Extra Charges</a>.</p>
+    <% } %>
     <p style="color:var(--muted); font-size:0.85rem;">Pricing and Shop / Artworks are linked: a price saved on an artwork (category + size) fills this grid, and a price saved here shows on the shop cards, the order form and the final quote. Type the price in rupees for each size. Leave blank if you don't offer that size. These prices appear on the shop cards and the order form.</p>
     <form class="admin-form" action="/admin/services/prices" method="POST">
       <div style="overflow-x:auto; margin-bottom:14px;">
@@ -55,6 +88,59 @@
       <button class="btn btn-primary" type="submit">Save all prices</button>
     </form>
 
+    <% if (typeof included !== 'undefined' && included) { %>
+    <h2 id="people-prices" style="font-size:1.1rem; margin-top:30px;">Prices for 2, 3 and 4 people</h2>
+    <p style="color:var(--muted); font-size:0.9rem;">Type the full price WITH the frame, the same way as above. <strong>Leave a box empty</strong> if that many people cannot be ordered in that size (the customer is then told to choose a bigger size). An art style with no number here at all uses the simple "multiply by" numbers on <a href="/admin/extra-charges">Delivery &amp; Extra Charges</a>.</p>
+    <form class="admin-form" action="/admin/services/people-prices" method="POST">
+      <% artTypes.forEach(function (t, i) {
+           var svc = services.find(function (sv) { return String(sv.title || '').trim().toLowerCase() === String(t).trim().toLowerCase(); });
+           var pp = (svc && svc.people_prices) || {};
+           var rows = sizes.map(function (sz, j) { return { sz: sz, j: j }; }).filter(function (r) { return svc && String(r.sz).toLowerCase() !== 'custom' && priceForSize(svc, r.sz); }); %>
+        <div style="border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:12px; background:var(--panel);">
+          <strong><%= t %></strong>
+          <% if (!rows.length) { %>
+            <p style="color:var(--muted); font-size:0.85rem; margin:6px 0 0;">No size has a price yet. Set the 1-person prices above first.</p>
+          <% } else { %>
+          <div style="overflow-x:auto; margin-top:8px;">
+            <table class="pp-table">
+              <tr><th>Size</th><th>1 person</th><th>2 people</th><th>3 people</th><th>4 people</th></tr>
+              <% rows.forEach(function (r) { var row = pp[r.sz] || {}; %>
+                <tr>
+                  <td><strong><%= r.sz %></strong></td>
+                  <td>₹<%= priceForSize(svc, r.sz) %></td>
+                  <% ['2', '3', '4'].forEach(function (n) { %>
+                    <td><input type="text" inputmode="numeric" name="pp_<%= i %>_<%= r.j %>_<%= n %>" value="<%= row[n] || '' %>" placeholder="₹" aria-label="<%= t %>, <%= r.sz %>, <%= n %> people"></td>
+                  <% }) %>
+                </tr>
+              <% }) %>
+            </table>
+          </div>
+          <% } %>
+        </div>
+      <% }) %>
+      <button class="btn btn-primary" type="submit">Save prices for more people</button>
+    </form>
+    <% } %>
+
+    <h2 id="style-details" style="font-size:1.1rem; margin-top:30px;">Notes and "from" prices for each art style</h2>
+    <p style="color:var(--muted); font-size:0.9rem;">
+      <strong>Note</strong>: lines customers read about this style on the order form, the style page and the Prices page (what is included, delivery time, clinic timings). One line per row, up to 8 lines.<br>
+      <strong>From price</strong>: for a style that has no fixed prices (Acrylic, Canvas). It is shown as "from ₹3,000", and the customer places the order with their requirements and is sent a quotation. Leave it empty for a style with fixed prices.
+    </p>
+    <form class="admin-form" action="/admin/services/details" method="POST">
+      <% artTypes.forEach(function (t, i) {
+           var svc = services.find(function (sv) { return String(sv.title || '').trim().toLowerCase() === String(t).trim().toLowerCase(); }); %>
+        <div style="border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:12px; background:var(--panel);">
+          <strong><%= t %></strong>
+          <div class="form-group" style="margin-top:8px;"><label for="note_<%= i %>">Note for customers</label>
+            <textarea id="note_<%= i %>" name="note_<%= i %>" class="note-box" rows="6" maxlength="1500"><%= svc && svc.style_note ? svc.style_note : '' %></textarea></div>
+          <div class="form-group"><label for="from_<%= i %>">From price (₹), only for a style that is quoted</label>
+            <input id="from_<%= i %>" type="text" inputmode="numeric" name="from_<%= i %>" value="<%= svc && svc.from_price ? svc.from_price : '' %>" style="width:120px;" placeholder="e.g. 3000"></div>
+        </div>
+      <% }) %>
+      <button class="btn btn-primary" type="submit">Save notes and "from" prices</button>
+    </form>
+
     <h2 style="font-size:1.1rem; margin-top:30px;">Add Service</h2>
     <form class="admin-form" action="/admin/services/save" method="POST" enctype="multipart/form-data">
       <div class="form-group"><label>Title</label><input type="text" name="title" required></div>
@@ -67,4 +153,13 @@
     </form>
   </div>
 </div>
+<script>
+  // The note boxes grow to show the whole note, so no line is hidden behind a scroll bar.
+  (function () {
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('textarea.note-box'));
+    function grow(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 4) + 'px'; }
+    boxes.forEach(function (t) { grow(t); t.addEventListener('input', function () { grow(t); }); });
+    window.addEventListener('resize', function () { boxes.forEach(grow); });
+  })();
+</script>
 </body></html>

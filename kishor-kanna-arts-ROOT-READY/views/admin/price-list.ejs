@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Your new price list | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script>
+<style>
+  /* The price tables fit a phone screen without sideways scrolling: short headings, small padding. */
+  .admin-main .pl-table { display:table; width:100%; }
+  .admin-main .pl-table th, .admin-main .pl-table td { padding:8px 6px; }
+  .admin-main .pl-table th { text-transform:none; letter-spacing:0; font-size:.8rem; }
+  .admin-main .pl-table .pl-span { text-align:center; }
+  .admin-main .pl-table .pl-sub { font-weight:400; font-size:.72rem; }
+  .pl-actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:16px; }
+  .pl-actions form { margin:0; }
+  @media (max-width: 560px) {
+    .admin-main .pl-table th, .admin-main .pl-table td { padding:6px 3px; font-size:.82rem; }
+    .admin-main .pl-table th { font-size:.72rem; }
+  }
+  @media (max-width: 380px) {
+    .admin-main .pl-table th, .admin-main .pl-table td { padding:5px 2px; font-size:.78rem; }
+    .admin-main .pl-table th { font-size:.68rem; }
+  }
+</style></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'services' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Your new price list</h1></div>
+    <%- include('partials/page-help') %>
+    <%
+      var _inr = function (n) { return '₹' + Number(n).toLocaleString('en-IN'); };
+      var _when = state.appliedAt ? new Date(state.appliedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+      var _shown = plan.styles.filter(function (st) { return st.kind !== 'skip'; });
+    %>
+
+    <% if (done === 'applied') { %><div class="alert alert-success" style="margin-bottom:16px;"><strong>Done. Your new price list is ON.</strong> Open your website's order form and check one price (for example Graphite, A4, 1 person, with frame = ₹1,500).</div><% } %>
+    <% if (done === 'undone') { %><div class="alert alert-success" style="margin-bottom:16px;"><strong>Done. Your old prices are back.</strong></div><% } %>
+    <% if (done === 'nothing') { %><div class="alert alert-error" style="margin-bottom:16px;">There is no old copy to go back to.</div><% } %>
+
+    <% if (included) { %>
+      <div class="alert alert-success" style="margin-bottom:16px;">
+        <strong>Your price list is ON</strong><%= _when ? ' (since ' + _when + ')' : '' %>. Every price includes the frame, and a customer who chooses "Without frame" pays less by the frame's price.
+      </div>
+    <% } else { %>
+      <div class="alert alert-warn" style="margin-bottom:16px;">
+        <strong>NOT switched on yet.</strong> Your website still shows your old prices. Check the numbers below, then press the button.
+      </div>
+    <% } %>
+
+    <p style="color:var(--muted); font-size:0.9rem;">
+      This is the price list you sent. <strong>Every price includes the frame.</strong> The frame is worth
+      <%= Object.keys(plan.frame).map(function (sz) { return sz + ' ' + _inr(plan.frame[sz]); }).join(', ') %>
+      (any other size: <%= _inr(plan.frameFlat) %>). Blood Art, Watercolour, Graphite and Charcoal have a price for each number of people. Acrylic and Canvas are "from ₹3,000" and the customer is sent a quotation within 24 hours.
+      A size that is not in your list (for example A5) keeps the price it has now, and the frame is added to it, so every price on the site includes the frame.
+    </p>
+
+    <% _shown.forEach(function (st) { %>
+      <div style="border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin:0 0 14px; background:var(--panel);">
+        <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:baseline;">
+          <strong><%= st.artType %></strong>
+          <small style="color:var(--muted);">
+            <% if (st.kind === 'list') { %>from your list: <%= st.label %>
+            <% } else if (st.kind === 'quote') { %>quotation only: from <%= _inr(st.from) %>
+            <% } else { %>not in your list: price kept, the frame is added to it<% } %>
+          </small>
+        </div>
+        <% if (st.kind === 'quote') { %>
+          <p style="margin:8px 0 0; font-size:0.9rem;">The customer clicks and places the order with their requirements, and we send a quotation within 24 hours to their email or WhatsApp. They pay nothing until they accept it. The fixed prices this style has now are removed.</p>
+        <% } else { %>
+        <div style="overflow-x:auto; margin-top:8px;">
+          <table class="pl-table">
+            <tr><th rowspan="2">Size</th><th rowspan="2">Today<br><span class="pl-sub">1 person</span></th><th colspan="4" class="pl-span">New price list: number of people</th></tr>
+            <tr><th>1</th><th>2</th><th>3</th><th>4</th></tr>
+            <% st.rows.filter(function (r) { return r.before > 0 || r.after > 0; }).forEach(function (r) { %>
+              <tr>
+                <td><strong><%= r.size %></strong></td>
+                <td><%= r.before ? _inr(r.before) : '-' %></td>
+                <td><strong><%= r.after ? _inr(r.after) : '-' %></strong></td>
+                <% ['2', '3', '4'].forEach(function (n) { %><td><%= r.people[n] ? _inr(r.people[n]) : '-' %></td><% }) %>
+              </tr>
+            <% }) %>
+          </table>
+        </div>
+        <% } %>
+        <% if (st.note) { %>
+          <p style="margin:10px 0 0; font-size:0.85rem; color:var(--muted);"><strong>Note shown to customers:</strong><br><%- st.note.split('\n').map(function (l) { return String(l).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }).join('<br>') %></p>
+        <% } %>
+      </div>
+    <% }) %>
+    <% if (!_shown.length) { %><p>There are no art styles in your shop yet. Add them in <a href="/admin/taxonomy">Art Types &amp; Sizes</a> first.</p><% } %>
+
+    <div class="pl-actions">
+    <form action="/admin/price-list/apply" method="POST" data-confirm="<%= included ? 'Write your price list again? Prices you typed by hand for these art styles are replaced.' : 'Switch on your new price list? Your website will use these prices straight away. You can go back to your old prices afterwards.' %>" style="margin-top:16px; display:inline-block;">
+      <button class="btn btn-primary" type="submit"><%= included ? 'Write my price list again' : 'Switch on my new price list' %></button>
+    </form>
+    <% if (state.canUndo) { %>
+    <form action="/admin/price-list/undo" method="POST" data-confirm="Go back to the old prices? Your website will use them again straight away.">
+      <button class="btn" type="submit">Go back to my old prices</button>
+    </form>
+    <% } %>
+    </div>
+    <p style="color:var(--muted); font-size:0.85rem; margin-top:14px;">
+      Orders already placed keep the price they were placed at. After this, you can change any price in <a href="/admin/services">Services</a> and the frame prices in <a href="/admin/extra-charges">Delivery &amp; Extra Charges</a>.
+    </p>
+  </div>
+</div>
+</body></html>

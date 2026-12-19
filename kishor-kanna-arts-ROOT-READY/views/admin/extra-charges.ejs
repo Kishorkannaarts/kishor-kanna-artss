@@ -18,7 +18,11 @@
     <% } %>
 
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">
+      <% if (cfg.frame.included) { %>
+      Final price = <strong>the price from your price list</strong> for the art style, size and number of people (the frame is already inside it; "Without frame" takes the frame price off) + <strong>custom requirements</strong> (only if ticked) + <strong>express</strong> (only if ticked) − discount + <strong>delivery for the customer's country</strong>.
+      <% } else { %>
       Final price = <strong>art type + size price</strong> × <strong>number of people</strong> + <strong>frame</strong> (only if chosen) + <strong>custom requirements</strong> (only if ticked) + <strong>express</strong> (only if ticked) − discount + <strong>delivery for the customer's country</strong>.
+      <% } %>
       The order form, the server and the order shown in Orders and Track Order all use the amounts on this page.
     </p>
 
@@ -31,13 +35,28 @@
           Offer a "With frame" option to customers (untick to hide the frame choice completely)
         </label>
       </div>
+      <% var _incl = !!cfg.frame.included; %>
+      <% if (_incl) { %>
+      <p style="color:var(--muted); font-size:0.9rem;">Your price list <strong>includes the frame</strong>. When a customer chooses "Without frame", the price goes down by the frame price of that size. The frame price for each size is below.</p>
+      <% } %>
       <div class="form-group">
-        <label>Extra charge when the customer chooses "With frame" (₹)</label>
+        <label><%= _incl ? 'Frame price for a size that has no price of its own below (₹)' : 'Extra charge when the customer chooses "With frame" (₹)' %></label>
         <input type="number" name="frame_price" min="0" step="1" value="<%= cfg.frame.price %>">
-        <small style="color:var(--muted);">Customers choose between "Without frame" (no charge) and "With frame" (this amount). The old Wooden / Premium frame choices are removed.</small>
+        <small style="color:var(--muted);"><%= _incl ? 'Used for any size you leave empty below.' : 'Customers choose between "Without frame" (no charge) and "With frame" (this amount) unless a size has its own price below.' %></small>
+      </div>
+      <div class="form-group">
+        <label>Frame price for each size (₹)</label>
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+          <% (typeof sizeList !== 'undefined' ? sizeList : []).filter(function (sz) { return String(sz).toLowerCase() !== 'custom'; }).forEach(function (sz) { var _i = sizeList.indexOf(sz); %>
+            <label style="display:block; font-weight:normal; min-width:110px;"><%= sz %>
+              <input type="number" name="frame_size_<%= _i %>" min="0" step="1" value="<%= cfg.frame.prices && cfg.frame.prices[sz] !== undefined ? cfg.frame.prices[sz] : '' %>" placeholder="same as above" style="width:100%;"></label>
+          <% }) %>
+        </div>
+        <small style="color:var(--muted);">Example: A4 250, A3 350, A2 700. Leave a size empty to use the one price above for it.</small>
       </div>
 
       <h2 style="font-size:1.1rem; margin-top:24px;">2. Number of people in the portrait</h2>
+      <% if (_incl) { %><p style="color:var(--muted); font-size:0.9rem;">These "multiply by" numbers are only used for an art style that has <strong>no prices for 2, 3 and 4 people</strong> typed in <a href="/admin/services#people-prices">Services</a>. A style that has them uses those exact prices.</p><% } %>
       <div class="form-row" style="display:flex; gap:16px; flex-wrap:wrap;">
         <div class="form-group" style="flex:1; min-width:160px;"><label>1 person</label><input type="text" value="× 1 (base price)" disabled></div>
         <div class="form-group" style="flex:1; min-width:160px;"><label>2 people / couple — multiply price by</label><input type="number" name="subjects_2" min="1" max="10" step="0.05" value="<%= cfg.subjects['2'] %>"></div>
