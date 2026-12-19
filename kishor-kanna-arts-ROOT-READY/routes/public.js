@@ -10,6 +10,7 @@ const readyBy = require('../services/ready-by');   // "Ready to ship by about <d
 const seoData = require('../services/seo-data');
 const gifts = require('../services/gifts');
 const styleExtras = require('../services/style-extras');
+const { noteLines: noteLinesOf } = require('../services/price-list');   // the notes the owner wrote for an art style, as lines
 const browse = require('../services/portfolio-browse');
 const mailer = require('../mailer');
 const referral = require('../referral');
@@ -457,6 +458,8 @@ module.exports = function registerPublicRoutes(app) {
     res.render('art-style', {
       style: { name, slug: slugify(name), description: service && service.description ? String(service.description).trim() : '', image: (service && service.image) || (cards[0] && cards[0].image) || '' },
       priced, fromPrice, readyNote, cards: cards.slice(0, shown), totalCards: cards.length,
+      // A style that is quoted, not priced (Acrylic, Canvas): its "from" price. The notes the owner wrote for this style (what is included, delivery, clinic timings).
+      quoteFrom: priced.length ? 0 : pricing.core.fromPrice(service), styleNoteLines: noteLinesOf(service && service.style_note),
       others: artTypes.filter(t => t !== name).slice(0, 8).map(t => ({ name: t, slug: slugify(t) })),
       steps: (steps || []).slice(0, 4), orderHref: '/order?art_type=' + encodeURIComponent(name),
       faqs, giftLinks: styleExtras.occasionLinks(occasionList, db.normalize(allPhotos), name, slugify),

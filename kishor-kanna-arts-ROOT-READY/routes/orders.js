@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const mailer = require('../mailer');
 const notify = require('../notify');
 const referral = require('../referral');
-const { FACE_LABELS, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, findOrderByCodeAndPhone, genOrderCode, getAllServices, usesUpload, getBuyableOriginal, originalAvailability, originalUnavailableText, getPricedCommission, commissionOverridePrice, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
+const { FACE_LABELS, FACE_LABELS_EXACT, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, findOrderByCodeAndPhone, genOrderCode, getAllServices, usesUpload, getBuyableOriginal, originalAvailability, originalUnavailableText, getPricedCommission, commissionOverridePrice, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
 const { renderEmailTemplate } = require('../services/email-links');
 const { loginLimiter, trackLimiter, uploadLimiter, progressLimiter } = require('../services/limiters');
 const recovery = require('../services/order-recovery');
@@ -62,7 +62,7 @@ module.exports = function registerOrdersRoutes(app) {
     if (req.query.art_type) old.art_type = req.query.art_type;
     if (req.query.size) old.size = req.query.size;
     if (req.query.frame) old.frame = pricing.core.normalizeFrame(req.query.frame);
-    if (req.query.faces && res.locals.pricingCfg.subjects[req.query.faces]) old.faces_count = req.query.faces;
+    if (req.query.faces && /^[1-4]$/.test(String(req.query.faces))) old.faces_count = String(req.query.faces); // the form itself shows only the numbers the chosen style and size take
     old.country = canonicalCountry(req.query.country) || 'India';
     // "Gift this" (after a delivery) opens the form with a short gift note on top. Only the exact value 1 counts; nothing else from the link is kept.
     if (req.query.gift === '1') old.gift = '1';
@@ -79,7 +79,7 @@ module.exports = function registerOrdersRoutes(app) {
           if (saved && Date.parse(saved.resume_expires_at) > Date.now()) {
             const back = recovery.prefillFrom(saved);
             if (back.frame) back.frame = pricing.core.normalizeFrame(back.frame);
-            if (back.faces_count && !res.locals.pricingCfg.subjects[back.faces_count]) delete back.faces_count;
+            if (back.faces_count && !/^[1-4]$/.test(String(back.faces_count))) delete back.faces_count;
             if (back.country) back.country = canonicalCountry(back.country) || 'India';
             if (back.occasion) back.occasion = await gifts.pickOccasion(back.occasion, db);
             if (!back.occasion) delete back.occasion;
@@ -187,7 +187,8 @@ module.exports = function registerOrdersRoutes(app) {
     }
     // Validate frame + number of people against what the admin allows.
     frame = pcfg.frame.enabled ? pricing.core.normalizeFrame(frame) : 'No Frame';
-    const facesKey = originalArtwork ? '1' : (pcfg.subjects[req.body.faces_count] ? String(req.body.faces_count) : '1');
+    const askedFaces = String(req.body.faces_count || '1');
+    let facesKey = originalArtwork ? '1' : (pcfg.subjects[askedFaces] ? askedFaces : '1');
     const wantsExpress = !originalArtwork && req.body.express === '1';
     const wantsCustom = !originalArtwork && req.body.custom_requirements === '1';
     const blocked = await db.find('blocked_dates', {}, { date: 1 });
@@ -199,6 +200,18 @@ module.exports = function registerOrdersRoutes(app) {
       Object.assign(res.locals, await referralFormInfo(req));
       return res.render('order', { success: null, error: message, blockedDates, old: req.body, services, offerDiscount, presetPrice: req.body.preset_price || '' });
     };
+
+    // Number of people. An art style with an exact price list (2, 3 and 4 people in each size) takes only the numbers that have a price in the chosen size:
+    // anything else is refused with the reason, never quietly charged as one person. Other styles use the multipliers from Delivery & Extra Charges.
+    const pubCfg = pricing.publicConfig(pcfg);
+    const styleNow = originalArtwork ? null : pricing.core.findService(services, art_type);
+    const exactPeople = pricing.core.tableMode(styleNow, pubCfg);
+    if (exactPeople) {
+      if (/^[1-4]$/.test(askedFaces)) facesKey = askedFaces;
+      if (pricing.core.servicePrice(styleNow, size) > 0 && pricing.core.peopleOffered(styleNow, size, pubCfg).indexOf(facesKey) === -1) {
+        return fail('Sorry, ' + art_type + ' in size ' + size + ' is not available for ' + FACE_LABELS_EXACT[facesKey] + '. Please choose a bigger size, or fewer people. For more people you can ask for a custom price.');
+      }
+    }
 
     if (delivery_date && blockedDates.includes(delivery_date)) return fail('Sorry, that delivery date is not available. Please choose a different date.');
     email = String(email || '').trim();
@@ -266,7 +279,9 @@ module.exports = function registerOrdersRoutes(app) {
     if (wantsExpress) extraNoteParts.push(`EXPRESS PRIORITY (+${inr(quote.expressFee)})`);
     if (wantsCustom) extraNoteParts.push(`CUSTOM REQUIREMENTS${quote.customFee ? ` (+${inr(quote.customFee)})` : ' — please review before starting'}`);
     if (commissionRef) extraNoteParts.push(`Based on artwork: "${commissionRef.title}" (ID ${commissionRef.id})${basePriceOverride ? ` — artwork price ${inr(basePriceOverride)}` : ''}`);
-    if (!originalArtwork && facesKey !== '1') extraNoteParts.push(`Faces: ${FACE_LABELS[facesKey]}`);
+    if (!originalArtwork && facesKey !== '1') extraNoteParts.push(`Faces: ${(exactPeople ? FACE_LABELS_EXACT : FACE_LABELS)[facesKey]}`);
+    // A style that is quoted, not priced (Acrylic, Canvas): the shop sees at once that a quotation is owed, and by when.
+    if (!originalArtwork && !quote.priceKnown && pricing.core.fromPrice(styleNow) > 0) extraNoteParts.push(`QUOTATION REQUEST (from ${inr(pricing.core.fromPrice(styleNow))}) — send the price within 24 hours`);
     if (occasionName) extraNoteParts.push(`Occasion: ${occasionName}`);
     if (giftMessage) extraNoteParts.push(`GIFT MESSAGE — write it on a card: "${giftMessage}"`);
     if (!originalArtwork && !req.body.compressed_image_data && !req.file) extraNoteParts.push('NO REFERENCE PHOTO — ask the customer to send it');
@@ -343,7 +358,7 @@ module.exports = function registerOrdersRoutes(app) {
     try {
     // The token field is only written when there is one: the database saves an empty field as null, and its unique index
     // would then refuse every later order that also has no token. Commission orders are unlimited.
-    const orderDoc = { ...(checkoutToken ? { checkout_token: checkoutToken } : {}), ready_by_estimate: promised ? promised.date : null, checkout_fingerprint: fingerprint, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, ...(extraUrls.length ? { extra_reference_images: extraUrls } : {}), delivery_date, notes: [notes, extraPhotos.lostNote(extraUrls.length, extraLost)].filter(Boolean).join(' — '), estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null, traffic_source: traffic.snapshot(req), occasion: occasionName || null, gift_message: giftMessage || null };
+    const orderDoc = { ...(checkoutToken ? { checkout_token: checkoutToken } : {}), ready_by_estimate: promised ? promised.date : null, checkout_fingerprint: fingerprint, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, ...(extraUrls.length ? { extra_reference_images: extraUrls } : {}), delivery_date, notes: [notes, extraPhotos.lostNote(extraUrls.length, extraLost)].filter(Boolean).join(' — '), estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, ...(quote.listIncludesFrame ? { frame_in_price: true } : {}), custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null, traffic_source: traffic.snapshot(req), occasion: occasionName || null, gift_message: giftMessage || null };
     try {
       newOrder = await db.insertOne('orders', orderDoc);
     } catch (first) {
