@@ -6,7 +6,7 @@ const mailer = require('../mailer');
 const db = require('../db');
 const referral = require('../referral');
 const refer = require('../services/refer');
-const { ah, requireCustomer } = require('../services/helpers');
+const { ah, requireCustomer, getAllServices, withGridPrices } = require('../services/helpers');
 const { nextOccurrence } = require('../services/cron');
 const reorder = require('../services/reorder');
 const { loginLimiter } = require('../services/limiters');
@@ -336,6 +336,8 @@ module.exports = function registerAccountRoutes(app) {
       // Preserve most-recently-wished-first order rather than whatever order Mongo returns
       const orderIndex = artworkIds.reduce((acc, id, i) => { acc[id] = i; return acc; }, {});
       artworks.sort((a, b) => (orderIndex[a.id] ?? 999) - (orderIndex[b.id] ?? 999));
+      // The price shown here is the price list's price for that style and size, like the shop's (never a price typed on the artwork itself).
+      artworks = withGridPrices(artworks, await getAllServices());
     }
     res.render('account/wishlist', { customer, artworks });
   }));

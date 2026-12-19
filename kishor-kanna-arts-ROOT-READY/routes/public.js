@@ -19,6 +19,9 @@ const videoPlaces = require('../services/video-places');   // which videos show 
 const { GALLERY_PAGE_SIZE, ah, csrfCheck, slugify, getAllServices, withGridPrices, isSpamBot, memoryUpload, renderTemplate, uploadImage, videoEmbedUrl } = require('../services/helpers');
 const { chatLimiter, contactLimiter } = require('../services/limiters');
 
+// The sizes list for the "From" prices: the one the server already put on this request, or - if it is missing for any reason - read again.
+const sizesOf = async (res) => ((res.locals.sizes && res.locals.sizes.length) ? res.locals.sizes : await db.getSizes());
+
 module.exports = function registerPublicRoutes(app) {
 
   // Order link for a Portfolio photo's art type + size (the same link the Shop's "Order Now" button uses; the price is then
@@ -163,7 +166,7 @@ module.exports = function registerPublicRoutes(app) {
     // Auto-scrolling portfolio strip. Normally it shows the Portfolio photos (Admin > Portfolio Photos), newest first;
     // a tap opens that photo's own page (with the Order button). Until the first Portfolio photo is added it shows
     // the newest Shop artworks (Featured first), each opening its Shop artwork page, so the homepage is never empty.
-    // Either way the price is the Pricing-grid price (originals keep their own), the same one the Shop shows.
+    // Either way the price is the Pricing-grid price, the same one the Shop shows.
     const portfolioPool = withGridPrices(db.normalize(portfolioRaw), services).filter(function (p) { return p && p.image_url; });
     let portfolioStrip, portfolioTotal, portfolioLink;
     if (portfolioPool.length) {
@@ -208,21 +211,13 @@ module.exports = function registerPublicRoutes(app) {
       return db.find('artworks', { category: cat }, { created_at: -1 }, 1);
     }));
 
-    // The "From ₹…" price on each tile is the cheapest size in the Pricing grid, so it always agrees with the shop.
-    // Only if an art type has no grid price yet does the hand-typed starting price from Admin > Taxonomy show.
-    const shopSizes = (res.locals.sizes || []).map(function (z) { return String(z).trim().toLowerCase(); });
-    const gridFrom = function (cat) {
-      const svc = (services || []).find(function (sv) { return String(sv.title || '').trim().toLowerCase() === String(cat || '').trim().toLowerCase(); });
-      if (!svc || !svc.prices) return 0;
-      let best = 0;
-      Object.keys(svc.prices).forEach(function (sz) {
-        const k = String(sz).trim().toLowerCase();
-        if (k === 'custom' || (shopSizes.length && shopSizes.indexOf(k) === -1)) return;
-        const n = parseFloat(String(svc.prices[sz] || '').replace(/[^0-9.]/g, ''));
-        if (n > 0 && (!best || n < best)) best = n;
-      });
-      return best;
-    };
+    // The "From ₹…" price on each style card is the cheapest size in the price list (services/price-guide.js, fromPrices): the very number the Prices page,
+    // the style pages, the gift pages, the phone bottom bar and the chat assistant use. A style with no price yet shows no "From" at all. (There used to be
+    // a second, hand-typed "starting price" in Admin > Taxonomy that could disagree with the price list: it is not used any more.)
+    const sizeList = await sizesOf(res);
+    const froms = priceGuide.fromPrices({ artTypes, services, sizes: sizeList });
+    res.locals.fromPriceBar = froms.overall;   // the phone bottom bar: "From ₹…"
+    const fromOf = function (cat) { const f = froms.byStyle[String(cat || '').trim().toLowerCase()]; return f ? f.from : 0; };
 
     const categoryPreviews = topArtTypes.map(function (cat, i) {
       const card = categoryCardMap[cat];
@@ -236,7 +231,7 @@ module.exports = function registerPublicRoutes(app) {
         name: cat,
         image: image,
         description: (card && card.description) || '',
-        starting_price: gridFrom(cat) > 0 ? String(gridFrom(cat)) : ((card && card.starting_price) || ''),
+        starting_price: fromOf(cat) > 0 ? String(fromOf(cat)) : '',
         button_text: (card && card.button_text) || 'View Collection',
         button_link: (card && card.button_link) || ('/portfolio?category=' + encodeURIComponent(cat))
       };
@@ -356,6 +351,7 @@ module.exports = function registerPublicRoutes(app) {
     }
     const services = await getAllServices();
     artworks = withGridPrices(artworks, services);
+    res.locals.fromPriceBar = priceGuide.fromPrices({ artTypes: categories, services, sizes: await sizesOf(res) }).overall;   // the phone bottom bar: "From ₹…"
     res.render('portfolio', { artworks, categories, activeCategory: category, searchQuery: search, wishlistIds, services });
   }));
 
@@ -399,6 +395,7 @@ module.exports = function registerPublicRoutes(app) {
     // The page of one piece. An old ready-made original is shown like any other finished piece (withGridPrices): no "Sold", no "Reserved",
     // no reservation details, and nothing to buy: the button is "Create Artwork Like This".
     const pub = withGridPrices(artwork, allServices);
+    res.locals.fromPriceBar = priceGuide.styleFrom(matchedService, await sizesOf(res)).from;   // the phone bottom bar: "From ₹…" (this style's cheapest size)
     // What Google may show next to the price: the delivery charge for each country (from Delivery & Extra Charges) and the returns rule.
     let merchant = null;
     try { merchant = { shipping: seoData.shippingDetails(await pricing.getConfig()), returns: seoData.returnPolicy(res.locals.siteUrl) }; } catch (e) { merchant = null; }
@@ -436,10 +433,12 @@ module.exports = function registerPublicRoutes(app) {
     const service = pricing.core.findService(services, name);
     const priced = [];
     (sizes || []).forEach(sz => {
-      const n = pricing.core.servicePrice(service, sz);
+      const n = Math.round(pricing.core.servicePrice(service, sz));   // rounded the way the Prices page and the order form round it
       if (n > 0) priced.push({ size: sz, price: n });
     });
-    const fromPrice = priced.length ? Math.min.apply(null, priced.map(p => p.price)) : 0;
+    // "Prices start at": the shared rule (services/price-guide.js, styleFrom): the cheapest priced size, or - for a style that is quoted - its "from" price.
+    const startsAt = priceGuide.styleFrom(service, sizes);
+    const fromPrice = startsAt.quote ? 0 : startsAt.from;
 
     // Finished-work photos first (Admin > Portfolio Photos), then Shop artworks of this style. Twelve at most keeps the page short.
     const photos = withGridPrices(db.normalize(allPhotos), services).filter(p => p && p.image_url && same(p.category))
@@ -455,7 +454,7 @@ module.exports = function registerPublicRoutes(app) {
       style: { name, slug: slugify(name), description: service && service.description ? String(service.description).trim() : '', image: (service && service.image) || (cards[0] && cards[0].image) || '' },
       priced, fromPrice, readyNote, cards: cards.slice(0, shown), totalCards: cards.length,
       // A style that is quoted, not priced (Acrylic, Canvas): its "from" price. The notes the owner wrote for this style (what is included, delivery, clinic timings).
-      quoteFrom: priced.length ? 0 : pricing.core.fromPrice(service), styleNoteLines: noteLinesOf(service && service.style_note),
+      quoteFrom: startsAt.quote ? startsAt.from : 0, styleNoteLines: noteLinesOf(service && service.style_note),
       others: artTypes.filter(t => t !== name).slice(0, 8).map(t => ({ name: t, slug: slugify(t) })),
       steps: (steps || []).slice(0, 4), orderHref: '/order?art_type=' + encodeURIComponent(name),
       faqs, giftLinks: styleExtras.occasionLinks(occasionList, db.normalize(allPhotos), name, slugify),
@@ -479,8 +478,7 @@ module.exports = function registerPublicRoutes(app) {
     ]);
     const styles = artTypes.map(name => {
       const service = pricing.core.findService(services, name);
-      let from = 0;
-      (sizes || []).forEach(sz => { const n = pricing.core.servicePrice(service, sz); if (n > 0 && (!from || n < from)) from = n; });
+      const from = priceGuide.styleFrom(service, sizes).from;   // the same "from" rule as every other page (services/price-guide.js)
       return { name, slug: slugify(name), from, image: (service && service.image) || '' };
     });
     const fromPrice = styles.reduce((m, st) => (st.from > 0 && (!m || st.from < m) ? st.from : m), 0);
