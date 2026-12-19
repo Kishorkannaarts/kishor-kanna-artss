@@ -4,6 +4,7 @@ const db = require('../../db');
 const pricing = require('../../services/pricing');
 const audit = require('../../services/audit');
 const priceList = require('../../services/price-list');   // the owner's own price list, switched on with one button
+const priceCheck = require('../../services/price-check');   // Admin > Price check: do all pages show the same price? (only reads)
 const videoPlaces = require('../../services/video-places');   // which pages show each video (How It Works / Home / Artist)
 const { ah, csrfCheck, extractPrices, getAllServices, withGridPrices, memoryUpload, requireAdmin, uploadImage } = require('../../services/helpers');
 
@@ -221,14 +222,40 @@ module.exports = function registerAdminCatalogRoutes(app) {
     res.redirect('/admin/price-list?done=' + (ok ? 'undone' : 'nothing'));
   }));
 
+  // ---- Price check: does every page show the same price? Only reads; nothing is changed here. ----
+  app.get('/admin/price-check', requireAdmin, ah(async (req, res) => {
+    const [raw, services, artTypes, sizes, cfg, settings, artworks, cards, faqs, posts, offers, blocks] = await Promise.all([
+      db.find('services', {}, { created_at: -1 }), getAllServices(), db.getArtTypes(), db.getSizes(), pricing.getConfig(), db.getAllSettings(),
+      db.find('artworks', {}), db.find('category_cards', {}), db.find('faqs', {}), db.find('posts', {}), db.find('offers', {}), db.find('blocks', {})
+    ]);
+    const rows = (list) => db.normalize(list || []);
+    const cardRows = rows(cards);
+    res.render('admin/price-check', {
+      result: priceCheck.check({
+        raw: rows(raw), services, artTypes, sizes, cfg, artworks: rows(artworks), cards: cardRows,
+        texts: priceCheck.collectTexts({ faqs: rows(faqs), posts: rows(posts), offers: rows(offers), blocks: rows(blocks), cards: cardRows, services, settings })
+      })
+    });
+  }));
+
   app.post('/admin/services/save', requireAdmin, memoryUpload.single('image'), csrfCheck, ah(async (req, res) => {
     const { id, title, description } = req.body;
     const prices = extractPrices(req.body);
     const uploadedUrl = await uploadImage(req.file, 'services');
+    const key = (v) => String(v || '').trim().toLowerCase();
+    // A style that is already in the list is updated, never saved a second time: two copies of one style are how one size can end up with two prices.
+    const same = (!id && key(title)) ? (await getAllServices()).find(sv => key(sv.title) === key(title)) : null;
     if (id) {
       const existing = await db.findById('services', id);
       const image = uploadedUrl || (existing ? existing.image : null);
       await db.updateById('services', id, { title, description, image, prices });
+    } else if (same) {
+      const typed = {};
+      Object.keys(prices || {}).forEach(sz => { const v = String(prices[sz] == null ? '' : prices[sz]).replace(/[^0-9.]/g, ''); if (v) typed[sz] = v; });
+      const fields = { prices: Object.assign({}, same.prices, typed), price_a5: '', price_a4: '', price_a3: '', price_a2: '', price_custom: '' };   // a size left empty keeps the price it has
+      if (description) fields.description = description;
+      if (uploadedUrl) fields.image = uploadedUrl;
+      for (const sid of (same.duplicate_ids || [same.id])) await db.updateById('services', sid, fields);
     } else {
       await db.insertOne('services', { title, description, image: uploadedUrl, prices });
     }
@@ -318,13 +345,13 @@ module.exports = function registerAdminCatalogRoutes(app) {
   }));
 
   // Homepage "Choose Your Perfect Art Style" cards — one admin-editable record
-  // per art type (image, description, starting price, button). Lives on the
+  // per art type (image, description, button). Lives on the
   // same Taxonomy page since it's keyed off the same art-type list.
   app.post('/admin/taxonomy/category-card/save', requireAdmin, memoryUpload.single('image'), csrfCheck, ah(async (req, res) => {
     const art_type = (req.body.art_type || '').trim();
     if (!art_type) return res.redirect('/admin/taxonomy');
     const description = req.body.description || '';
-    const starting_price = req.body.starting_price || '';
+    const starting_price = '';   // no longer typed: the card's "From" price is the cheapest price in the price list (services/price-guide.js), so it can never disagree with it
     const button_text = req.body.button_text || '';
     const button_link = req.body.button_link || '';
     const uploadedUrl = await uploadImage(req.file, 'category-cards');
