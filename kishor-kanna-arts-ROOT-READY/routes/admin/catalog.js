@@ -3,6 +3,7 @@ const cloudinaryTransform = require('../../cloudinary-transform');
 const db = require('../../db');
 const pricing = require('../../services/pricing');
 const audit = require('../../services/audit');
+const priceList = require('../../services/price-list');   // the owner's own price list, switched on with one button
 const videoPlaces = require('../../services/video-places');   // which pages show each video (How It Works / Home / Artist)
 const { ah, csrfCheck, extractPrices, getAllServices, withGridPrices, memoryUpload, requireAdmin, uploadImage } = require('../../services/helpers');
 
@@ -127,7 +128,8 @@ module.exports = function registerAdminCatalogRoutes(app) {
   // ---- Services ----
   app.get('/admin/services', requireAdmin, ah(async (req, res) => {
     const artTypes = await db.getArtTypes();
-    res.render('admin/services', { services: await getAllServices(), artTypes, saved: req.query.saved === '1' });
+    const cfg = await pricing.getConfig();
+    res.render('admin/services', { services: await getAllServices(), artTypes, saved: req.query.saved === '1', included: !!cfg.frame.included, frameCfg: cfg.frame, noteLines: priceList.noteLines });
   }));
 
   // One grid for every art type x size. Creates the service for an art type if it
@@ -152,6 +154,71 @@ module.exports = function registerAdminCatalogRoutes(app) {
       }
     }
     res.redirect('/admin/services?saved=1');
+  }));
+
+  // The price of 2, 3 and 4 people for each art type and size (the same kind of price as the one in the grid above).
+  // Only a number typed in a box is saved; an empty box means that many people cannot be ordered in that size.
+  app.post('/admin/services/people-prices', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const [artTypes, sizes, services] = await Promise.all([db.getArtTypes(), db.getSizes(), getAllServices()]);
+    const key = (v) => String(v || '').trim().toLowerCase();
+    for (let i = 0; i < artTypes.length; i++) {
+      const table = {};
+      sizes.forEach((sz, j) => {
+        ['2', '3', '4'].forEach((n) => {
+          const v = parseFloat(String(req.body['pp_' + i + '_' + j + '_' + n] || '').replace(/[^0-9.]/g, ''));
+          if (isFinite(v) && v > 0) { (table[sz] = table[sz] || {})[n] = Math.round(v); }
+        });
+      });
+      const existing = services.find(sv => key(sv.title) === key(artTypes[i]));
+      if (existing) {
+        for (const sid of (existing.duplicate_ids || [existing.id])) await db.updateById('services', sid, { people_prices: table });
+      } else if (Object.keys(table).length) {
+        await db.insertOne('services', { title: artTypes[i], description: '', image: null, prices: {}, people_prices: table });
+      }
+    }
+    audit.log(req, 'services.people_prices', 'services', null, {});
+    res.redirect('/admin/services?saved=1');
+  }));
+
+  // For each art type: the note customers read about it (what is included, delivery, clinic timings) and the "from" price shown when the style is
+  // quoted instead of priced (Acrylic, Canvas).
+  app.post('/admin/services/details', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const [artTypes, services] = await Promise.all([db.getArtTypes(), getAllServices()]);
+    const key = (v) => String(v || '').trim().toLowerCase();
+    for (let i = 0; i < artTypes.length; i++) {
+      const fromNum = parseFloat(String(req.body['from_' + i] || '').replace(/[^0-9.]/g, ''));
+      const fields = { style_note: priceList.cleanNote(req.body['note_' + i]), from_price: isFinite(fromNum) && fromNum > 0 ? Math.round(fromNum) : '' };
+      const existing = services.find(sv => key(sv.title) === key(artTypes[i]));
+      if (existing) {
+        for (const sid of (existing.duplicate_ids || [existing.id])) await db.updateById('services', sid, fields);
+      } else if (fields.style_note || fields.from_price) {
+        await db.insertOne('services', Object.assign({ title: artTypes[i], description: '', image: null, prices: {} }, fields));
+      }
+    }
+    audit.log(req, 'services.details', 'services', null, {});
+    res.redirect('/admin/services?saved=1');
+  }));
+
+  // ---- Your own price list: look at it, switch it on with one button, or go back to the old prices ----
+  app.get('/admin/price-list', requireAdmin, ah(async (req, res) => {
+    const [artTypes, sizes, services, cfg, settings] = await Promise.all([db.getArtTypes(), db.getSizes(), getAllServices(), pricing.getConfig(), db.getAllSettings()]);
+    res.render('admin/price-list', {
+      plan: priceList.plan({ artTypes, sizes, services, cfg }), state: priceList.status(settings), included: !!cfg.frame.included,
+      done: ['applied', 'undone', 'nothing'].indexOf(req.query.done) !== -1 ? req.query.done : ''
+    });
+  }));
+
+  app.post('/admin/price-list/apply', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const [artTypes, sizes] = await Promise.all([db.getArtTypes(), db.getSizes()]);
+    const result = await priceList.apply({ db, pricing, getServices: getAllServices, artTypes, sizes });
+    audit.log(req, 'pricelist.apply', 'settings', null, result);
+    res.redirect('/admin/price-list?done=applied');
+  }));
+
+  app.post('/admin/price-list/undo', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const ok = await priceList.undo({ db });
+    audit.log(req, 'pricelist.undo', 'settings', null, { ok });
+    res.redirect('/admin/price-list?done=' + (ok ? 'undone' : 'nothing'));
   }));
 
   app.post('/admin/services/save', requireAdmin, memoryUpload.single('image'), csrfCheck, ah(async (req, res) => {
@@ -183,7 +250,7 @@ module.exports = function registerAdminCatalogRoutes(app) {
     const assigned = new Set();
     cfg.zones.forEach(z => z.countries.forEach(c => assigned.add(c)));
     res.render('admin/extra-charges', {
-      cfg, saved: req.query.saved === '1',
+      cfg, saved: req.query.saved === '1', sizeList: sizes,
       unassignedCount: pricing.COUNTRIES.filter(c => !assigned.has(c)).length,
       unpriced: pricing.unpricedArtTypes(artTypes, sizes, services)
     });
@@ -195,8 +262,13 @@ module.exports = function registerAdminCatalogRoutes(app) {
     const arr = v => (Array.isArray(v) ? v : (v === undefined ? [] : [v]));
     const names = arr(b.zone_name), charges = arr(b.zone_charge), countries = arr(b.zone_countries), minDays = arr(b.zone_min_days), maxDays = arr(b.zone_max_days);
     const zones = names.map((name, i) => ({ name, charge: charges[i], countries: countries[i], minDays: minDays[i], maxDays: maxDays[i] })).filter(z => String(z.name || '').trim());
+    // The frame price for each size has its own box (frame_size_0, frame_size_1 ...), named by the size list on the same page. Whether the prices in the price
+    // list include the frame is not a box on this page: only the price-list button changes it, so a normal save here can never change what the prices mean.
+    const [sizeList, current] = await Promise.all([db.getSizes(), pricing.getConfig()]);
+    const bySize = {};
+    sizeList.forEach((sz, i) => { bySize[sz] = b['frame_size_' + i]; });
     await pricing.saveConfig({
-      frame: { enabled: b.frame_enabled === '1', price: b.frame_price },
+      frame: { enabled: b.frame_enabled === '1', price: b.frame_price, prices: bySize, included: current.frame.included },
       subjects: { '1': 1, '2': b.subjects_2, '3': b.subjects_3 },
       customFee: b.custom_fee,
       expressFee: b.express_fee,
