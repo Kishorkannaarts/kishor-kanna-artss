@@ -32,7 +32,12 @@
       <h3 style="margin-top:0;">Your Finished Artwork</h3>
       <% } %>
       <div class="aw-grid">
-      <a class="aw-pic" href="<%= order.final_artwork_image %>" target="_blank" rel="noopener" title="Open the full-size photo"><img src="<%= typeof cld === 'function' ? cld(order.final_artwork_image, 'c_limit,w_1400') : order.final_artwork_image %>" alt="Your finished artwork" loading="lazy" decoding="async" style="width:auto; max-width:100%; height:auto; max-height:80vh; aspect-ratio:auto; object-fit:contain; transform:none !important; border-radius:var(--radius-md,10px); display:block;"></a>
+      <% if (typeof privateView === 'undefined' || privateView) { %>
+      <a class="aw-pic" href="<%= typeof photoUrl === 'function' ? photoUrl(order.final_artwork_image) : order.final_artwork_image %>" target="_blank" rel="noopener" title="Open the full-size photo"><img src="<%= typeof cld === 'function' ? cld(order.final_artwork_image, 'c_limit,w_1400') : order.final_artwork_image %>" alt="Your finished artwork" loading="lazy" decoding="async" style="width:auto; max-width:100%; height:auto; max-height:80vh; aspect-ratio:auto; object-fit:contain; transform:none !important; border-radius:var(--radius-md,10px); display:block;"></a>
+      <% } else { %>
+      <% /* the photo is private: it is only shown to the customer (the private link, or the emailed code). See services/trackauth.js */ %>
+      <div class="aw-pic aw-locked" role="note" style="padding:18px 16px; border:1px dashed var(--border-color, rgba(127,127,127,.5)); border-radius:var(--radius-md,10px); color:var(--text-secondary,#6F6B64); font-size:.92rem; line-height:1.45;">🔒 <strong>Your photo is hidden for your privacy.</strong><br>It shows after you enter the 6-digit code we email you.</div>
+      <% } %>
       <div class="aw-body">
       <% if (order.final_artwork_note) { %><p style="margin-bottom:14px;"><%= order.final_artwork_note %></p><% } %>
       <% if (order.customer_confirmed) { %>
@@ -49,7 +54,7 @@
             </form>
             <form action="/track-order/otp/verify" method="POST" style="display:flex; gap:8px; flex-wrap:wrap;">
               <input type="hidden" name="order_code" value="<%= order.order_code %>"><input type="hidden" name="phone" value="<%= order.phone %>">
-              <input type="text" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="6-digit code" style="max-width:160px;">
+              <input type="text" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="6-digit code" class="otp-field">
               <button class="btn btn-gold" type="submit">Verify</button>
             </form>
           </div>

@@ -1,0 +1,29 @@
+<%
+  // "Delete my photos" on the Track Order page (services/photo-vault.js deleteState). It only shows to someone who may see the photos.
+  //   can       - a button to ask
+  //   requested - the owner has the request and will delete them
+  //   done      - they are deleted
+  var _pd = (typeof photoDelete !== 'undefined' && photoDelete) ? photoDelete : { state: 'none' };
+  var _pdNote = (typeof photoNote !== 'undefined' && photoNote) ? photoNote : null;
+  var _pdAt = _pd.at ? new Date(_pd.at) : null;
+  var _pdDay = (_pdAt && !isNaN(_pdAt.getTime())) ? _pdAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '';
+%>
+<% if (_pd.state !== 'none' || _pdNote) { %>
+<div class="photo-delete" id="photo-delete" style="margin:16px 0 4px; scroll-margin-top: calc(var(--header-h, 76px) + 12px);">
+  <% if (_pdNote) { %><div class="alert <%= _pdNote.error ? 'alert-error' : 'alert-success' %>" style="margin-bottom:10px;"><%= _pdNote.error || _pdNote.ok %></div><% } %>
+  <% if (_pd.state === 'can') { %>
+    <details style="border:1px solid var(--border-color, rgba(127,127,127,.35)); border-radius:12px; padding:0 14px; background:var(--bg-secondary, transparent);">
+      <summary style="cursor:pointer; font-weight:600; padding:12px 0;">🗑 Delete my photos</summary>
+      <p style="margin:0 0 10px; font-size:.92rem; color:var(--text-secondary, inherit);">Your photos are private. Only we can see them, and we use them only to make your artwork. If you would like them removed from our storage, ask here and we will delete them and email you. If your artwork is still being made, we may finish it first, because we need your photo to make it.</p>
+      <form action="/track-order/photos/delete-request" method="POST" style="margin-bottom:14px;">
+        <input type="hidden" name="order_code" value="<%= order.order_code %>"><input type="hidden" name="phone" value="<%= order.phone %>">
+        <button class="btn btn-outline" type="submit">Ask us to delete my photos</button>
+      </form>
+    </details>
+  <% } else if (_pd.state === 'requested') { %>
+    <div class="track-payment-box">✓ We have your request to delete your photos<%= _pdDay ? ' (' + _pdDay + ')' : '' %>. We will email you when they are deleted.</div>
+  <% } else if (_pd.state === 'done') { %>
+    <div class="track-payment-box">✓ Your photos were deleted<%= _pdDay ? ' on ' + _pdDay : '' %>.</div>
+  <% } %>
+</div>
+<% } %>

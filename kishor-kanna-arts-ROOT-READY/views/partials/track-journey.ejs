@@ -5,6 +5,8 @@
   var J = journey;
   var fill = function (u, s) { return !u ? '' : (typeof cld === 'function' ? cld(u, 'c_fill,g_auto,w_' + s + ',h_' + s) : u); };
   var fit  = function (u, w) { return !u ? '' : (typeof cld === 'function' ? cld(u, 'c_limit,w_' + w) : u); };
+  // The full-size picture (the link, and the one to fall back to). The customer's own photos are private, so this is the address with its signature (services/photo-vault.js).
+  var full = function (u) { return !u ? '' : (typeof photoUrl === 'function' ? photoUrl(u) : u); };
   var WORD = { done: 'completed', current: 'in progress', alert: 'needs your attention', todo: 'coming up' };
 %>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap">
@@ -362,7 +364,7 @@ section.jr h2.jr-title::after { content: ''; display: block; width: 44px; height
         <span class="jr-pic">
           <span class="jr-in">
             <svg class="jr-ill" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><use href="#jr-i<%= i %>"/></svg>
-            <% if (s.photo) { %><img src="<%= fill(s.photo.url, 160) %>" data-full="<%= s.photo.url %>" alt="" width="80" height="80" decoding="async"><% } %>
+            <% if (s.photo) { %><img src="<%= fill(s.photo.url, 160) %>" data-full="<%= full(s.photo.url) %>" alt="" width="80" height="80" decoding="async"><% } %>
           </span>
           <% if (s.state === 'done') { %><span class="jr-badge" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.6l3 3L12.8 4.6"/></svg></span>
           <% } else if (s.state === 'current') { %><span class="jr-badge is-now" aria-hidden="true"></span>
@@ -380,7 +382,7 @@ section.jr h2.jr-title::after { content: ''; display: block; width: 44px; height
     <article class="jr-panel is-<%= s.state %>" id="jrp<%= i %>"<%= i === J.selected ? '' : ' hidden' %>>
       <div class="jr-pimg">
         <svg class="jr-ill" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><use href="#jr-i<%= i %>"/></svg>
-        <% if (s.photo) { %><a href="<%= s.photo.url %>" target="_blank" rel="noopener" aria-label="Open this photo full size"><img src="<%= fit(s.photo.url, 480) %>" data-full="<%= s.photo.url %>" alt="<%= s.photo.alt %>" loading="lazy" decoding="async"></a><% } %>
+        <% if (s.photo) { %><a href="<%= full(s.photo.url) %>" target="_blank" rel="noopener" aria-label="Open this photo full size"><img src="<%= fit(s.photo.url, 480) %>" data-full="<%= full(s.photo.url) %>" alt=""<%= s.photo.alt %>" loading="lazy" decoding="async"></a><% } %>
       </div>
       <div class="jr-ptxt">
         <p class="jr-eyebrow">Step <%= i + 1 %> of <%= J.total %><%= s.date ? ' · ' + s.date : '' %></p>
@@ -417,7 +419,7 @@ section.jr h2.jr-title::after { content: ''; display: block; width: 44px; height
   <div class="jr-strip">
     <span class="jr-thumb">
       <svg class="jr-ill" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><use href="#jr-i3"/></svg>
-      <% if (J.strip.photo) { %><img src="<%= fit(J.strip.photo, 200) %>" data-full="<%= J.strip.photo %>" alt="" width="58" height="58" decoding="async"><% } %>
+      <% if (J.strip.photo) { %><img src="<%= fit(J.strip.photo, 200) %>" data-full="<%= full(J.strip.photo) %>" alt="" width="58" height="58" decoding="async"><% } %>
     </span>
     <div class="jr-stxt">
       <strong class="jr-code">Order #<%= J.strip.code %></strong>

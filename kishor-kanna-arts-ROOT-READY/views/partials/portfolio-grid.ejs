@@ -1,9 +1,9 @@
 <%
   // A still (not moving) grid of Portfolio photo cards: 2 across on a phone, 3 on a tablet, 4 on a laptop.
-  //   cards = [{ href, image, title, category, size, price, artwork_mode, sold }]
+  //   cards = [{ href, image, title, category, size, price }]
   // Card = the picture (never cropped) on the site's cream, with the art name in the site heading font and "size · price" under it.
   // There is no Order button here: tapping a card opens that artwork's own page, which has the Order button.
-  // Price = whatever the page passes in (always the Pricing-grid price; originals keep their own). Site colours/fonts only.
+  // Price = whatever the page passes in (always the Pricing-grid price). Site colours/fonts only.
   var _cards = (typeof cards !== 'undefined' && Array.isArray(cards)) ? cards : [];
   var _money = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.]/g, '')); return n > 0 ? '₹' + n.toLocaleString('en-IN') : ''; };
 %>
@@ -11,11 +11,8 @@
 <ul class="pfg-grid">
   <% _cards.forEach(function (a, i) {
        var _meta = [];
-       if (a.sold) { _meta.push('Sold'); }
-       else {
-         if (a.artwork_mode === 'original') _meta.push('Original'); else if (a.size) _meta.push(a.size);
-         var _pr = _money(a.price); if (_pr) _meta.push(_pr);
-       }
+       if (a.size) _meta.push(a.size);
+       var _pr = _money(a.price); if (_pr) _meta.push(_pr);
        var _name = a.title || a.category || 'Artwork';
        var _type = (a.category && String(_name).trim().toLowerCase() !== String(a.category).trim().toLowerCase()) ? a.category : '';
   %>

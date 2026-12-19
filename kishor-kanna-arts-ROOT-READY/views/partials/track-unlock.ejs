@@ -1,0 +1,19 @@
+<%
+  // Shown on the Track Order page to someone who typed only the Order ID and the phone number, for an order that has an email on file.
+  // Their photos and delivery details stay hidden until they enter the 6-digit code we email (the same code that protects approving the artwork).
+  // routes/orders.js (renderTrack) decides who sees this; see services/trackauth.js.
+%>
+<div class="track-payment-box track-unlock" id="track-unlock" style="margin:20px 0; scroll-margin-top: calc(var(--header-h, 76px) + 12px);">
+  <p style="margin:0 0 8px;"><strong>🔒 Your photos and delivery details are hidden for your privacy.</strong></p>
+  <p style="margin:0 0 10px; font-size:.92rem;">To see them, we will email a 6-digit code to <strong><%= typeof maskedEmail !== 'undefined' ? maskedEmail : '' %></strong>. The private link in our emails opens everything straight away.</p>
+  <% if (typeof otpMessage !== 'undefined' && otpMessage) { %><div class="alert <%= otpMessage.error ? 'alert-error' : 'alert-success' %>" style="margin-bottom:10px;"><%= otpMessage.error || otpMessage.ok %></div><% } %>
+  <form action="/track-order/otp/send" method="POST" style="margin-bottom:8px;">
+    <input type="hidden" name="order_code" value="<%= order.order_code %>"><input type="hidden" name="phone" value="<%= order.phone %>">
+    <button class="btn btn-outline" type="submit">Email me a code</button>
+  </form>
+  <form action="/track-order/otp/verify" method="POST" style="display:flex; gap:8px; flex-wrap:wrap;">
+    <input type="hidden" name="order_code" value="<%= order.order_code %>"><input type="hidden" name="phone" value="<%= order.phone %>">
+    <input type="text" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="6-digit code" class="otp-field">
+    <button class="btn btn-gold" type="submit">Show my photos</button>
+  </form>
+</div>

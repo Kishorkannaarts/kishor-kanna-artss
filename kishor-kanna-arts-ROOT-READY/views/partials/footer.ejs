@@ -152,8 +152,8 @@
 <% if (_showBar) { %>
 <div class="mobile-cta-bar" role="region" aria-label="Order your portrait">
   <div class="mobile-cta-text">
-    <% if (_fromPrice) { %><strong>From <%= typeof inr === 'function' ? inr(_fromPrice) : '₹' + _fromPrice %></strong><span>100% hand-drawn · tracked delivery</span>
-    <% } else { %><strong>Custom hand-drawn portrait</strong><span>Approve before final payment</span><% } %>
+    <% if (_fromPrice) { %><strong>From <%= typeof inr === 'function' ? inr(_fromPrice) : '₹' + _fromPrice %></strong><span>100% hand-drawn<i class="cta-opt"> · tracked delivery</i></span>
+    <% } else { %><strong>Custom <i class="cta-opt">hand-drawn </i>portrait</strong><span>Approve before final payment</span><% } %>
   </div>
   <% if (settings.whatsapp_number) { %>
   <a class="mobile-cta-wa" href="https://wa.me/<%= settings.whatsapp_number.replace(/[^0-9]/g,'') %>?text=<%= encodeURIComponent(settings.whatsapp_default_message || 'Hi! I would like to know more about custom artwork.') %>" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">

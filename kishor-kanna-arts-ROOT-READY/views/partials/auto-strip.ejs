@@ -2,10 +2,10 @@
   // Auto-scrolling strips of artwork photos (used by the homepage "Portfolio" section and by the Portfolio page).
   //   rows = [{ id, title, sub, count, head: 'center' | 'left', dir: 1 | -1, big?: bool, showType?: bool, items: [...], foot: { href, label } | null }]
   //   big = larger pictures (left-head rows only); showType = name the art type under photos that have their own title
-  //   item = { href, image, title, category, size, price, artwork_mode, sold }
+  //   item = { href, image, title, category, size, price }
   // Each strip moves by itself, stops while a mouse is over it or a finger is on it, can be paused with the round button,
   // loops without a jump, never crops a picture, and respects "reduce motion". Tapping a photo goes to item.href.
-  // The price is whatever the page passes in: always the Pricing-grid price (originals keep their own).
+  // The price is whatever the page passes in: always the Pricing-grid price.
   // Colours and fonts come from the site's own CSS variables. Output the CSS/script only once per page.
   var _rows = (typeof rows !== 'undefined' && Array.isArray(rows)) ? rows : [];
   var _money = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.]/g, '')); return n > 0 ? '₹' + n.toLocaleString('en-IN') : ''; };
@@ -36,13 +36,9 @@
   <div class="kkp-wrap">
     <ul class="kkp-track">
       <% row.items.forEach(function (a, i) {
-           var _original = a.artwork_mode === 'original';
            var _meta = [];
-           if (a.sold) { _meta.push('Sold'); }
-           else {
-             if (_original) _meta.push('Original'); else if (a.size) _meta.push(a.size);
-             var _pr = _money(a.price); if (_pr) _meta.push(_pr);
-           }
+           if (a.size) _meta.push(a.size);
+           var _pr = _money(a.price); if (_pr) _meta.push(_pr);
            // A strip that mixes every art type (row.showType) names the art type under a photo that has its own title.
            var _type = (row.showType && a.category && String(a.title || '').trim().toLowerCase() !== String(a.category).trim().toLowerCase()) ? a.category : '';
       %>
