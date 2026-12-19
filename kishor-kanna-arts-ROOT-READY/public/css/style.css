@@ -751,6 +751,10 @@ a:hover { color: var(--color-gold); }
   font-family: var(--font-body); font-size: 0.95rem; background: var(--bg-primary); color: var(--text-primary);
 }
 .form-group input:focus, .form-group select:focus, .form-group textarea:focus { outline: none; border-color: var(--color-gold); }
+/* The 6-digit code box on the Track page (the "unlock my photos" box and the approve-my-artwork check). */
+.otp-field { width: 100%; max-width: 170px; min-height: var(--btn-h, 46px); padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-color); font-family: var(--font-body); font-size: 1rem; letter-spacing: .08em; background: var(--bg-primary); color: var(--text-primary); }
+.otp-field::placeholder { letter-spacing: 0; font-size: .92rem; }
+.otp-field:focus { outline: none; border-color: var(--color-gold); }
 .form-row { display: flex; gap: 14px; flex-wrap: wrap; }
 .form-row > * { flex: 1; min-width: 160px; }
 
@@ -1491,6 +1495,19 @@ img, video, iframe { max-width: 100%; }
 @media (max-width: 900px) {
   .trust-bar-inner { grid-template-columns: repeat(2, 1fr); }
   .promise-grid { grid-template-columns: repeat(2, 1fr); }
+}
+/* Five boxes (Orders Received, Happy Customers, Average Rating, Hand-drawn, Worldwide Shipping): one row on a wide screen (five boxes of 210px fit from 1162px); on a tablet or a small laptop
+   three boxes on the first row and two wider boxes under them, so no box is left alone on a row with an empty space beside it. */
+@media (min-width: 601px) and (max-width: 1170px) {
+  .trust-bar-inner[data-count="5"] { grid-template-columns: repeat(6, 1fr); }
+  .trust-bar-inner[data-count="5"] > .trust-stat { grid-column: span 2; }
+  .trust-bar-inner[data-count="5"] > .trust-stat:nth-child(n+4) { grid-column: span 3; }
+}
+/* ...and in one row the boxes are a little tighter inside, so "10,000+ Orders Received" stays on one line like the others. */
+@media (min-width: 1171px) {
+  .trust-bar-inner[data-count="5"] .trust-stat { padding-left: 8px; padding-right: 8px; gap: 8px; }
+  .trust-bar-inner[data-count="5"] .trust-stat strong { font-size: 1.08rem; }
+  .trust-bar-inner[data-count="5"] .trust-stat > span:not(.trust-icon) { font-size: 0.8rem; white-space: nowrap; }
 }
 
 /* Phones */

@@ -44,13 +44,18 @@
   }
   .mobile-cta-text { flex: 1; min-width: 0; line-height: 1.25; }
   .mobile-cta-text strong { display: block; font-size: 0.95rem; color: var(--text-primary); }
-  .mobile-cta-text span { display: block; font-size: 0.72rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The small line may wrap onto a second line, so on narrow phones it is never cut off with "...". */
+  .mobile-cta-text span { display: block; font-size: 0.72rem; color: var(--text-secondary); }
+  .mobile-cta-text .cta-opt { font-style: normal; }
   .mobile-cta-wa { flex: none; width: 44px; height: 44px; border-radius: 50%; background: #25d366; color: #fff; display: flex; align-items: center; justify-content: center; }
   .mobile-cta-bar .btn { white-space: nowrap; padding: 12px 18px; }
   body:has(.mobile-cta-bar) { padding-bottom: 72px; }
   body:has(.mobile-cta-bar) .float-stack { bottom: 88px; }
   body:has(.mobile-cta-bar) .float-wa { display: none; } /* WhatsApp is already in the bar */
 }
+/* On narrow phones the bar keeps only the short words, so nothing is cut off and the bar stays slim. */
+@media (max-width: 440px) { .mobile-cta-text .cta-opt { display: none; } }
+@media (max-width: 340px) { .mobile-cta-bar { gap: 8px; padding-left: 12px; padding-right: 12px; } .mobile-cta-bar .btn { padding: 12px 14px; } }
 
 /* ---------- Hero with photo: show the WHOLE picture ---------- */
 .hero-showcase { min-height: 0 !important; background: #1b1411; }
