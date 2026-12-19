@@ -5,6 +5,7 @@ const db = require('../db');
 const mailer = require('../mailer');
 const courseAccess = require('../services/courses');
 const { trackLimiter } = require('../services/limiters');
+const academySwitch = require('../services/academy-switch');   // ON / OFF switch of the Academy (Admin > Site Settings)
 const { ah, escapeHtml, requireAdmin, requireCustomer } = require('../services/helpers');
 
 const sess = req => (req.session && req.session.customerId) || null;
@@ -18,7 +19,7 @@ module.exports = function registerAcademyExtras(app) {
     const course = db.normalize(await db.findOne('courses', { slug: req.params.slug }));
     if (!course) return next();
     const enrollment = await courseAccess.activeEnrollment(sess(req), course.id);
-    if (!enrollment) return res.redirect(`/courses/${course.slug}`);
+    if (!enrollment) return res.redirect(academySwitch.isOn(res.locals.settings) ? `/courses/${course.slug}` : '/account/courses');   // the course page is closed while the Academy is OFF
     const back = `/learn/${course.slug}`;
     const lessons = await db.find('course_lessons', { course_id: course.id });
     const done = new Set((enrollment.completed || []).map(String));

@@ -7,6 +7,7 @@ const razorpay = require('../razorpay');
 const qr = require('../services/qr');
 const { loginLimiter } = require('../services/limiters');
 const courseAccess = require('../services/courses');
+const academySwitch = require('../services/academy-switch');   // the ON / OFF switch in Admin > Settings (read its top comment)
 const traffic = require('../services/traffic');
 const { inr } = require('../services/money');   // one money style on every page: ₹2,999
 const { COURSE_TRACKS, ah, checkCoupon, csrfCheck, escapeHtml, isSpamBot, memoryUpload, requireAdmin, requireCustomer, uploadImage, usesUpload } = require('../services/helpers');
@@ -72,6 +73,9 @@ async function loadPublishedCourses() {
 }
 
 const sess = req => (req.session && req.session.customerId) || null;
+// Where a student who is not (or no longer) enrolled is sent: the course page (it says why) while the Academy is ON, and My Courses while it is
+// OFF, because the course page is closed then and My Courses explains that the access ended.
+const notEnrolledTo = (res, course) => (academySwitch.isOn(res.locals.settings) ? `/courses/${course.slug}` : '/account/courses');
 // The student's OPEN enrolment (paid, and the access period has not ended). Null otherwise.
 const getEnrollment = (customerId, courseId) => courseAccess.activeEnrollment(customerId, courseId);
 const orderedLessons = async courseId => db.normalize(await db.find('course_lessons', { course_id: String(courseId) }, { position: 1, created_at: 1 }));
@@ -86,6 +90,18 @@ module.exports = function registerAcademyRoutes(app) {
   app.locals.prettyDate = courseAccess.prettyDate;
   app.locals.isImageUrl = courseAccess.isImageUrl;
   app.locals.resourcesToText = courseAccess.resourcesToText;
+
+  // ======================= The Academy switch =======================
+  // First, so it runs before every route below. OFF closes the public pages (a missing address) but never a payment on its way
+  // and never a student's own lessons. See services/academy-switch.js.
+  app.use(academySwitch.gate);
+  // The "My Courses" tab in the account: shown while the Academy is ON, and while it is OFF only to a student who has already paid.
+  app.use('/account', async (req, res, next) => {
+    try {
+      res.locals.showMyCourses = academySwitch.isOn(res.locals.settings) || !!(sess(req) && await db.findOne('course_enrollments', { customer_id: String(sess(req)), status: 'paid' }));
+    } catch (e) { res.locals.showMyCourses = false; }   // never stop an account page from opening
+    next();
+  });
 
   // ======================= Public =======================
   app.get('/courses', ah(async (req, res) => {
@@ -296,16 +312,17 @@ module.exports = function registerAcademyRoutes(app) {
           return res.redirect(`/learn/${course.slug}?welcome=1`);
         }
       }
-      return res.redirect(`/courses/${course.slug}?msg=pending`);
+      return res.redirect(academySwitch.isOn(res.locals.settings) ? `/courses/${course.slug}?msg=pending` : '/');   // the course page is closed while the Academy is OFF
     }
     if (await courseAccess.isEnrolled(sess(req), course.id)) return res.redirect(`/learn/${course.slug}?welcome=1`);
-    res.redirect(`/courses/${course.slug}`);
+    res.redirect(academySwitch.isOn(res.locals.settings) ? `/courses/${course.slug}` : '/');   // the course page is closed while the Academy is OFF
   }));
 
   // ======================= Student area =======================
-  app.get('/account/courses', requireCustomer, ah(async (req, res) => {
+  app.get('/account/courses', requireCustomer, ah(async (req, res, next) => {
     const customerId = String(sess(req));
     const enrols = db.normalize(await db.find('course_enrollments', { customer_id: customerId, status: 'paid' }, { created_at: -1 }));
+    if (!enrols.length && !academySwitch.isOn(res.locals.settings)) return next();   // Academy OFF and nothing bought: the page does not exist for this customer
     const today = istToday();
     const byCourse = {};
     enrols.forEach(e => { (byCourse[e.course_id] = byCourse[e.course_id] || []).push(e); });
@@ -374,7 +391,7 @@ module.exports = function registerAcademyRoutes(app) {
     if (!course) return next();
     decorate(course);
     const enrollment = await getEnrollment(sess(req), course.id);
-    if (!enrollment) return res.redirect(`/courses/${course.slug}`);   // not enrolled, or the access period has ended (the course page says which)
+    if (!enrollment) return res.redirect(notEnrolledTo(res, course));   // not enrolled, or the access period has ended (the course page says which)
     res.render('learn', await learnPage(course, enrollment, req.query, { preview: false }));
   }));
 
@@ -383,7 +400,7 @@ module.exports = function registerAcademyRoutes(app) {
     const course = db.normalize(await db.findOne('courses', { slug: req.params.slug }));
     if (!course) return next();
     const enrollment = await getEnrollment(sess(req), course.id);
-    if (!enrollment) return res.redirect(`/courses/${course.slug}`);
+    if (!enrollment) return res.redirect(notEnrolledTo(res, course));
     const ordered = await orderedLessons(course.id);
     const idx = ordered.findIndex(l => l.id === req.params.lid);
     if (idx >= 0) {
@@ -406,7 +423,7 @@ module.exports = function registerAcademyRoutes(app) {
     const course = db.normalize(await db.findOne('courses', { slug: req.params.slug }));
     if (!course) return next();
     const enrollment = await getEnrollment(sess(req), course.id);
-    if (!enrollment) return res.redirect(`/courses/${course.slug}`);
+    if (!enrollment) return res.redirect(notEnrolledTo(res, course));
     const back = `/learn/${course.slug}`;
     if (!req.file) return res.redirect(`${back}?msg=nofile#sketches`);
     if ((enrollment.submissions || []).length >= 30) return res.redirect(`${back}?msg=toomany#sketches`);
@@ -460,7 +477,7 @@ module.exports = function registerAcademyRoutes(app) {
     const course = db.normalize(await db.findOne('courses', { slug: req.params.slug }));
     if (!course) return next();
     const rows = await db.find('course_enrollments', { customer_id: String(sess(req)), course_id: course.id, status: 'paid' }, { created_at: -1 });
-    if (!rows.length) return res.redirect(`/courses/${course.slug}`);
+    if (!rows.length) return res.redirect(notEnrolledTo(res, course));
     const lessons = db.normalize(await db.find('course_lessons', { course_id: course.id }));
     const finished = r => lessons.length > 0 && lessons.every(l => (r.completed || []).map(String).includes(l.id));
     const enrollment = rows.find(finished);

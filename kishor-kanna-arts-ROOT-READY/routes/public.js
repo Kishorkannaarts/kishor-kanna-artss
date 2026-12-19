@@ -3,6 +3,7 @@ const chatbot = require('../chatbot');
 const db = require('../db');
 const originalsService = require('../services/originals');
 const courseAccess = require('../services/courses');
+const academySwitch = require('../services/academy-switch');   // ON / OFF switch of the Academy (Admin > Settings)
 const pricing = require('../services/pricing');
 const priceGuide = require('../services/price-guide');   // the Prices page: every style and size, add-ons and delivery, from the order form's own calculator
 const readyBy = require('../services/ready-by');   // "Ready to ship by about <date>": the Prices page and the art style pages say the same date as the order form
@@ -85,9 +86,11 @@ module.exports = function registerPublicRoutes(app) {
     try { (await db.getOccasions()).forEach(o => staticUrls.push({ loc: '/gifts/' + slugify(o.name), priority: '0.7', changefreq: 'weekly' })); } catch (e) { /* the sitemap still works without them */ }
     // One page per art style (see /art/:slug).
     try { (await db.getArtTypes()).forEach(t => staticUrls.push({ loc: '/art/' + slugify(t), priority: '0.8', changefreq: 'weekly' })); } catch (e) { /* the sitemap still works without them */ }
-    if (res.locals.settings.courses_enabled) staticUrls.push({ loc: '/courses', priority: '0.6', changefreq: 'weekly' });
+    // The Academy lines are in the map only while the Academy switch is ON. (This used to ask "is the setting there?", and the saved word "off" is there too.)
+    const academyOn = academySwitch.isOn(res.locals.settings);
+    if (academyOn) staticUrls.push({ loc: '/courses', priority: '0.6', changefreq: 'weekly' });
     // Art-style pages and the workshops page: listed only while a published course fits them.
-    if (res.locals.settings.courses_enabled) {
+    if (academyOn) {
       try {
         const pub = await courseAccess.publishedCourses();
         Object.keys(courseAccess.LANDINGS).forEach(k => { if (courseAccess.landingFor(k, pub)) staticUrls.push({ loc: '/courses/' + k, priority: '0.6', changefreq: 'monthly' }); });
@@ -99,7 +102,7 @@ module.exports = function registerPublicRoutes(app) {
     // Every Portfolio photo's own page (/our-portfolio/<id>): a photo without a picture has no page, so it is left out.
     const portfolioPages = db.normalize(await db.find('portfolio_items', {}, { created_at: -1 }, 1000)).filter(p => p && p.id && p.image_url);
     const posts = db.normalize(await db.find('posts', { published: true }, { created_at: -1 }));
-    const sitemapCourses = res.locals.settings.courses_enabled ? db.normalize(await db.find('courses', { status: 'published' }, { created_at: -1 })) : [];
+    const sitemapCourses = academyOn ? db.normalize(await db.find('courses', { status: 'published' }, { created_at: -1 })) : [];
 
     const urlEntries = [
       ...staticUrls.map(u => ({ loc: base + u.loc, priority: u.priority, changefreq: u.changefreq, lastmod: today })),
