@@ -1,0 +1,9 @@
+<%
+  // A short yellow note at the top of every Academy page in Admin while the Academy switch is OFF (Site Settings > Academy), so the owner
+  // always knows why customers cannot see the Courses and Workshops pages. It shows nothing while the switch is ON.
+  const _academyIsOn = !!(typeof settings !== 'undefined' && settings && settings.courses_enabled === 'on');
+%><% if (!_academyIsOn) { %>
+<div class="alert alert-warn" role="note" style="margin:0 0 16px;">
+  <b>The Academy is OFF.</b> Customers cannot see Courses, Workshops or the waiting list yet, and the menu has no Courses link. You can still prepare everything here. When you are ready, tick <b>Academy is ON</b> in <a href="/admin/settings#academy-switch">Site Settings</a> and press Save. Students who have already paid keep their lessons.
+</div>
+<% } %>
