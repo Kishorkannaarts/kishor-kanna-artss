@@ -141,13 +141,9 @@
   // Sticky mobile "Order" bar on browsing pages (the order page has its own bar).
   const _p = (typeof currentPath !== 'undefined') ? currentPath : '/';
   const _showBar = _p === '/' || /^\/(portfolio|about|blog|gallery|contact)/.test(_p);
-  let _fromPrice = null;
-  (function () {
-    const nums = [];
-    if (typeof categoryPreviews !== 'undefined') categoryPreviews.forEach(function (c) { const n = parseFloat(String(c.starting_price || '').replace(/[^0-9.]/g, '')); if (n > 0) nums.push(n); });
-    if (!nums.length && typeof artwork !== 'undefined' && artwork && artwork.price) { const n = parseFloat(String(artwork.price).replace(/[^0-9.]/g, '')); if (n > 0) nums.push(n); }
-    if (nums.length) _fromPrice = Math.min.apply(null, nums);
-  })();
+  // The "From" price comes ready-made from the page's route (the cheapest price in the price list: services/price-guide.js). This file works nothing out
+  // itself, so it can never show a different number from the rest of the site. No number = the bar says "Custom hand-drawn portrait" instead.
+  const _fromPrice = (typeof fromPriceBar !== 'undefined' && Number(fromPriceBar) > 0) ? Number(fromPriceBar) : null;
 %>
 <% if (_showBar) { %>
 <div class="mobile-cta-bar" role="region" aria-label="Order your portrait">
