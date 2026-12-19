@@ -44,9 +44,10 @@
     <h1 style="text-align:left;">My Courses</h1>
     <% activeTab = 'courses' %>
     <%- include('../partials/account-nav') %>
+    <% const _academyOn = !!(typeof settings !== 'undefined' && settings && settings.courses_enabled === 'on'); %>
     <% if (courses.length === 0) { %>
       <p class="sub" style="margin-left:0;">You have not enrolled in any course yet.</p>
-      <a class="btn" href="/courses">Browse Courses</a>
+      <% if (_academyOn) { %><a class="btn" href="/courses">Browse Courses</a><% } %>
     <% } else { %>
       <div class="mc-tot">
         <div><b><%= totals.mine %></b><span>My courses</span></div>
@@ -54,12 +55,15 @@
         <div><b><%= totals.completed %></b><span>Completed</span></div>
       </div>
       <div class="mc-grid">
-        <% courses.forEach(c => { const p = c.progress; %>
-          <a class="mc-card" href="<%= c.open ? '/learn/' + c.slug : (p.finished ? '/learn/' + c.slug + '/certificate' : '/courses/' + c.slug) %>">
+        <% courses.forEach(c => { const p = c.progress;
+             // While the Academy is OFF the course page is closed, so a course whose access has ended (and is not finished) has nowhere to go: the card is a plain box.
+             const _href = c.open ? '/learn/' + c.slug : (p.finished ? '/learn/' + c.slug + '/certificate' : (_academyOn ? '/courses/' + c.slug : ''));
+             const _tag = _href ? 'a' : 'div'; %>
+          <<%= _tag %> class="mc-card"<% if (_href) { %> href="<%= _href %>"<% } %>>
             <div class="mc-cover<%= c.thumbnail_url ? '' : ' none' %>"><% if (c.thumbnail_url) { %><img class="cv-bg" src="<%= pic(c.thumbnail_url, 'w_80,c_limit') %>" alt="" aria-hidden="true" loading="lazy"><img class="cv-main" src="<%= pic(c.thumbnail_url, 'w_720,c_limit') %>" alt="<%= c.title %>" loading="lazy"><% } else { %>🎨<% } %></div>
             <div class="mc-body">
               <h3><%= c.title %></h3>
-              <% if (!c.open) { %><div class="mc-ended">⏳ Access ended on <%= prettyDate(c.access_until) %>. <%= p.finished ? 'Your certificate is still available.' : 'Open the course page to enrol again. Your progress is kept.' %></div>
+              <% if (!c.open) { %><div class="mc-ended">⏳ Access ended on <%= prettyDate(c.access_until) %>. <%= p.finished ? 'Your certificate is still available.' : (_academyOn ? 'Open the course page to enrol again. Your progress is kept.' : 'Enrolment is closed for now. Your progress is kept.') %></div>
               <% } else if (c.access_until) { %><span class="mc-sub">⏳ Access until <%= prettyDate(c.access_until) %></span><% } %>
               <% if (c.attendance) { %><span class="mc-sub">🗓 Attended <%= c.attendance.present %> of <%= c.attendance.held %> class<%= c.attendance.held === 1 ? '' : 'es' %></span><% } %>
               <% if (c.my_batch) { %><div class="mc-live">📅 <%= c.my_batch.title %><% if (c.my_batch.when) { %> · <%= c.my_batch.when %><% } %></div><% } %>
@@ -69,9 +73,9 @@
               <% } else { %>
                 <span class="mc-sub"><%= c.my_batch ? 'Live class' : 'Lessons are being added' %></span>
               <% } %>
-              <span class="mc-go <%= p.finished ? 'done' : '' %>"><%= !c.open ? (p.finished ? '🏆 View certificate' : 'Enrol again →') : (p.finished ? '🏆 Completed · view' : (p.done ? 'Continue learning →' : (p.total ? 'Start learning →' : 'Open →'))) %></span>
+              <span class="mc-go <%= p.finished ? 'done' : '' %>"><%= !c.open ? (p.finished ? '🏆 View certificate' : (_academyOn ? 'Enrol again →' : 'Closed for now')) : (p.finished ? '🏆 Completed · view' : (p.done ? 'Continue learning →' : (p.total ? 'Start learning →' : 'Open →'))) %></span>
             </div>
-          </a>
+          </<%= _tag %>>
         <% }) %>
       </div>
 
