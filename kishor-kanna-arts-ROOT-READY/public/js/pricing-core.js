@@ -12,6 +12,13 @@
  *         - Discount (coupon / offer / referral, applied to the lines above)
  *         + Delivery charge (decided by the delivery country — never discounted)
  *
+ * Two ways the art prices can be kept (cfg.frame.included tells which):
+ *   - Legacy: the price list holds the price WITHOUT a frame; "With Frame" adds the frame on top, and 2 / 3 people multiply the price.
+ *   - Price list with frame (the owner's own list): every price in the list already INCLUDES the frame, and each art style can have an exact
+ *     price for 2, 3 and 4 people in each size. "Without frame" takes the frame's price (by size) off. Either way the numbers that come out
+ *     of calculate() have the same shape: basePrice (the portrait without frame) + framePrice + the other lines, so orders, emails and invoices
+ *     read exactly as before.
+ *
  * Every rupee amount except the art price itself comes from the admin panel
  * (Admin > Delivery & Extra Charges). Nothing is hard-coded here.
  */
@@ -82,8 +89,75 @@
     return (group && group.days) || '';
   }
 
+
+  // ---- Frame price by size ----
+  // The frame costs what the owner set for that size (cfg.frame.prices = { A4: 250, A3: 350, A2: 700 }); a size without its own price uses the one
+  // price for every size (cfg.frame.price). Capital letters and stray spaces in the size are ignored.
+  function frameFor(cfg, size) {
+    var f = (cfg && cfg.frame) || {};
+    var table = f.prices;
+    if (table && size != null && key(size)) {
+      for (var s in table) {
+        if (key(s) === key(size) && table[s] !== '' && table[s] != null && isFinite(parseFloat(table[s]))) return Math.round(num(table[s]));
+      }
+    }
+    return Math.round(num(f.price));
+  }
+
+  // ---- Price by number of people (an exact price for each size) ----
+  // service.people_prices = { A3: { "2": 4200 }, A2: { "2": 6000, "3": 6700, "4": 7500 } }: what the price list shows for that many people (the same
+  // kind of price as the 1-person price in service.prices). Only used when the price list includes the frame (cfg.frame.included).
+  function peopleRow(service, size) {
+    var t = service && service.people_prices;
+    if (!t || typeof t !== 'object') return null;
+    if (t[size] && typeof t[size] === 'object') return t[size];
+    for (var s in t) { if (key(s) === key(size) && t[s] && typeof t[s] === 'object') return t[s]; }
+    return null;
+  }
+  function hasPeopleTable(service) {
+    var t = service && service.people_prices;
+    if (!t || typeof t !== 'object') return false;
+    for (var s in t) {
+      var row = t[s];
+      if (row && typeof row === 'object') { for (var n in row) { if (num(row[n]) > 0) return true; } }
+    }
+    return false;
+  }
+  function tableMode(service, cfg) { return !!(cfg && cfg.frame && cfg.frame.included) && hasPeopleTable(service); }
+  // The exact price for this many people in this size, or 0 when the list has none.
+  function peoplePrice(service, size, n) {
+    var row = peopleRow(service, size);
+    return row ? Math.round(num(row[String(n)])) : 0;
+  }
+  function byNumber(a, b) { return parseInt(a, 10) - parseInt(b, 10); }
+  // Which numbers of people can be ordered in this size: ["1", "2", ...]. A style with an exact price list offers only the numbers that have a
+  // price in that size (and only when the size has a 1-person price); a style without one offers 1, 2, 3 as the multipliers allow.
+  function peopleOffered(service, size, cfg) {
+    var out = [];
+    if (tableMode(service, cfg)) {
+      if (servicePrice(service, size) <= 0) return out;
+      out.push('1');
+      var row = peopleRow(service, size) || {};
+      Object.keys(row).sort(byNumber).forEach(function (n) { if (n !== '1' && /^\d+$/.test(n) && num(row[n]) > 0) out.push(n); });
+      return out;
+    }
+    Object.keys((cfg && cfg.subjects) || {}).sort(byNumber).forEach(function (k) { out.push(k); });
+    return out;
+  }
+
+  // ---- A style that is quoted, not priced (Acrylic, Canvas) ----
+  // No size has a price, and the owner gave a "from" price to show: the customer places the order with their requirements and gets a quotation.
+  function fromPrice(service) { return service ? Math.round(num(service.from_price)) : 0; }
+  function quoteOnly(service, sizes) {
+    if (!service || fromPrice(service) <= 0) return false;
+    var list = sizes || [];
+    for (var i = 0; i < list.length; i++) { if (key(list[i]) !== 'custom' && servicePrice(service, list[i]) > 0) return false; }
+    return true;
+  }
+
   /*
    * input: {
+   *   service, size,    // optional: the art type's service and the size. With them the exact price for 2, 3 or 4 people and the frame's price by size are used.
    *   basePrice,        // number: art type + size price (or the fixed price of a ready-made original)
    *   isOriginal,       // bool: ready-made original (no people multiplier, no express)
    *   subjects,         // "1" | "2" | "3"
@@ -94,18 +168,45 @@
    * }
    */
   function calculate(input, cfg) {
-    var base = Math.round(num(input.basePrice));
+    var f = (cfg && cfg.frame) || {};
+    var service = input.service || null;
+    var size = input.size;
+    var listed = (input.basePrice !== undefined && input.basePrice !== null) ? Math.round(num(input.basePrice)) : Math.round(servicePrice(service, size));
     var isOriginal = !!input.isOriginal;
-    var mult = 1;
-    if (!isOriginal) {
-      var m = cfg.subjects && cfg.subjects[String(input.subjects || '1')];
-      mult = m ? Number(m) : 1;
-    }
-    var withSubjects = base ? Math.round(base * mult) : 0;
-    var subjectsExtra = withSubjects - base;
+    var frameEnabled = !!f.enabled;
+    var wantsFrame = frameEnabled && normalizeFrame(input.frame) === FRAME_YES;
+    var frameAmount = frameEnabled ? frameFor(cfg, size) : 0;
+    var included = !!f.included && !isOriginal;   // the listed price already contains the frame (and a style may have exact prices by number of people)
+    var peopleKey = String(input.subjects || '1');
+    var peopleOk = true;
+    var base, withSubjects, mult = 1, framePrice;
 
-    var frameOn = !!(cfg.frame && cfg.frame.enabled) && normalizeFrame(input.frame) === FRAME_YES;
-    var framePrice = frameOn ? Math.round(num(cfg.frame.price)) : 0;
+    if (included) {
+      // The portrait itself is the listed price less the frame (never below nothing); the frame is its own line again when it is chosen.
+      var cut = Math.min(frameAmount, listed);
+      base = listed > 0 ? listed - cut : 0;
+      if (peopleKey !== '1' && tableMode(service, cfg)) {
+        var exact = peoplePrice(service, size, peopleKey);
+        if (exact > 0) withSubjects = Math.max(0, exact - cut);
+        else { peopleOk = false; withSubjects = base; }
+        mult = base ? withSubjects / base : 1;
+      } else {
+        var mi = cfg.subjects && cfg.subjects[peopleKey];
+        mult = mi ? Number(mi) : 1;
+        withSubjects = base ? Math.round(base * mult) : 0;
+      }
+      framePrice = wantsFrame ? cut : 0;
+    } else {
+      base = listed;
+      if (!isOriginal) {
+        var m = cfg.subjects && cfg.subjects[peopleKey];
+        mult = m ? Number(m) : 1;
+      }
+      withSubjects = base ? Math.round(base * mult) : 0;
+      framePrice = wantsFrame ? frameAmount : 0;
+    }
+    var subjectsExtra = withSubjects - base;
+    var frameOn = wantsFrame;
     var customFee = (!isOriginal && input.customRequirements) ? Math.round(num(cfg.customFee)) : 0;
     var expressFee = (!isOriginal && input.express) ? Math.round(num(cfg.expressFee)) : 0;
 
@@ -116,7 +217,7 @@
     var itemsAfterDiscount = itemsSubtotal - discountAmount;
 
     var shipping = shippingFor(cfg, input.country);
-    var priceKnown = base > 0; // a "Custom" size has no fixed price -> confirmed manually
+    var priceKnown = base > 0 && peopleOk; // a "Custom" size has no fixed price -> confirmed manually
     var total = priceKnown ? itemsAfterDiscount + (shipping.known ? shipping.charge : 0) : null;
 
     return {
@@ -124,6 +225,8 @@
       basePrice: base,
       subjectsMultiplier: mult,
       subjectsExtra: subjectsExtra,
+      peopleOk: peopleOk,
+      listIncludesFrame: included,   // the price list holds prices that include the frame: the portrait line is shown with the frame in it
       frame: frameOn ? FRAME_YES : FRAME_NONE,
       framePrice: framePrice,
       customFee: customFee,
@@ -142,6 +245,8 @@
   return {
     FRAME_NONE: FRAME_NONE, FRAME_YES: FRAME_YES,
     num: num, normalizeFrame: normalizeFrame, findService: findService,
-    servicePrice: servicePrice, shippingFor: shippingFor, deliveryDays: deliveryDays, calculate: calculate
+    servicePrice: servicePrice, shippingFor: shippingFor, deliveryDays: deliveryDays, calculate: calculate,
+    frameFor: frameFor, hasPeopleTable: hasPeopleTable, tableMode: tableMode, peoplePrice: peoplePrice, peopleOffered: peopleOffered,
+    fromPrice: fromPrice, quoteOnly: quoteOnly
   };
 });
