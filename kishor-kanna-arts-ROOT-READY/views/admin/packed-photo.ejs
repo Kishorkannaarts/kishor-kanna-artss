@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Packed Parcel Photo | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'orders' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+        <%- include('partials/page-help', { back: '/admin/orders', backLabel: 'Orders' }) %>
+<div class="admin-topbar"><h1>Packed Parcel Photo</h1></div>
+    <p style="color:var(--muted); margin-top:-10px;">Order <%= order.order_code %> — <%= order.name %></p>
+    <p style="color:var(--muted);">Take one clear photo of the wrapped parcel before the courier takes it. Your customer sees it on the Packed step of their Track Order page. It also shows how well it was packed if the courier damages it. Nobody is emailed.</p>
+
+    <% if (error) { %><div class="error-box"><%= error %></div><% } %>
+    <% if (ok) { %><p style="color:var(--ok-ink, var(--text)); font-weight:600;">✓ <%= ok %></p><% } %>
+
+    <% if (order.packed_photo) { %>
+      <div style="margin:16px 0;">
+        <p style="color:var(--muted); font-size:0.9rem;">The photo your customer can see now:</p>
+        <img src="<%= order.packed_photo %>" alt="Packed parcel photo" style="max-width:260px; width:100%; border-radius:10px; border:1px solid var(--border);">
+        <form action="/admin/orders/<%= order.id %>/packed-photo/remove" method="POST" data-confirm="Remove this photo? Your customer will no longer see it." style="margin-top:10px;">
+          <button class="btn btn-ghost btn-sm" type="submit">Remove photo</button>
+        </form>
+      </div>
+    <% } %>
+
+    <form class="admin-form" action="/admin/orders/<%= order.id %>/packed-photo" method="POST" enctype="multipart/form-data">
+      <div class="form-group">
+        <label><%= order.packed_photo ? 'Replace the photo' : 'Photo of the packed parcel' %></label>
+        <input type="file" name="packed_photo" accept="image/*" required>
+      </div>
+      <button class="btn btn-primary" type="submit">Save photo</button>
+      <a class="btn btn-ghost" href="/admin/orders">Back to Orders</a>
+    </form>
+  </div>
+</div>
+</body></html>

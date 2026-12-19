@@ -54,7 +54,8 @@
 
       <div class="help-card">
         <h2>💾 Keep your data safe</h2>
-        <p>Click “Download Backup” in the menu once a week. It saves your orders, customers, artworks, reviews and settings in one file. Keep it in Google Drive. Passwords are never included.</p>
+        <p>Click “Download Backup” in the menu once a week. It saves your orders, payments, customers, gift vouchers, artworks, courses, reviews and settings in one file. Keep it in Google Drive, and keep it private: it holds your customers’ details. Passwords are never included.</p>
+        <p><b><% if (typeof lastBackup !== 'undefined' && lastBackup) { %>Your last backup was saved on <%= lastBackup %>.<% } else { %>You have not saved a backup yet.<% } %></b></p>
         <a class="btn btn-primary btn-sm" href="/admin/backup" download>Download backup now</a>
       </div>
 

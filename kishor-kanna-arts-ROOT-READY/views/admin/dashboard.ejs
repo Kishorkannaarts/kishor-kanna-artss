@@ -16,6 +16,9 @@
 
     <div class="admin-topbar"><h1>Dashboard</h1></div>
     <p class="hello"><strong><%= d.greeting %>!</strong> Today is <%= d.todayText %>.</p>
+    <% if (d.backup && d.backup.due) { %>
+      <div class="showing" role="note"><span>💾 <%= d.backup.text %></span><a class="btn btn-primary btn-sm" href="<%= d.backup.href %>" download>Save backup now</a></div>
+    <% } %>
 
     <div class="section-head" style="margin-top:0;"><h2>What needs you today</h2><small>Tap a card to open that list</small></div>
     <% if (d.allClear) { %>

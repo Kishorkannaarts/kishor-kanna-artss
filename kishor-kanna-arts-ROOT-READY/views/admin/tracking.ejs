@@ -26,8 +26,10 @@
       <div class="form-group">
         <label>Tracking Link (optional)</label>
         <input type="text" name="tracking_url" value="<%= order.tracking_url || '' %>" placeholder="https://...">
+        <small style="color:var(--muted);">You can leave this empty for Delhivery, Blue Dart, DTDC, India Post, Shiprocket, FedEx, UPS or DHL: your customer gets a "Track on ..." button to that courier's own page. A link typed here is always used instead.</small>
       </div>
       <button class="btn btn-primary" type="submit">Send Tracking Details & Mark Shipped</button>
+      <a class="btn btn-ghost" href="/admin/orders/<%= order.id %>/label" target="_blank" rel="noopener" title="Open a clean label with the address and phone to print and stick on the parcel">🏷️ Print parcel label</a>
       <a class="btn btn-ghost" href="/admin/orders">Cancel</a>
     </form>
   </div>

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gift Vouchers | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script>
+<style>
+  .gvA-switch { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+  .gvA-switch p { margin: 0; flex: 1 1 260px; }
+  .gvA-row td { vertical-align: top; }
+  .gvA-forms { display: flex; flex-direction: column; gap: 8px; min-width: 210px; }
+  .gvA-forms form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .gvA-forms input[type="text"] { flex: 1 1 140px; min-width: 0; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); font-size: .88rem; }
+  .gvA-code { font-weight: 700; letter-spacing: .04em; word-break: break-all; }
+  .gvA-small { font-size: .85rem; color: var(--muted, #777); }
+  /* On a phone each voucher is one card (no sideways scrolling to reach the status and the buttons). */
+  @media (max-width: 760px) {
+    .admin-main table.gvA-table { display: block; overflow: visible; white-space: normal; border: 0; background: transparent; }
+    .gvA-table tbody { display: block; }
+    .gvA-table tr.gvA-head { display: none; }
+    .gvA-table tr.gvA-row { display: block; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); padding: 4px 14px 14px; margin-bottom: 12px; }
+    .gvA-table tr.gvA-row td { display: block; border: 0; padding: 10px 0 0; }
+    .gvA-table tr.gvA-row td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; color: var(--muted); font-size: .72rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+    .gvA-forms { min-width: 0; }
+  }
+</style></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'vouchers' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Gift Vouchers</h1></div>
+    <%- include('partials/page-help') %>
+    <% if (typeof notice !== 'undefined' && notice) { %><div class="alert <%= (typeof noticeWarn !== 'undefined' && noticeWarn) ? 'alert-error' : 'alert-success' %>" style="margin-bottom:12px;"><%= notice %></div><% } %>
+
+    <div class="gvA-switch">
+      <p><b>Gift vouchers on your website: <%= enabled ? 'ON' : 'OFF' %></b><br>
+        <span class="gvA-small"><%= enabled ? 'Customers can buy a voucher from the Gift Vouchers page (link in the website footer).' : 'The Gift Vouchers page is hidden. Turn it on when you are ready to take voucher payments.' %></span></p>
+      <form method="POST" action="/admin/vouchers/switch" data-confirm="<%= enabled ? 'Turn gift vouchers OFF? The page will be hidden. Vouchers already sold still work.' : 'Turn gift vouchers ON? Customers will be able to ask for vouchers and pay you by UPI. You then check each payment here.' %>">
+        <input type="hidden" name="on" value="<%= enabled ? '0' : '1' %>">
+        <button class="btn <%= enabled ? 'btn-ghost' : 'btn-primary' %>" type="submit"><%= enabled ? 'Turn OFF' : 'Turn ON' %></button>
+      </form>
+    </div>
+    <% if (!siteUrlSet) { %><div class="alert alert-error" style="margin-bottom:12px;">Your website address (SITE_URL) is not set on Render, so the voucher e-mails have no "Use my voucher" button. The code is still in the e-mail.</div><% } %>
+
+    <div class="chips">
+      <a class="chip <%= show === 'all' ? 'on' : '' %>" href="/admin/vouchers">All</a>
+      <a class="chip <%= show === 'check' ? 'on' : '' %>" href="/admin/vouchers?show=check">Payment to check <b><%= counts.check %></b></a>
+      <a class="chip <%= show === 'unpaid' ? 'on' : '' %>" href="/admin/vouchers?show=unpaid">Not paid yet <b><%= counts.unpaid %></b></a>
+      <a class="chip <%= show === 'active' ? 'on' : '' %>" href="/admin/vouchers?show=active">Ready <b><%= counts.active %></b></a>
+      <a class="chip <%= show === 'used' ? 'on' : '' %>" href="/admin/vouchers?show=used">Used <b><%= counts.used %></b></a>
+      <a class="chip <%= show === 'cancelled' ? 'on' : '' %>" href="/admin/vouchers?show=cancelled">Cancelled <b><%= counts.cancelled %></b></a>
+    </div>
+
+    <div style="overflow-x:auto;">
+    <table class="gvA-table" style="margin-bottom:30px;">
+      <tr class="gvA-head"><th>Asked on</th><th>Buyer</th><th>For</th><th>Amount</th><th>Status</th><th>What to do</th></tr>
+      <% vouchers.forEach(function (v) { %>
+        <tr class="gvA-row">
+          <td data-label="Asked on"><small><%= new Date(v.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) %></small></td>
+          <td data-label="Buyer"><b><%= v.buyer_name %></b><br><span class="gvA-small"><%= v.buyer_phone %><br><%= v.buyer_email %></span></td>
+          <td data-label="For"><%= v.recipient_name || '—' %><% if (v.recipient_email) { %><br><span class="gvA-small"><%= v.recipient_email %><%= v.send_to_recipient ? ' (voucher is e-mailed to them too)' : '' %></span><% } %><% if (v.message) { %><br><span class="gvA-small">“<%= v.message %>”</span><% } %></td>
+          <td data-label="Amount"><b><%= inr(v.amount) %></b><br><span class="gvA-small">note: <%= v.ref %></span></td>
+          <td data-label="Status">
+            <span class="badge <%= v.badge %>"><%= v.label %></span>
+            <% if (v.utr) { %><br><span class="gvA-small">UTR: <b><%= v.utr %></b></span><% } %>
+            <% if (v.code) { %><br><span class="gvA-code"><%= v.code %></span><br><span class="gvA-small">until <%= new Date(v.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) %><%= v.expired ? ' (expired)' : '' %></span><% } %>
+            <% if (v.emailProblem) { %><br><span class="badge badge-new">E-mail did not go</span><% } %>
+            <% if (v.stuck) { %><br><span class="badge badge-new">Check wallet</span><% } %>
+            <br><span class="gvA-small"><%= v.step %></span>
+            <% if (v.status === 'void' && v.void_reason) { %><br><span class="gvA-small">Reason: <%= v.void_reason %></span><% } %>
+            <% if (v.status === 'awaiting_payment' && v.last_reject_note) { %><br><span class="gvA-small">Last note to buyer: <%= v.last_reject_note %></span><% } %>
+          </td>
+          <td data-label="What to do"><div class="gvA-forms">
+            <% if (v.status === 'payment_submitted' || v.status === 'awaiting_payment') { %>
+              <form method="POST" action="/admin/vouchers/<%= v.id %>/paid" data-confirm="Press OK only if you have checked your bank or UPI app and <%= inr(v.amount) %> has arrived. The voucher code will be e-mailed to the buyer.">
+                <input type="text" name="note" maxlength="200" placeholder="Note (optional)">
+                <button class="btn btn-success btn-sm" type="submit">✓ Payment received - send voucher</button>
+              </form>
+            <% } %>
+            <% if (v.status === 'payment_submitted') { %>
+              <form method="POST" action="/admin/vouchers/<%= v.id %>/not-received" data-confirm="Tell the buyer the payment was not found?">
+                <input type="text" name="note" maxlength="200" required placeholder="What should they check?">
+                <button class="btn btn-ghost btn-sm" type="submit">Payment not found</button>
+              </form>
+            <% } %>
+            <% if (v.status === 'active') { %>
+              <form method="POST" action="/admin/vouchers/<%= v.id %>/resend" data-confirm="E-mail this voucher again?">
+                <button class="btn btn-ghost btn-sm" type="submit">Send e-mail again</button>
+              </form>
+            <% } %>
+            <% if (v.status === 'awaiting_payment' || v.status === 'payment_submitted' || v.status === 'active') { %>
+              <form method="POST" action="/admin/vouchers/<%= v.id %>/void" data-confirm="Cancel this voucher? It can no longer be used. If the buyer paid, you must refund them yourself.">
+                <input type="text" name="note" maxlength="200" required placeholder="Why cancel?">
+                <button class="btn btn-danger btn-sm" type="submit">Cancel voucher</button>
+              </form>
+            <% } %>
+          </div></td>
+        </tr>
+      <% }) %>
+      <% if (vouchers.length === 0) { %><tr class="gvA-row"><td colspan="6">No vouchers here yet.</td></tr><% } %>
+    </table>
+    </div>
+  </div>
+</div>
+</body></html>

@@ -8,11 +8,33 @@
 </head>
 <body class="admin">
 <%- include('partials/theme-toggle', { cls: 'login-theme' }) %>
+<%
+  // The second step of the login (only when the owner switched the login code on): the 6-digit code that was e-mailed is typed here.
+  const codeStep = typeof step !== 'undefined' && step === 'code';
+  const gentleNote = typeof notice !== 'undefined' ? notice : '';
+  const showHelp = typeof help !== 'undefined' && !!help;
+%>
 <div class="admin-login-wrap">
   <div class="admin-login-box">
     <h1>Admin Login</h1>
-    <p class="sub"><%= settings.site_name %> management panel</p>
-    <% if (error) { %><div class="error-box"><%= error %></div><% } %>
+    <p class="sub"><%= codeStep ? 'Step 2 of 2: check your e-mail' : (settings.site_name + ' management panel') %></p>
+    <% if (error) { %><div class="error-box" role="alert"><%= error %></div><% } %>
+    <% if (gentleNote) { %><div class="alert alert-success" role="status" style="margin-bottom:18px;"><%= gentleNote %></div><% } %>
+    <% if (codeStep) { %>
+    <p style="margin:0 0 16px; font-size:.92rem; line-height:1.5;">We sent a 6-digit code to <b><%= sentTo %></b>. It works for <%= minutes %> more minute<%= minutes === 1 ? '' : 's' %>. Please look in the spam folder too.</p>
+    <form action="/admin/login/code" method="POST">
+      <div class="form-group">
+        <label>6-digit code</label>
+        <input type="text" name="code" inputmode="numeric" pattern="[0-9 \-]*" maxlength="9" required autofocus autocomplete="one-time-code" style="letter-spacing:5px; font-size:1.25rem; text-align:center;">
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; margin:0 0 16px; font-size:.85rem; cursor:pointer;"><input type="checkbox" name="remember" value="1" checked style="width:auto;"> Remember this device for 30 days</label>
+      <button class="btn btn-primary" type="submit" style="width:100%;">Log In</button>
+    </form>
+    <div style="display:flex; gap:8px; margin-top:12px;">
+      <form action="/admin/login/code/resend" method="POST" style="flex:1; display:flex;"><button class="btn btn-ghost" type="submit" style="width:100%;">Send a new code</button></form>
+      <form action="/admin/login/code/cancel" method="POST" style="flex:1; display:flex;"><button class="btn btn-ghost" type="submit" style="width:100%;">Start over</button></form>
+    </div>
+    <% } else { %>
     <form action="/admin/login" method="POST">
       <div class="form-group">
         <label>Username</label>
@@ -25,6 +47,13 @@
       </div>
       <button class="btn btn-primary" type="submit" style="width:100%;">Log In</button>
     </form>
+    <% } %>
+    <% if (showHelp) { %>
+    <details style="margin-top:18px; font-size:.85rem; color:var(--muted); line-height:1.5;">
+      <summary style="cursor:pointer;">Can't get the code?</summary>
+      <p style="margin:8px 0 0;">If the e-mail does not come, you can switch the login code off from the server. On Render open your website, go to <b>Environment</b>, add a setting named <b>ADMIN_LOGIN_CODE</b> with the value <b>off</b>, and save. When the website has restarted, log in with your password only. Then go to Settings to fix your e-mail, and delete that setting on Render when you want the extra lock back.</p>
+    </details>
+    <% } %>
   </div>
 </div>
 <script>

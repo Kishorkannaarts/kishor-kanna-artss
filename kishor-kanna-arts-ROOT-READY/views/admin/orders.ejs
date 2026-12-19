@@ -56,7 +56,7 @@
     %>
     <div class="admin-topbar">
       <h1>Orders</h1>
-      <a class="btn btn-ghost btn-sm" href="/admin/orders/export<%= qs({ page: null }) %>">⬇ Download CSV</a>
+      <a class="btn btn-ghost btn-sm" href="/admin/orders/export<%= qs({ page: null }) %>">⬇ Download CSV (<%= totalMatching %> order<%= totalMatching === 1 ? '' : 's' %>)</a>
     </div>
     <%- include('partials/page-help') %>
     <% if (typeof notice !== 'undefined' && notice) { %><div class="alert <%= (typeof noticeWarn !== 'undefined' && noticeWarn) ? 'alert-error' : 'alert-success' %>" style="margin-bottom:12px;"><%= notice %></div><% } %>
@@ -74,11 +74,14 @@
 
     <form method="GET" action="/admin/orders" class="filter-bar">
       <% if (show) { %><input type="hidden" name="show" value="<%= show %>"><% } %>
-      <% if (month) { %><input type="hidden" name="month" value="<%= month %>"><% } %>
       <input type="text" name="q" value="<%= q %>" placeholder="Search by order ID, name, phone or email">
       <select name="status" aria-label="Status">
         <option value="">All statuses</option>
         <% statuses.forEach(s => { %><option value="<%= s %>" <%= status === s ? 'selected' : '' %>><%= s %></option><% }) %>
+      </select>
+      <select name="month" aria-label="Month placed">
+        <option value="">All months</option>
+        <% months.forEach(m => { %><option value="<%= m.key %>" <%= month === m.key ? 'selected' : '' %>><%= m.label %> (<%= m.count %>)</option><% }) %>
       </select>
       <select name="sort" aria-label="Sort">
         <option value="newest" <%= sort === 'newest' ? 'selected' : '' %>>Newest first</option>
@@ -115,6 +118,9 @@
             <p><strong><%= o.name %></strong></p>
             <p><small><%= o.phone || 'no phone' %><br><%= o.email || 'no email' %></small></p>
             <% if (o.address_line || o.city) { %><% var _addr = [o.address_line, o.city, o.state, o.pincode, o.country].filter(Boolean).join(', '); %><p><small>📍 <a href="https://www.google.com/maps/search/?api=1&amp;query=<%= encodeURIComponent(_addr) %>" target="_blank" rel="noopener" title="Open this address in Google Maps" style="color:inherit;text-decoration:underline;"><%= _addr %></a></small></p><% } %>
+            <% if (o.address_changed_at && ['Shipped', 'Delivered', 'Cancelled'].indexOf(o.status) === -1) { var _chg = Array.isArray(o.address_changes) && o.address_changes.length ? o.address_changes[o.address_changes.length - 1] : null; %>
+              <p><span class="badge badge-new" title="The customer fixed the address or phone on the Track Order page. If the parcel label was already printed, print it again.">📍 Address changed by customer</span><% if (_chg && _chg.before) { %><br><small>Before: <%= [_chg.before.address_line, _chg.before.city, _chg.before.state, _chg.before.pincode].filter(Boolean).join(', ') %><%= _chg.before.phone ? ' · ' + _chg.before.phone : '' %></small><% } %></p>
+            <% } %>
             <div class="oc-contact">
               <% if (o.phone) { %><a class="btn btn-ghost btn-sm" href="tel:<%= o.phone %>">📞 Call</a><% } %>
               <% if (o._wa) { %><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="<%= o._wa.url %>" title="Opens WhatsApp with 'your artwork is ready' and how to see it on the website already written. You only press Send.">💬 Send artwork message</a><% } %>
@@ -138,11 +144,27 @@
             <% } else if (o.estimated_price) { %><p><small>Price <%= rupee(price) %><% if (o.discount_percent_applied > 0) { %> (<%= o.discount_percent_applied %>% off)<% } %><% if (o.coupon_code) { %> · coupon <%= o.coupon_code %><% } %></small></p><% } %>
             <% if (o.delivery_date) { %><p><small>🗓 Wanted by <strong><%= o.delivery_date %></strong></small></p><% } %>
             <% if (o.notes) { %><p><small>📝 <%= o.notes %></small></p><% } %>
+            <% if (o._note) { %><p class="oc-private" style="white-space:pre-wrap; background:var(--accent-soft); border-radius:8px; padding:7px 10px; margin-top:6px;" title="Only you can see this note. Customers never do.">🔒 <%= o._note %></p><% } %>
+            <details class="note-edit" style="margin-top:6px;">
+              <summary style="cursor:pointer; font-size:.82rem; color:var(--muted);"><%= o._note ? '✏️ Edit private note' : '🔒 Add a private note' %></summary>
+              <form action="/admin/orders/<%= o.id %>/note" method="POST" style="margin-top:6px;">
+                <% if (q) { %><input type="hidden" name="q" value="<%= q %>"><% } %>
+                <% if (status) { %><input type="hidden" name="status" value="<%= status %>"><% } %>
+                <% if (show) { %><input type="hidden" name="show" value="<%= show %>"><% } %>
+                <% if (month) { %><input type="hidden" name="month" value="<%= month %>"><% } %>
+                <% if (sort === 'oldest') { %><input type="hidden" name="sort" value="oldest"><% } %>
+                <% if (page > 1) { %><input type="hidden" name="page" value="<%= page %>"><% } %>
+                <textarea name="note" rows="3" maxlength="1000" aria-label="Private note for <%= o.order_code %>" placeholder="Only you can see this. Customers never do." style="width:100%; padding:8px 10px; border-radius:8px; background:var(--panel-2); color:var(--text); border:1px solid var(--border-strong); font:inherit; font-size:.88rem; resize:vertical;"><%= o._note || '' %></textarea>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px;"><button class="btn btn-ghost btn-sm" type="submit">Save note</button><small class="muted">Empty the box and save to remove the note.</small></div>
+              </form>
+            </details>
             <p style="margin-top:8px;">
-              <% if (o.reference_image) { %><a href="<%= o.reference_image %>" target="_blank" rel="noopener">View customer photo</a><% } else { %><small>No photo uploaded</small><% } %>
+              <% if (o.reference_image) { %><a href="<%= o.reference_image %>" target="_blank" rel="noopener">View customer photo</a><% } else { %><small>No photo uploaded</small><% } %><% (Array.isArray(o.extra_reference_images) ? o.extra_reference_images : []).forEach(function (u, i) { %> · <a href="<%= u %>" target="_blank" rel="noopener">Photo <%= i + 2 %></a><% }) %>
               <% if (o.final_artwork_image) { %><br><a href="<%= o.final_artwork_image %>" target="_blank" rel="noopener">View final artwork</a>
                 <br><span class="badge <%= o.customer_confirmed ? 'badge-ok' : 'badge-new' %>" style="display:inline-block; margin-top:4px;"><%= o.customer_confirmed ? '✓ Customer approved' : (o.revision_pending ? 'Customer asked for a change' : 'Waiting for approval' + (o._waiting ? ' · ' + o._waiting : '')) %></span><% } %>
               <% if (o.tracking_number || o.tracking_url) { %><br><small>🚚 <%= o.courier_name || 'Courier' %> <%= o.tracking_number || '' %></small><% } %>
+              <% if (o.packed_photo) { %><br><a href="<%= o.packed_photo %>" target="_blank" rel="noopener">View packed photo</a><% } %>
+              <% if (o._late) { %><br><span class="badge badge-danger" style="display:inline-block; margin-top:4px;" title="The parcel is past the day it was expected. Ask the courier, then mark it Delivered when it arrives.">⏰ <%= o._late %></span><% } %>
             </p>
           </div>
 
@@ -213,6 +235,8 @@
 
               <div class="mm-title">Packing &amp; delivery</div>
               <form action="/admin/orders/<%= o.id %>/packing" method="POST" data-confirm="Mark as packing? The customer will be emailed."><button type="submit">📦 Mark as packing</button></form>
+              <a href="/admin/orders/<%= o.id %>/label" target="_blank" rel="noopener">🏷️ Print parcel label</a>
+              <a href="/admin/orders/<%= o.id %>/packed-photo">📸 <%= o.packed_photo ? 'Change' : 'Add' %> packed parcel photo</a>
               <a href="/admin/orders/<%= o.id %>/tracking">🚚 Add tracking details &amp; ship</a>
               <form action="/admin/orders/<%= o.id %>/shipped" method="POST" data-confirm="Mark this order as sent and email the customer?"><button type="submit">📮 Mark as sent (no tracking)</button></form>
               <form action="/admin/orders/<%= o.id %>/delivered" method="POST" data-confirm="Mark as delivered? The customer will be emailed."><button type="submit">🏠 Mark as delivered</button></form>
