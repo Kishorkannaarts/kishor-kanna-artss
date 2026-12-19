@@ -16,20 +16,44 @@
   <% if (!orders.length) { %>
     <p class="sub">No orders yet. <a href="/order">Place your first order</a>.</p>
   <% } else { %>
+    <style>
+      .account-table-wrap .mo-table td.mo-actions { white-space: nowrap; }
+      /* On a phone every order becomes a small card: order number and status, then what it is and the date, then the buttons.
+         Before, the buttons (Track, Invoice, Order again, Gift this) sat in a column off-screen to the right of the table. */
+      @media (max-width: 700px) {
+        .account-table-wrap .mo-table, .account-table-wrap .mo-table tbody { display: block; width: auto; }
+        .account-table-wrap .mo-table tr.mo-head { display: none; }
+        .account-table-wrap .mo-table tr.mo-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 12px 14px; border-bottom: 1px solid var(--border-color); }
+        .account-table-wrap .mo-table tr.mo-row:last-child { border-bottom: 0; }
+        .account-table-wrap .mo-table td { display: block; min-width: 0; padding: 0; border-bottom: 0; text-align: left; }
+        .account-table-wrap .mo-table td.mo-id { grid-column: 1; grid-row: 1; font-weight: 700; overflow-wrap: anywhere; }
+        .account-table-wrap .mo-table td.mo-status { grid-column: 2; grid-row: 1; text-align: right; }
+        .account-table-wrap .mo-table td.mo-type { grid-column: 1; grid-row: 2; color: var(--text-secondary); }
+        .account-table-wrap .mo-table td.mo-date { grid-column: 2; grid-row: 2; text-align: right; }
+        .account-table-wrap .mo-table td.mo-actions { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; white-space: normal; }
+        .account-table-wrap .mo-table td.mo-actions .order-again-row { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 0 !important; }
+      }
+    </style>
     <div class="account-table-wrap">
-      <table>
-        <tr><th>Order ID</th><th>Type / Size</th><th>Status</th><th>Placed On</th><th></th></tr>
+      <table class="mo-table">
+        <tr class="mo-head"><th>Order ID</th><th>Type / Size</th><th>Status</th><th>Placed On</th><th></th></tr>
         <% orders.forEach(o => { %>
-          <tr>
-            <td><%= o.order_code %></td>
-            <td><%= o.art_type %> / <%= o.size %></td>
-            <td><span class="badge <%= statusBadgeClass(o.status) %>"><%= o.status %></span></td>
-            <td><small style="color:var(--text-secondary);"><%= new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %></small></td>
-            <td style="white-space:nowrap;">
+          <tr class="mo-row">
+            <td class="mo-id"><%= o.order_code %></td>
+            <td class="mo-type"><%= o.art_type %> / <%= o.size %></td>
+            <td class="mo-status"><span class="badge <%= statusBadgeClass(o.status) %>"><%= o.status %></span></td>
+            <td class="mo-date"><small style="color:var(--text-secondary);"><%= new Date(o.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %></small></td>
+            <td class="mo-actions">
               <a class="btn btn-sm btn-outline" href="/track-order?order_code=<%= o.order_code %>">Track</a>
               <a class="btn btn-sm btn-outline" href="/account/invoice/<%= o.id %>">Invoice</a>
               <% if (o.status === 'Delivered' || o.status === 'Customer Confirmed') { %>
                 <a class="btn btn-sm btn-outline" href="/gallery">Share Photo</a>
+              <% } %>
+              <% if (o.reorder) { %>
+                <div class="order-again-row" style="margin-top:6px;">
+                  <a class="btn btn-sm btn-gold" href="<%= o.reorder.again.href %>">🔁 <%= o.reorder.again.label %></a>
+                  <a class="btn btn-sm btn-outline" href="<%= o.reorder.gift.href %>">🎁 <%= o.reorder.gift.label %></a>
+                </div>
               <% } %>
             </td>
           </tr>
