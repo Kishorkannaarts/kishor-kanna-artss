@@ -1,5 +1,8 @@
 <%
-  const _navItems = locals.navItems || (typeof siteLayout !== 'undefined' ? siteLayout.getNav({}) : []);
+  const _allNav = locals.navItems || (typeof siteLayout !== 'undefined' ? siteLayout.getNav({}) : []);
+  // While the Academy switch is OFF (Admin > Settings) a visitor's menu has no Courses / Workshops / Learn links. The saved menu stays whole.
+  const _academyOn = !!(locals.settings && locals.settings.courses_enabled === 'on');
+  const _navItems = (!_academyOn && typeof siteLayout !== 'undefined' && typeof siteLayout.withoutAcademy === 'function') ? siteLayout.withoutAcademy(_allNav) : _allNav;
   const _cats = (typeof artTypes !== 'undefined' && artTypes) ? artTypes : [];
 %>
 <% _navItems.forEach(function (item) { %>
