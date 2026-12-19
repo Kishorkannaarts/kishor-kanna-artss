@@ -202,12 +202,12 @@ test('a photo that is not accepted: the form comes back with the friend discount
   assert.equal(o.locals.friendDiscount, 10);
 });
 
-test('the original artwork is no longer available: the form comes back with the friend discount too', async () => {
+test('a form for a ready-made original is refused (they are not sold any more): the form comes back with the friend discount too', async () => {
   reset();
   const o = await run('POST /order', { session: asFriend, body: { _csrf: 'tok123', artwork_id: 'a'.repeat(24) } });
   assert.equal(o.rendered.view, 'order');
   assert.equal(o.status, 400);
-  assert.match(o.rendered.data.error, /no longer available/);
+  assert.match(o.rendered.data.error, /no longer sell ready-made originals/);
   assert.equal(o.locals.friendDiscount, 10);
 });
 

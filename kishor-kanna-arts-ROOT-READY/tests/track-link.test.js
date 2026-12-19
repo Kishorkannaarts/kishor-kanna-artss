@@ -100,7 +100,8 @@ test('a good link opens the order straight away, with no phone number, and is ke
 test('the same page as typing the phone number: opening by link and by phone show the same order and journey', async () => {
   reset();
   const byLink = await open(B.order_code, tokenOf(B));
-  const byPhone = await call('POST /track-order', { body: { order_code: B.order_code, phone: B.phone } });
+  // the private link also lets the customer see their photos and delivery details, so the phone-number page is compared once it may show them too
+  const byPhone = await call('POST /track-order', { session: { trackLink: { [B.order_code]: Date.now() + 60000 } }, body: { order_code: B.order_code, phone: B.phone } });
   const strip = (r) => JSON.stringify(Object.assign({}, r.rendered.data, { order: undefined }));
   assert.equal(strip(byLink), strip(byPhone));
   assert.deepEqual(byLink.rendered.data.order, byPhone.rendered.data.order);
@@ -275,6 +276,6 @@ test('no customer message is still built with the old bare link, and every place
     assert.ok(/trackLink\.urlFor\(/.test(src), f + ' uses it');
     assert.equal(/trackUrl\s*[:=]\s*`[^`]*\/track-order/.test(src), false, f + ' has no message link built by hand');
   }
-  assert.equal((read('routes/admin/orders.js').match(/const trackUrl = trackLink\.urlFor\(order,/g) || []).length, 7, 'all 7 customer emails on the admin order buttons');
+  assert.equal((read('routes/admin/orders.js').match(/const trackUrl = trackLink\.urlFor\(order,/g) || []).length, 8, 'all 8 customer emails on the admin order buttons (the progress photo email too: its button opens the private order page)');
   assert.match(read('routes/orders.js'), /trackLink\.urlFor\(newOrder,/);
 });

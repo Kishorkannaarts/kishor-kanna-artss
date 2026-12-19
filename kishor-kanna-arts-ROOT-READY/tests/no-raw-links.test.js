@@ -197,8 +197,13 @@ test('the artwork-ready email shows the artwork and Track my order as buttons', 
   assert.equal(sent.length, 1);
   assert.equal(printsAddress(sent[0].html), false, visible(sent[0].html));
   assert.ok(sent[0].html.includes('>See my artwork</a>') && sent[0].html.includes('>Track my order</a>'));
-  assert.ok(sent[0].html.includes('href="' + FINAL + '"'), 'the button opens the real photo');
-  assert.match(sent[0].html, /href="https:\/\/shop\.test\/track\/KKA-100002-BBBBB\/[0-9a-f]{32}"/, 'and the other opens the private order page');
+  // The finished artwork is a private photo: its plain address opens nothing, so the email never carries it. Both buttons open the customer's private order page,
+  // where the photo is shown (services/photo-vault.js).
+  assert.ok(!sent[0].html.includes(FINAL) && !/res\.cloudinary\.com/.test(sent[0].html), 'the email carries no photo address at all');
+  const trackHref = /href="(https:\/\/shop\.test\/track\/KKA-100002-BBBBB\/[0-9a-f]{32})"/.exec(sent[0].html);
+  assert.ok(trackHref, 'the buttons open the private order page');
+  const artworkButton = buttonsIn(sent[0].html).find((b) => /See my artwork<\/a>$/.test(b));
+  assert.ok(artworkButton && artworkButton.includes('href="' + trackHref[1] + '"'), 'the "See my artwork" button opens the private order page');
 });
 
 test('the order-received email shows a button, not the address', async () => {

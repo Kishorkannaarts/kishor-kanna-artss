@@ -25,15 +25,22 @@ test('an artwork never overrides the Pricing grid: commissionOverridePrice is al
   assert.equal(H.commissionOverridePrice(null, 'Blood Art', 'A2'), null);
 });
 
-test('withGridPrices: commission artworks show the grid price, originals keep their own', () => {
+test('withGridPrices: every piece shows the grid price, and an old original is ordinary finished work on the public pages', () => {
   const svc = [{ title: 'Blood Art', prices: { A2: '2500', A4: '3000' } }];
-  const [c1, c2, o] = H.withGridPrices([
+  const pieces = [
     { category: 'blood art', size: 'A4', price: '1', artwork_mode: 'commission' },
     { category: 'Blood Art', size: 'A1', price: '999', artwork_mode: 'commission' },
-    { category: 'Blood Art', size: 'A4', price: '8000', artwork_mode: 'original' }], svc);
+    { category: 'Blood Art', size: 'A4', price: '8000', artwork_mode: 'original', sold: true, reserved_by_order: 'o1', reserved_until: '2030-01-01', sold_to_order: 'o2' }];
+  const [c1, c2, o] = H.withGridPrices(pieces, svc);
   assert.equal(c1.price, '3000');   // grid wins over the stale 1
   assert.equal(c2.price, '');       // size not priced in the grid shows no price
-  assert.equal(o.price, '8000');
+  // Ready-made originals are not sold on the website any more: no one-off price, no "sold", no reservation details on a public page.
+  assert.equal(o.price, '3000'); assert.equal(o.artwork_mode, 'commission'); assert.equal(o.sold, false);
+  assert.ok(!('reserved_by_order' in o) && !('reserved_until' in o) && !('sold_to_order' in o));
+  // The admin pages ask for the truth.
+  const [, , t] = H.withGridPrices(pieces, svc, { keepOriginals: true });
+  assert.equal(t.price, '8000'); assert.equal(t.artwork_mode, 'original'); assert.equal(t.sold, true);
+  assert.equal(pieces[2].artwork_mode, 'original', 'the stored piece is never changed');
 });
 
 test('quote uses the artwork price for its size, the price list for other sizes', () => {

@@ -438,6 +438,25 @@ test('order on the server: an order priced from the owner\'s list remembers that
   assert.ok(old.frame > 0 && old.art_base > 0);
 });
 
+test('the note kept with an order (shown to the owner, in emails and on Track Order): with the owner\'s list the frame is "included in the price", never a "+" amount; priced the old way it keeps its "+" amount', async () => {
+  resetShop();
+  await priceList.apply({ db: fakeDb, pricing, getServices: require('../services/helpers').getAllServices, artTypes: ARTS, sizes: SIZES });
+  await placeOrder({ art_type: 'Blood Art', size: 'A2', faces_count: '4', frame: 'With Frame' });
+  const n = mongo.all('orders')[0].notes;
+  assert.match(n, /Frame: With Frame \(included in the price\)/);
+  assert.ok(!/Frame: With Frame \(\+/.test(n), 'no "+₹700" that looks like an extra charge');
+  assert.match(n, /Faces: 4 people/);
+  resetShop();
+  await placeOrder({ art_type: 'Graphite Pencil Art', size: 'A3', faces_count: '1', frame: 'With Frame' });
+  assert.match(mongo.all('orders')[0].notes, /Frame: With Frame \(\+₹\d/, 'an order priced the old way is written exactly as before');
+});
+
+test('the order page script does not stop on the "order placed" page, where the review buttons are not there', () => {
+  const src = read('views/order.ejs');
+  assert.match(src, /if \(document\.getElementById\('backToReviewBtn'\)\) document\.getElementById\('backToReviewBtn'\)\.addEventListener\('click', backToReview\);/, 'the button is only used when it exists');
+  assert.ok(!/^\s*document\.getElementById\('backToReviewBtn'\)\.addEventListener/m.test(src), 'no unguarded use of it');
+});
+
 test('the price lines shown to the owner and the customer (admin Orders, Track Order, invoice): one line from the list when the frame is in the price, the old separate frame line otherwise', () => {
   const miniEjs = require('./mini-ejs');
   const show = (order) => miniEjs.render(path.join(__dirname, '..', 'views/partials/price-breakdown.ejs'), { order });
@@ -474,6 +493,7 @@ test('order on the server: Acrylic and Canvas become a quotation request, with n
   assert.equal(o.quote_status, 'quote_requested');
   assert.equal(o.estimated_price, null);
   assert.match(o.notes, /QUOTATION REQUEST \(from ₹3,000\) — send the price within 24 hours/);
+  assert.match(o.notes, /Frame: With Frame \(the price comes in the quotation\)/, 'no "+₹0" next to the frame on a quotation request');
   assert.equal(r.rendered.data.lead.type, 'quote_request');
 });
 

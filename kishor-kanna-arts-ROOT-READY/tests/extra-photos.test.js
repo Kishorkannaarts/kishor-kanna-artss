@@ -165,13 +165,13 @@ test('when the picture store is not set up, the order still goes through and the
   } finally { process.env.CLOUDINARY_CLOUD_NAME = keep; }
 });
 
-test('a ready-made original takes no extra photos', async () => {
+test('a ready-made original takes no extra photos: it cannot be ordered any more, so the form is refused and nothing is saved', async () => {
   reset();
   const ART = 'aaaaaaaaaaaaaaaaaaaaaaa1';
   mongo.seed('artworks', [{ _id: ART, title: 'Sunset', category: 'Graphite Pencil Art', size: 'A4', artwork_mode: 'original', price: '5000', image: 'https://img.example/a.jpg', created_at: new Date() }]);
   const r = await call('POST /order', { body: form({ artwork_id: ART, extra_image_data: [photo(1), photo(2)] }) });
-  const o = orders()[0];
-  if (o) { assert.equal('extra_reference_images' in o, false); assert.ok(!/MORE PHOTOS/.test(o.notes)); }
+  assert.equal(orders().length, 0, 'no order is created');
+  assert.equal(r.status, 400);
   assert.equal(uploads.length, 0, 'nothing was sent to the picture store');
   assert.ok(r.rendered);
 });
@@ -330,7 +330,8 @@ test('the review step: says how many more photos go with the order, and nothing 
 
 test('the shop sees the extra photos next to "View customer photo"', () => {
   const v = read('views/admin/orders.ejs');
-  assert.ok(/forEach\(function \(u, i\) \{ %> · <a href="<%= u %>" target="_blank" rel="noopener">Photo <%= i \+ 2 %><\/a>/.test(v));
+  // the photos are private, so each link goes through _pu(): the signed address (tests/photo-vault.test.js)
+  assert.ok(/forEach\(function \(u, i\) \{ %> · <a href="<%= _pu\(u\) %>" target="_blank" rel="noopener">Photo <%= i \+ 2 %><\/a>/.test(v));
   assert.ok(v.indexOf('View customer photo') < v.indexOf('extra_reference_images'));
   assert.ok(/Photo 2/.test(read('views/admin/partials/page-help.ejs')));
 });
@@ -342,7 +343,7 @@ test('the Orders page links: "View customer photo", then "Photo 2", "Photo 3", "
   assert.ok(line, 'the line is in the view');
   const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'kka-orders-snippet-'));
   const f = path.join(dir, 'snippet.ejs'); fs.writeFileSync(f, line);
-  const show = (o) => render(f, { o });
+  const show = (o) => render(f, { o, _pu: (u) => u });      // _pu makes the signed address of a private photo (services/photo-vault.js); here every address is already open
   const three = show({ reference_image: 'https://img.example/1.jpg', extra_reference_images: ['https://img.example/2.jpg', 'https://img.example/3.jpg', 'https://img.example/4.jpg'] });
   assert.ok(three.includes('<a href="https://img.example/1.jpg" target="_blank" rel="noopener">View customer photo</a>'));
   assert.ok(three.includes('<a href="https://img.example/2.jpg" target="_blank" rel="noopener">Photo 2</a>'));

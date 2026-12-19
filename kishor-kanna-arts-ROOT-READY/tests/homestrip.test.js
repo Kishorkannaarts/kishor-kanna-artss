@@ -155,8 +155,10 @@ test('home strip before any Portfolio photo exists: newest Shop artworks, Featur
   assert.equal(strip[0].id, 'a10');
   assert.ok(!strip.some(s => s.id === 'a3'));
   const by = (id) => strip.find(s => s.id === id);
-  assert.equal(by('a1').price, '1500'); assert.equal(by('a5').price, '2500'); assert.equal(by('a6').price, ''); assert.equal(by('a7').price, '12000');
-  assert.equal(by('a8').sold, true);
+  assert.equal(by('a1').price, '1500'); assert.equal(by('a5').price, '2500'); assert.equal(by('a6').price, '');
+  // Ready-made originals are not sold on the website any more: an old one is ordinary finished work, at the price-list price (none for a size that is not on the list), never "Sold".
+  assert.equal(by('a7').price, ''); assert.equal(by('a8').price, '1500');
+  assert.ok(!by('a8').sold && !by('a8').artwork_mode, 'no sold mark and no original mark reach the home strip');
   assert.equal(by('a1').href, '/portfolio/a1');                               // tap = the Shop artwork page (Order button there), as before
   assert.equal(by('a7').href, '/portfolio/a7');
   assert.ok(Array.isArray(r.data.featured) && r.data.featured.length === 1);
@@ -193,7 +195,7 @@ test('Portfolio page before any Portfolio photo exists: shows the Shop artworks 
   assert.deepEqual(d.items.map(i => i.id), ['a2', 'a1', 'a4']);                 // Featured first, then newest; no photo = skipped
   assert.equal(d.items[0].href, '/portfolio/a2'); assert.equal(d.items[0].price, '4000');
   assert.equal(d.items[0].image_url, artworks[1].image);
-  assert.equal(d.items[2].href, '/portfolio/a4'); assert.equal(d.items[2].price, '12000');
+  assert.equal(d.items[2].href, '/portfolio/a4'); assert.equal(d.items[2].price, '');   // an old original: no price of its own any more, and 30x40 cm is not on the price list
   portfolio = [shot(1, { category: 'Colour Art', size: 'A4' })];                 // the first Portfolio photo takes over completely
   d = (await call('GET /our-portfolio')).rendered.data;
   assert.deepEqual(d.items.map(i => i.id), ['p1']);

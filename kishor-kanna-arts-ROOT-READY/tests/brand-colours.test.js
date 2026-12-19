@@ -61,7 +61,7 @@ test('the course pages follow dark mode: cards use the page colours, not fixed w
 
 test('the stylesheet version numbers were raised so phones load the new colours', () => {
   const h = read('views/partials/header.ejs');
-  assert.match(h, /style\.css\?v=29/); assert.match(h, /reference-layout\.css\?v=9/);
+  assert.match(h, /style\.css\?v=30/); assert.match(h, /reference-layout\.css\?v=9/);
 });
 
 test('the header fits on laptop screens: roomy spacing on wide screens, tighter between 1241 and 1500 px, phone menu below 1241 px', () => {

@@ -180,10 +180,17 @@ test('the real Track Order page gets the photo for the customer who asks for it'
   mongo.reset();
   mongo.seed('orders', [{ _id: 'o1', order_code: 'KKA-123456-AB3DE', name: 'Meera Rao', phone: '9876500002', email: 'meera@example.com', status: 'Packing', flow_status: 'Packing',
     packed_photo: PHOTO, flow_history: hist([['Packing', at('17')]]), created_at: at('01') }]);
-  const r = await call('POST /track-order', { body: { order_code: 'KKA-123456-AB3DE', phone: '9876500002' } });
+  // The photo is private (services/photo-vault.js): it shows once the customer has entered the code we emailed them (or opened their private link).
+  const r = await call('POST /track-order', { session: { trackVerified: { 'KKA-123456-AB3DE': Date.now() + 60000 } }, body: { order_code: 'KKA-123456-AB3DE', phone: '9876500002' } });
   assert.ok(r.rendered, 'the page opens');
+  assert.equal(r.rendered.data.privateView, true);
   const j = r.rendered.data.journey;
   assert.equal(step(j, 'packed').photo.url, PHOTO);
+  // someone who only knows the Order ID and the phone number sees the steps but not the photo
+  const stranger = await call('POST /track-order', { body: { order_code: 'KKA-123456-AB3DE', phone: '9876500002' } });
+  assert.equal(stranger.rendered.data.privateView, false);
+  assert.equal(step(stranger.rendered.data.journey, 'packed').photo, null, 'no photo without the code');
+  assert.equal(step(stranger.rendered.data.journey, 'packed').label.length > 0, true, 'the step itself is still there');
 });
 
 // ---------------------------------------------------------------- the page and the links
@@ -202,7 +209,7 @@ test('the owner page is a normal admin page: stylesheet and theme in the head, n
 test('the links: More actions (Add or Change), and a link on the order card once there is a photo', () => {
   const v = read('views/admin/orders.ejs');
   assert.match(v, /<a href="\/admin\/orders\/<%= o\.id %>\/packed-photo">📸 <%= o\.packed_photo \? 'Change' : 'Add' %> packed parcel photo<\/a>/);
-  assert.match(v, /<% if \(o\.packed_photo\) \{ %><br><a href="<%= o\.packed_photo %>" target="_blank" rel="noopener">View packed photo<\/a><% \} %>/);
+  assert.match(v, /<% if \(o\.packed_photo\) \{ %><br><a href="<%= _pu\(o\.packed_photo\) %>" target="_blank" rel="noopener">View packed photo<\/a><% \} %>/);   // _pu: the signed address of a private photo
   assert.ok(v.indexOf('Print parcel label') < v.indexOf('packed parcel photo') && v.indexOf('packed parcel photo') < v.indexOf('Add tracking details &amp; ship'));
   assert.deepEqual(ejsProblems(v), []);
   assert.match(read('views/admin/partials/page-help.ejs'), /Choose "Add packed parcel photo" before you send: the customer sees it on the Packed step of their Track Order page\./);

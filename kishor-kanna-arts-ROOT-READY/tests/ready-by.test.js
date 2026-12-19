@@ -265,17 +265,18 @@ test('custom work gets no promised date and no early-date refusal: custom size, 
   assert.equal(orders()[1].ready_by_estimate, null);
 });
 
-test('a ready-made original is not held to the making time: any date, no promised "ready by"', async () => {
+test('a ready-made original cannot be ordered any more: the form is refused and nothing is created or promised', async () => {
   const ART = 'a1a1a1a1a1a1a1a1a1a1a1a1';
   const rows = []; for (let i = 0; i < 10; i += 1) rows.push(order({}));
   reset({}, rows);
   mongo.seed('artworks', [{ _id: ART, title: 'Lion', artwork_mode: 'original', category: 'Graphite Pencil Art', size: 'A4', price: '9000' }]);
+  const before = orders().length;
   const r = await call('POST /order', { body: form({ artwork_id: ART, delivery_date: plus(1), checkout_token: 'orig-1', reference_image: undefined, compressed_image_data: undefined }) });
-  assert.ok(placed(r), JSON.stringify(r.rendered.data.error));
-  const o = orders().find((x) => x.checkout_token === 'orig-1');
-  assert.equal(o.order_type, 'original');
-  assert.equal(o.ready_by_estimate, null);
-  assert.equal(r.res.locals.promisedReadyBy, null);
+  assert.ok(!placed(r));
+  assert.equal(r.status, 400);
+  assert.match(r.rendered.data.error, /no longer sell ready-made originals/);
+  assert.equal(orders().length, before, 'no order is created');
+  assert.ok(!orders().some((x) => x.checkout_token === 'orig-1'));
 });
 
 test('switched off: any date is accepted and nothing is promised', async () => {
