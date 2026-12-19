@@ -7,9 +7,14 @@
 %>
 <% if (_b) { %>
   <table class="price-breakdown" style="width:100%; border-collapse:collapse; font-size:0.88rem; margin:6px 0;">
-    <tr><td><%= order.art_type %> · <%= order.size %></td><td style="text-align:right;"><%= _b.art_base ? _r(_b.art_base) : 'To be quoted' %></td></tr>
+    <%
+      // An order priced from the owner's own price list (the prices include the frame) shows the one number from that list: the portrait with its frame.
+      var _inPrice = !!_b.frame_in_price;
+      var _artLine = _inPrice ? (Number(_b.art_base) || 0) + (Number(_b.frame) || 0) : _b.art_base;
+    %>
+    <tr><td><%= order.art_type %> · <%= order.size %><% if (_inPrice && _b.art_base) { %> (<%= order.frame === 'With Frame' ? 'with frame' : 'without frame' %>)<% } %></td><td style="text-align:right;"><%= _artLine ? _r(_artLine) : 'To be quoted' %></td></tr>
     <% if (_b.subjects_extra) { %><tr><td>More than 1 person</td><td style="text-align:right;">+ <%= _r(_b.subjects_extra) %></td></tr><% } %>
-    <% if (_b.frame) { %><tr><td>Frame</td><td style="text-align:right;">+ <%= _r(_b.frame) %></td></tr><% } else if (order.frame === 'With Frame') { %><tr><td>Frame</td><td style="text-align:right;">included</td></tr><% } %>
+    <% if (_inPrice) { %><% } else if (_b.frame) { %><tr><td>Frame</td><td style="text-align:right;">+ <%= _r(_b.frame) %></td></tr><% } else if (order.frame === 'With Frame') { %><tr><td>Frame</td><td style="text-align:right;">included</td></tr><% } %>
     <% if (_b.custom) { %><tr><td>Custom requirements</td><td style="text-align:right;">+ <%= _r(_b.custom) %></td></tr><% } %>
     <% if (_b.express) { %><tr><td>Express priority</td><td style="text-align:right;">+ <%= _r(_b.express) %></td></tr><% } %>
     <% if (_b.discount) { %><tr><td>Discount<% if (order.coupon_code) { %> (<%= order.coupon_code %>)<% } else if (order.discount_source === 'friend') { %> (friend discount <%= order.discount_percent_applied %>%)<% } else if (order.discount_source === 'offer') { %> (offer <%= order.discount_percent_applied %>%)<% } %></td><td style="text-align:right;">− <%= _r(_b.discount) %></td></tr><% } %>
