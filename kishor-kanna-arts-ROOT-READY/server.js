@@ -10,7 +10,9 @@ const helmet = require('helmet');
 const db = require('./db');
 const siteLayout = require('./layout-config');
 const homeConfig = require('./home-config');
-const realNumbers = require('./services/real-numbers');   // customers and star rating counted from real orders and reviews
+const realNumbers = require('./services/real-numbers');   // orders, customers and star rating counted from real orders and reviews
+const imageUrls = require('./services/image-urls');             // cld() and photoUrl(): how a page shows a picture, a customer's private photo included
+const analyticsGuard = require('./services/analytics-guard');   // which pages are never sent to Google Analytics or the Meta Pixel
 const { priceForSize, FACE_LABELS } = require('./services/helpers');
 const csrf = require('./services/csrf');
 const traffic = require('./services/traffic');
@@ -207,6 +209,10 @@ app.use(async (req, res, next) => {
     res.locals.newCheckoutToken = () => crypto.randomUUID(); // [P0] idempotency token for checkout form
     res.locals.siteUrl = (process.env.SITE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
     res.locals.currentPath = req.originalUrl.split('?')[0];
+    // Pages with a private link, a code or an account behind them never load Google Analytics or the Meta Pixel, and the ones whose address is a
+    // secret tell no other page where they came from (services/analytics-guard.js).
+    res.locals.analyticsOk = !analyticsGuard.analyticsOff(req.path, req.query);
+    if (analyticsGuard.secretAddress(req.path, req.query)) res.set('Referrer-Policy', 'no-referrer');
     res.locals.statusBadgeClass = function (status) {
       if (status === 'Delivered' || status === 'Customer Confirmed') return 'badge-ok';
       if (status === 'Cancelled') return 'badge-danger';
@@ -219,11 +225,10 @@ app.use(async (req, res, next) => {
     // for the same visual quality. Usage in views: <%= cld(a.image, 'w_800') %>
     // Safe no-op on anything that isn't a Cloudinary URL (e.g. placehold.co
     // fallbacks), so it can wrap every <img src> unconditionally.
-    res.locals.cld = function (url, resize) {
-      if (!url || url.indexOf('res.cloudinary.com') === -1 || url.indexOf('/upload/') === -1) return url;
-      const transform = resize ? `f_auto,q_auto,${resize}` : 'f_auto,q_auto';
-      return url.replace('/upload/', `/upload/${transform}/`);
-    };
+    res.locals.cld = imageUrls.cld;
+    // For a link that opens a photo itself (the admin pages, "open the full-size photo"): the picture as it was uploaded, or in the size asked for.
+    // A photo that is not private comes back unchanged. (services/image-urls.js)
+    res.locals.photoUrl = imageUrls.photoUrl;
     next();
   } catch (err) { next(err); }
 });
@@ -240,6 +245,8 @@ app.use(generalLimiter);
 //     can no longer slip past the check on routes that need no form fields.
 app.use(csrf.ensureToken);
 app.use(csrf.guard);
+// The admin pages show customers' photos and details: the browser keeps no copy of them.
+app.use('/admin', (req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
 app.use(traffic.middleware);   // remembers where a visitor came from (Instagram, Google, a friend's link...) so an order can show it
 csrf.protectRoutes(app);   // must stay BEFORE the routes below: it wraps app.post / put / patch / delete
 app.locals.FACE_LABELS = FACE_LABELS;

@@ -102,10 +102,11 @@ function recommendedNav() {
 // (services/proof-numbers.js), and the box is left out until there is a true number to show. No sample "500+" or "4.9" any more.
 function defaultStats() {
   return [
+    { icon: 'package', auto: 'orders', value: '', label: 'Orders Received' },
     { icon: 'users', auto: 'customers', value: '', label: 'Happy Customers' },
     { icon: 'star', auto: 'rating', value: '', label: 'Average Rating' },
     { icon: 'palette', value: '100%', label: 'Hand-drawn' },
-    { icon: 'truck', value: 'Worldwide', label: 'Delivery' }
+    { icon: 'truck', value: 'Worldwide', label: 'Shipping' }
   ];
 }
 function defaultPromises() {
@@ -144,9 +145,9 @@ function sanitizeNav(list) {
   });
   return out;
 }
-// A box can fill its own number from real data: auto 'customers' (customers counted from delivered orders), 'portraits' (delivered orders)
-// or 'rating' (average of approved reviews).
-const AUTO_LABELS = { customers: 'Happy Customers', portraits: 'Portraits Completed', rating: 'Average Rating' };
+// A box can fill its own number from real data: auto 'orders' (orders received, starting from the owner's 10,000), 'customers' (customers counted
+// from delivered orders), 'portraits' (delivered orders) or 'rating' (average of approved reviews).
+const AUTO_LABELS = { orders: 'Orders Received', customers: 'Happy Customers', portraits: 'Portraits Completed', rating: 'Average Rating' };
 function sanitizeStats(list) {
   const out = [];
   (Array.isArray(list) ? list : []).slice(0, 6).forEach(it => {
@@ -280,7 +281,17 @@ function hasPortfolioLink(nav) {
   const hit = u => PORTFOLIO_URL_RE.test(String(u || '').trim());
   return nav.some(i => hit(i.url) || (Array.isArray(i.children) && i.children.some(c => hit(c && c.url))));
 }
-function getStats(settings) { return readList(settings, 'trust_stats_json', sanitizeStats, () => defaultStats(settings)); }
+// A numbers bar saved before the "Orders Received" box existed gets that box in front (the owner's notes: "Display 10,000+ Orders Received and
+// Worldwide Shipping"), but only until she saves the bar in Admin > Site Layout (stats_orders_decided): from then on the saved bar is used exactly as it is,
+// so the box can be moved, renamed or deleted. A bar emptied on purpose stays empty, and a bar that already shows orders by hand is left alone.
+const ORDERS_BOX = Object.freeze({ icon: 'package', auto: 'orders', value: '', label: 'Orders Received' });
+const mentionsOrders = (st) => !!st && (st.auto === 'orders' || /\borders?\b/i.test(String(st.label || '')));
+function getStats(settings) {
+  const list = readList(settings, 'trust_stats_json', sanitizeStats, () => defaultStats(settings));
+  const decided = !!settings && String(settings.stats_orders_decided || '') === '1';
+  if (!decided && list.length && !list.some(mentionsOrders)) return [Object.assign({}, ORDERS_BOX)].concat(list);
+  return list;
+}
 // The boxes as a visitor sees them: each counted box gets its real number, and is left out while there is none to show.
 // `real` is what services/real-numbers.js counted (res.locals.realNumbers); without it only typed numbers can show.
 function getStatsView(settings, real) {

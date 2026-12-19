@@ -371,9 +371,11 @@ const PORTRAITS_LABEL = /^portraits?$|portraits?\s+(?:created|completed|made|dra
 function getProofNumbers(settings, real) {
   const s = settings || {};
   const stats = L.getStatsView(s, real);
-  let rating = '', customers = '', portraits = '';
+  let rating = '', customers = '', portraits = '', orders = '';
   stats.forEach(st => {
     const label = String(st.label || '').toLowerCase();
+    // "Orders Received" (or "10,000+ Orders") is the orders box; "Customer Orders" is read as customers below, as before
+    if (!orders && /\borders?\b/.test(label) && !/customer|rating|review|star/.test(label)) orders = String(st.value || '').trim();
     if (!rating && /rating/.test(label)) {
       const m = /(\d+(?:\.\d+)?)/.exec(st.value || ''); if (m) rating = m[1];
     }
@@ -384,6 +386,7 @@ function getProofNumbers(settings, real) {
   });
   const shown = proofNumbers.resolve(s, real);
   return {
+    orders: orders || (shown.orders ? shown.orders.text : ''),
     rating: rating || (shown.rating ? shown.rating.text : ''),
     customers: customers || (shown.customers ? shown.customers.text : ''),
     portraits: portraits || (shown.portraits ? shown.portraits.text : '')

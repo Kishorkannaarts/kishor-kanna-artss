@@ -35,6 +35,8 @@ Run `npm ci` and then `npm test` on your side before every deploy. Every test mu
 
 ## Ready-made originals and custom orders
 
+> **Ready-made originals are no longer sold on the website** (no Buy Original button, no Ready-to-Buy promotion, and the order form refuses a new order for one). The rows below that talk about originals describe how an original order that was placed EARLIER is still looked after. Row 23 is the normal way to order.
+
 | # | Scenario | Automated | Live check |
 |---|---|---|---|
 | 19 | An original is reserved **before** payment instructions go out | Yes: confirming reserves the piece and asks for the full price; if the piece cannot be reserved, no instructions are sent and the second customer is told (`original-reservation`, `originals`) | Order an original with two phones; confirm the second one is told it is reserved |
