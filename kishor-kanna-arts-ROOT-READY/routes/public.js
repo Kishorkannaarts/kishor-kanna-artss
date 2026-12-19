@@ -1,7 +1,6 @@
 // Public pages: home, portfolio, about, contact, chat, newsletter, reviews, gallery, blog, policies
 const chatbot = require('../chatbot');
 const db = require('../db');
-const originalsService = require('../services/originals');
 const courseAccess = require('../services/courses');
 const academySwitch = require('../services/academy-switch');   // ON / OFF switch of the Academy (Admin > Settings)
 const pricing = require('../services/pricing');
@@ -42,7 +41,7 @@ module.exports = function registerPublicRoutes(app) {
   const artworkAsPortfolioItem = function (a) {
     return {
       id: a.id, title: a.title, category: a.category, size: a.size, price: a.price, image: a.image, image_url: a.image,
-      artwork_mode: a.artwork_mode, sold: !!a.sold, href: '/portfolio/' + a.id
+      href: '/portfolio/' + a.id
     };
   };
 
@@ -397,19 +396,16 @@ module.exports = function registerPublicRoutes(app) {
       .map(t => ({ ...t, embed_url: videoEmbedUrl(t.video_url) }));
 
     related = withGridPrices(related, allServices);
-    // A ready-made original that was reserved for a customer's order shows as "Reserved" (and can't be ordered by someone else).
-    // The reservation's internal details (which order holds it) are never sent to the page.
+    // The page of one piece. An old ready-made original is shown like any other finished piece (withGridPrices): no "Sold", no "Reserved",
+    // no reservation details, and nothing to buy: the button is "Create Artwork Like This".
     const pub = withGridPrices(artwork, allServices);
-    const reserved = pub.artwork_mode === 'original' && originalsService.statusOf(pub) === 'reserved';
-    const reservedUntil = reserved ? (pub.reserved_until || null) : null;
-    delete pub.reserved_by_order; delete pub.reserved_until; delete pub.reserved_at; delete pub.sold_to_order;
     // What Google may show next to the price: the delivery charge for each country (from Delivery & Extra Charges) and the returns rule.
     let merchant = null;
     try { merchant = { shipping: seoData.shippingDetails(await pricing.getConfig()), returns: seoData.returnPolicy(res.locals.siteUrl) }; } catch (e) { merchant = null; }
     // How long each group of countries usually takes after the parcel ships (typed in Delivery & Extra Charges). Empty when none is typed; never stops the page.
     let deliveryTimes = [];
     try { deliveryTimes = pricing.deliveryTimes(res.locals.pricingCfg); } catch (e) { deliveryTimes = []; }
-    res.render('artwork-detail', { merchant, deliveryTimes, artwork: pub, reserved, reservedUntil, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40), reviewThanks: req.query.thanks === '1', courseHint: await courseHintFor(res, pub.category) });
+    res.render('artwork-detail', { merchant, deliveryTimes, artwork: pub, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40), reviewThanks: req.query.thanks === '1', courseHint: await courseHintFor(res, pub.category) });
   }));
 
   // Retired as a separate page — Services and the Shop/Portfolio catalog were
@@ -449,7 +445,7 @@ module.exports = function registerPublicRoutes(app) {
     const photos = withGridPrices(db.normalize(allPhotos), services).filter(p => p && p.image_url && same(p.category))
       .map(p => ({ href: portfolioItemHref(p.id), image: p.image_url, title: p.title || p.category, category: p.category, size: p.size, price: p.price }));
     const shopPieces = withGridPrices(db.normalize(allArtworks), services).filter(a => a && a.image && same(a.category));
-    const cards = photos.concat(shopPieces.map(a => ({ href: '/portfolio/' + a.id, image: a.image, title: a.title || a.category, category: a.category, size: a.size, price: a.price, artwork_mode: a.artwork_mode, sold: !!a.sold })));
+    const cards = photos.concat(shopPieces.map(a => ({ href: '/portfolio/' + a.id, image: a.image, title: a.title || a.category, category: a.category, size: a.size, price: a.price })));
 
     // Photos come in rows of 4 on a laptop and 2 on a phone, so show a whole number of rows (never one lonely photo on the last row), 12 at most.
     // With fewer than 4 photos they all show.
@@ -493,7 +489,7 @@ module.exports = function registerPublicRoutes(app) {
     const photos = withGridPrices(db.normalize(allPhotos), services).filter(p => p && p.image_url)
       .map(p => ({ href: portfolioItemHref(p.id), image: p.image_url, title: p.title || p.category, category: p.category, size: p.size, price: p.price, tagged: gifts.hasTag(p, occ.name) }));
     const pieces = withGridPrices(db.normalize(allArtworks), services).filter(a => a && a.image)
-      .map(a => ({ href: '/portfolio/' + a.id, image: a.image, title: a.title || a.category, category: a.category, size: a.size, price: a.price, artwork_mode: a.artwork_mode, sold: !!a.sold }));
+      .map(a => ({ href: '/portfolio/' + a.id, image: a.image, title: a.title || a.category, category: a.category, size: a.size, price: a.price }));
     // Photos ticked for this occasion (Admin > Portfolio Photos) come first. With a whole row of them (4+) the page shows only those; with fewer
     // they lead and the rest of our work fills the row, so the page is never empty.
     const taggedCards = photos.filter(c => c.tagged);

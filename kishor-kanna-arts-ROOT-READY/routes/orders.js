@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const mailer = require('../mailer');
 const notify = require('../notify');
 const referral = require('../referral');
-const { FACE_LABELS, FACE_LABELS_EXACT, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, findOrderByCodeAndPhone, genOrderCode, getAllServices, usesUpload, getBuyableOriginal, originalAvailability, originalUnavailableText, getPricedCommission, commissionOverridePrice, memoryUpload, renderTemplate, uploadImage, uploadImageDataUri } = require('../services/helpers');
+const { FACE_LABELS, FACE_LABELS_EXACT, ah, checkCoupon, cleanPhone, csrfCheck, escapeHtml, findOrderByCodeAndPhone, genOrderCode, getAllServices, usesUpload, originalUnavailableText, getPricedCommission, commissionOverridePrice, memoryUpload, renderTemplate } = require('../services/helpers');
 const { renderEmailTemplate } = require('../services/email-links');
 const { loginLimiter, trackLimiter, uploadLimiter, progressLimiter } = require('../services/limiters');
 const recovery = require('../services/order-recovery');
@@ -17,6 +17,8 @@ const addressChange = require('../services/address-change');
 const extraPhotos = require('../services/extra-photos');
 const reorder = require('../services/reorder');
 const trackLink = require('../services/track-link');
+const photoVault = require('../services/photo-vault');   // customer photos are private (see the top of that file)
+const photoRequests = require('../services/photo-requests');   // "delete my photos": the customer asks, the owner deletes
 const traffic = require('../services/traffic');
 const gifts = require('../services/gifts');
 const { orderCodeOf } = require('../services/pure');
@@ -107,21 +109,10 @@ module.exports = function registerOrdersRoutes(app) {
       }
     }
     let presetPrice = '';
-    let unavailableNotice = null;
-    // Direct purchase of a ready-made original: lock identity + price from the DB.
-    const original = await getBuyableOriginal(req.query.artwork_id);
-    if (original) {
-      res.locals.originalArtwork = original;
-      old.art_type = original.category;
-      old.size = original.size;
-      old.artwork_id = original.id;
-      presetPrice = String(original.price || '').replace(/[^0-9.]/g, '');
-    } else if (req.query.artwork_id) {
-      // A ready-made original that is reserved for another customer (or already sold) cannot be ordered: say so, kindly.
-      const gone = await originalAvailability(req.query.artwork_id);
-      if (gone.state === 'reserved' || gone.state === 'sold') unavailableNotice = await originalUnavailableText(req.query.artwork_id);
-      // A commission artwork: pre-fill its art type + size (unless the customer already switched size
-      // via the link) and carry its own price. They can still change size, frame or number of faces.
+    // "Create Artwork Like This" (and the older links of a piece in the shop): the piece's art type and size are put in the form, unless the
+    // link already says another size. The piece is only a picture to follow: the price always comes from the price list, whatever the piece is.
+    // (Ready-made originals are no longer sold on the website, so an old "buy this original" link simply becomes the same thing.)
+    if (req.query.artwork_id) {
       const ref = await getPricedCommission(req.query.artwork_id);
       if (ref) {
         res.locals.commissionRef = ref;
@@ -131,7 +122,7 @@ module.exports = function registerOrdersRoutes(app) {
       }
     }
     Object.assign(res.locals, await referralFormInfo(req, loggedInRecord));
-    res.render('order', { success: null, error: unavailableNotice, blockedDates: blocked.map(r => r.date), old, services, offerDiscount, presetPrice });
+    res.render('order', { success: null, error: null, blockedDates: blocked.map(r => r.date), old, services, offerDiscount, presetPrice });
   });
   app.get('/order', showOrderForm);
   app.get('/order/resume/:token', showOrderForm);
@@ -150,7 +141,6 @@ module.exports = function registerOrdersRoutes(app) {
         const message = err.message === 'INVALID_FILE_TYPE'
           ? 'That file doesn\'t look like a photo. Please upload a JPG or PNG image.'
           : 'That photo is too large to upload. Please choose a smaller photo (under 15MB).';
-        res.locals.originalArtwork = await getBuyableOriginal(req.body && req.body.artwork_id);
         res.locals.commissionRef = (req.body && req.body.ref_artwork_id) ? await getPricedCommission(req.body.ref_artwork_id) : null;
         Object.assign(res.locals, await referralFormInfo(req));
         res.render('order', { success: null, error: message, blockedDates: blocked.map(r => r.date), old: req.body, services, offerDiscount, presetPrice: req.body.preset_price || '' });
@@ -165,19 +155,15 @@ module.exports = function registerOrdersRoutes(app) {
     const occasionName = await gifts.pickOccasion(occasion, db);
     const giftMessage = gifts.cleanMessage(req.body.gift_message);
     const country = canonicalCountry(req.body.country);
-    // ---- Original artwork purchase: identity and price come from the DB, never the form ----
-    let originalArtwork = null;
+    // ---- Ready-made originals are no longer sold on the website ----
+    // The only way a form carries an original's id is an old page left open (or an old link). It is refused kindly, with nothing created, and
+    // the customer is shown the normal form to order a portrait made for them. Orders for originals placed EARLIER keep working: they run on the
+    // order itself (payment, tracking), not on this form.
     if (req.body.artwork_id) {
-      originalArtwork = await getBuyableOriginal(req.body.artwork_id);
-      if (!originalArtwork) {
-        Object.assign(res.locals, await referralFormInfo(req));
-        return res.status(400).render('order', { success: null, error: await originalUnavailableText(req.body.artwork_id), blockedDates: [], old: {}, services: await getAllServices(), offerDiscount: 0, presetPrice: '' });
-      }
-      // [P0] Originals are locked only when payment completes (services/originals.js); an unpaid order never blocks the artwork.
-      art_type = originalArtwork.category;
-      size = originalArtwork.size;
-      res.locals.originalArtwork = originalArtwork;
+      Object.assign(res.locals, await referralFormInfo(req));
+      return res.status(400).render('order', { success: null, error: await originalUnavailableText(), blockedDates: [], old: {}, services: await getAllServices(), offerDiscount: 0, presetPrice: '' });
     }
+    const originalArtwork = null;
     // ---- Commission artwork reference: its own price applies to its own category + size only ----
     let commissionRef = null, basePriceOverride = null;
     if (!originalArtwork && req.body.ref_artwork_id) {
@@ -275,7 +261,8 @@ module.exports = function registerOrdersRoutes(app) {
     // everywhere notes already do — admin, emails, tracking — with no schema change.
     const extraNoteParts = [];
     if (originalArtwork) extraNoteParts.push(`ORIGINAL ARTWORK: "${originalArtwork.title}" (ID ${originalArtwork.id})`);
-    if (frame === 'With Frame') extraNoteParts.push(`Frame: With Frame (+${inr(framePrice)})`);
+    // With the owner's own price list the frame is already inside the price, so the note says that instead of showing an amount that looks like an extra charge.
+    if (frame === 'With Frame') extraNoteParts.push(`Frame: With Frame (${quote.listIncludesFrame ? (quote.priceKnown ? 'included in the price' : 'the price comes in the quotation') : '+' + inr(framePrice)})`);
     if (wantsExpress) extraNoteParts.push(`EXPRESS PRIORITY (+${inr(quote.expressFee)})`);
     if (wantsCustom) extraNoteParts.push(`CUSTOM REQUIREMENTS${quote.customFee ? ` (+${inr(quote.customFee)})` : ' — please review before starting'}`);
     if (commissionRef) extraNoteParts.push(`Based on artwork: "${commissionRef.title}" (ID ${commissionRef.id})${basePriceOverride ? ` — artwork price ${inr(basePriceOverride)}` : ''}`);
@@ -318,14 +305,15 @@ module.exports = function registerOrdersRoutes(app) {
     // Prefer the pre-compressed base64 image sent as a hidden field — the raw
     // <input type=file> handle can go stale on some Android Chrome versions
     // (ERR_UPLOAD_FILE_CHANGED), which was silently failing the whole order.
+    // (the customer's photos are private: services/photo-vault.js)
     const refImage = req.body.compressed_image_data
-      ? await uploadImageDataUri(req.body.compressed_image_data, 'orders')
-      : await uploadImage(req.file, 'orders');
+      ? await photoVault.storeDataUri(req.body.compressed_image_data, 'orders')
+      : await photoVault.store(req.file, 'orders');
     // The extra photos are saved one by one. One that cannot be saved never stops the order: the shop is told in the order notes, to ask for it.
     const extraUrls = [];
     let extraLost = moreFound.dropped;
     for (const copy of moreFound.photos) {
-      try { const url = await uploadImageDataUri(copy, 'orders'); if (url) extraUrls.push(url); else extraLost += 1; }
+      try { const url = await photoVault.storeDataUri(copy, 'orders'); if (url) extraUrls.push(url); else extraLost += 1; }
       catch (e) { extraLost += 1; console.error('[order] an extra photo could not be saved:', e && e.message); }
     }
     // [P0] Claim coupon use and wallet balance ATOMICALLY before creating the order.
@@ -430,6 +418,7 @@ module.exports = function registerOrdersRoutes(app) {
     if (!order || !trackLink.isValidToken(order, req.params.token)) {
       return res.render('track-order', { order: null, searched: false, presetOrderCode: code, otpNeeded: false, maskedEmail: '', linkNote: true });
     }
+    trackauth.markLink(req, order.order_code);   // the link went to the customer's own email or WhatsApp: it may show the photos (and stays so while they ask for a code)
     await renderTrack(req, res, order, order.order_code);
   }));
 
@@ -459,8 +448,12 @@ module.exports = function registerOrdersRoutes(app) {
     } catch (e) { console.error('[track-order] payment summary failed:', e.message); return null; }
   }
   async function renderTrack(req, res, order, orderCode, extra) {
+    // This page holds the customer's photos and delivery details: no browser copy, no "came from" address for other websites, no search engines.
+    res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' });
     const hasEmail = !!(order && order.email);
     const verified = !hasEmail || trackauth.isVerified(req, order.order_code);
+    // Photos and delivery details are only shown to the customer (the private link, the emailed code, or an order with no email): see services/trackauth.js
+    const privateView = trackauth.canSeePrivate(req, order);
     const paySum = await paySummary(order);
     // The artwork the customer picked from the shop (a ready-made original, or the artwork their order is based on),
     // in the size they chose when you have a photo for that size. Shown on the journey; no pick or a failure just means no picture.
@@ -483,6 +476,7 @@ module.exports = function registerOrdersRoutes(app) {
     try { deliveryRange = order ? pricing.deliveryRange(res.locals.pricingCfg, order.country) : null; } catch (e) { deliveryRange = null; }
     try { journey = order ? require('../services/journey').buildJourney(order, { chosen, deliveryRange }) : null; }
     catch (e) { console.error('[track-order] journey failed:', e.message); }
+    if (journey && !privateView) journey = photoVault.hideOwnPhotos(journey, order);   // the steps stay, the customer's pictures do not
     // "Wrong address or phone?" box (services/address-change.js). The street address is only put on the page after the e-mailed code is checked.
     let addressFix = null;
     try { addressFix = order ? addressChange.forPage(order, { verified: !!(hasEmail && verified) }) : null; }
@@ -492,7 +486,7 @@ module.exports = function registerOrdersRoutes(app) {
     try { reorderLinks = order ? reorder.links(order) : null; }
     catch (e) { console.error('[track-order] order-again buttons failed:', e.message); }
     res.render('track-order', Object.assign({
-      paySum, journey, addressFix, reorder: reorderLinks,
+      paySum, journey, addressFix, reorder: reorderLinks, privateView, photoDelete: photoVault.deleteState(order),
       order: order || undefined, searched: true, presetOrderCode: orderCode || '',
       otpNeeded: hasEmail && !verified, maskedEmail: hasEmail ? trackauth.maskEmail(order.email) : ''
     }, extra || {}));
@@ -549,6 +543,19 @@ module.exports = function registerOrdersRoutes(app) {
 
   // Customer asks for a small tweak instead of approving. Capped at 3 requests
   // per order so it stays a polish step, not an open-ended redo.
+  // "Delete my photos": the customer asks, the owner deletes them from the picture storage (Admin > Orders). It is a request and not an
+  // instant delete on purpose: while the artwork is still being made the photo is needed to finish it, so the owner decides when. Only someone
+  // who may see the photos (the private link or the emailed code) can ask, and asking twice changes nothing.
+  app.post('/track-order/photos/delete-request', trackLimiter, ah(async (req, res) => {
+    const order_code = orderCodeOf(req.body.order_code);
+    const order = await findOrderByCodeAndPhone(order_code, req.body.phone);
+    let photoNote = null;
+    if (order && trackauth.canSeePrivate(req, order)) photoNote = { ok: photoRequests.WORDS[await photoRequests.ask(order)] };
+    else if (order) photoNote = { error: 'Please enter the 6-digit code we emailed you first.' };
+    const refreshed = await findOrderByCodeAndPhone(order_code, req.body.phone);
+    await renderTrack(req, res, refreshed, order_code, { photoNote });
+  }));
+
   app.post('/track-order/revision', trackLimiter, ah(async (req, res) => {
     const order_code = orderCodeOf(req.body.order_code);
     const message = String(req.body.revision_message || '').trim().slice(0, 1000);

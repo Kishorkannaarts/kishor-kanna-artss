@@ -11,7 +11,8 @@ const razorpay = require('../razorpay');
 const audit = require('../services/audit');
 const outbox = require('../services/outbox');
 const { trackLimiter, uploadLimiter } = require('../services/limiters');
-const { ah, cleanPhone, csrfCheck, escapeHtml, genOrderCode, getAllServices, memoryUpload, requireAdmin, uploadImage, uploadImageDataUri, usesUpload } = require('../services/helpers');
+const { ah, cleanPhone, csrfCheck, escapeHtml, genOrderCode, getAllServices, memoryUpload, requireAdmin, usesUpload } = require('../services/helpers');
+const photoVault = require('../services/photo-vault');   // the customer's reference photo is private (see the top of that file)
 
 const quoteLink = require('../services/quote-link');
 const { button: emailButton } = require('../services/email-links');
@@ -95,7 +96,7 @@ module.exports = function registerQuoteRoutes(app) {
 
     const order_code = genOrderCode();
     let refImage = null;
-    try { refImage = b.compressed_image_data ? await uploadImageDataUri(b.compressed_image_data, 'orders') : await uploadImage(req.file, 'orders'); } catch (e) { refImage = null; }
+    try { refImage = b.compressed_image_data ? await photoVault.storeDataUri(b.compressed_image_data, 'orders') : await photoVault.store(req.file, 'orders'); } catch (e) { refImage = null; }
 
     const art_type = style || 'Custom Art';
     const parts = ['CUSTOM ARTWORK ENQUIRY — needs your price'];
