@@ -119,7 +119,9 @@ function priceForSize(service, size) {
 // Frame, number-of-people multipliers, custom/express fees and worldwide delivery
 // charges are no longer hard-coded: they are edited in Admin > Delivery & Extra
 // Charges and calculated by public/js/pricing-core.js (see services/pricing.js).
-const FACE_LABELS = { '1': '1 person', '2': '2 people / couple', '3': '3+ people / family' };
+const FACE_LABELS = { '1': '1 person', '2': '2 people / couple', '3': '3+ people / family', '4': '4 people' };
+// The same choices for a style that has an exact price list for 2, 3 and 4 people (the old "3+ people / family" becomes exactly 3).
+const FACE_LABELS_EXACT = { '1': '1 person', '2': '2 people / couple', '3': '3 people', '4': '4 people' };
 
 // Phone numbers can now be international: keep digits and one leading "+",
 // drop spaces/dashes/brackets. Used for orders AND order tracking so both
@@ -212,7 +214,15 @@ async function getAllServices() {
       Object.keys(sv.prices || {}).forEach(sz => { if (sv.prices[sz]) prices[sz] = sv.prices[sz]; });
     });
     const withImage = list.find(sv => sv.image);
-    merged.push(Object.assign({}, list[0], { prices, image: list[0].image || (withImage && withImage.image) || null, duplicate_ids: list.map(sv => sv.id) }));
+    // The price for 2, 3 and 4 people, the note for customers and the "from" price are kept the same way: the newest entry that has one.
+    const newest = (field, empty) => {
+      const hit = list.find(sv => sv[field] !== undefined && sv[field] !== null && sv[field] !== '' && !(typeof sv[field] === 'object' && !Object.keys(sv[field]).length));
+      return hit ? hit[field] : empty;
+    };
+    merged.push(Object.assign({}, list[0], {
+      prices, image: list[0].image || (withImage && withImage.image) || null, duplicate_ids: list.map(sv => sv.id),
+      people_prices: newest('people_prices', {}), style_note: newest('style_note', ''), from_price: newest('from_price', '')
+    }));
   });
 
   return merged;
@@ -348,7 +358,7 @@ module.exports = {
   genOrderCode,
   legacyPriceKey,
   priceForSize,
-  FACE_LABELS,
+  FACE_LABELS, FACE_LABELS_EXACT,
   cleanPhone,
   getBuyableOriginal,
   originalAvailability,

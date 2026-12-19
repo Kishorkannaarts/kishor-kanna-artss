@@ -8,7 +8,9 @@ const { COUNTRIES, canonicalCountry } = require('./countries');
 // STARTING VALUES ONLY — the admin should review these on first login.
 // (The old hard-coded Wooden/Premium frame prices and flat delivery charge are gone.)
 const DEFAULT_CONFIG = {
-  frame: { enabled: true, price: 499 },
+  // price: one price for every size. prices: the frame's price for a size that has its own ({ A4: 250, A3: 350, A2: 700 }). included: the prices in the
+  // price list already contain the frame (set when the owner switches to their own price list: services/price-list.js).
+  frame: { enabled: true, price: 499, prices: {}, included: false },
   subjects: { '1': 1, '2': 1.35, '3': 1.65 },
   customFee: 0,
   expressFee: 499,
@@ -53,12 +55,33 @@ function money(v, fallback) {
   return isFinite(n) && n >= 0 ? Math.round(n) : fallback;
 }
 
+// The frame's price for each size that has its own, cleaned: { A4: 250 }. A size with nothing typed, a word, or a negative number is left out.
+// 0 is a real price (a free frame in that size). At most 30 sizes, each name at most 40 characters.
+function cleanFramePrices(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  Object.keys(raw).slice(0, 30).forEach((size) => {
+    const name = String(size).trim().slice(0, 40);
+    const v = raw[size];
+    if (!name || v === '' || v === null || v === undefined) return;
+    const n = parseFloat(String(v).replace(/[^0-9.]/g, ''));
+    if (String(v).trim().startsWith('-') || !isFinite(n) || n < 0) return;
+    out[name] = Math.round(n);
+  });
+  return out;
+}
+
 // Turns whatever is stored (or submitted) into a clean, complete config.
 function normalizeConfig(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const d = DEFAULT_CONFIG;
   const cfg = {
-    frame: { enabled: r.frame && r.frame.enabled !== undefined ? !!r.frame.enabled : d.frame.enabled, price: money(r.frame && r.frame.price, d.frame.price) },
+    frame: {
+      enabled: r.frame && r.frame.enabled !== undefined ? !!r.frame.enabled : d.frame.enabled,
+      price: money(r.frame && r.frame.price, d.frame.price),
+      prices: cleanFramePrices(r.frame && r.frame.prices),
+      included: !!(r.frame && r.frame.included)
+    },
     subjects: {},
     customFee: money(r.customFee, d.customFee),
     expressFee: money(r.expressFee, d.expressFee),
@@ -143,8 +166,15 @@ function quote({ services, artType, size, originalPrice, basePriceOverride, subj
   const isOriginal = originalPrice !== undefined && originalPrice !== null;
   // basePriceOverride: a commission artwork's own price for its own size (people/frame/etc. still apply).
   const hasOverride = !isOriginal && basePriceOverride !== undefined && basePriceOverride !== null && core.num(basePriceOverride) > 0;
-  const basePrice = isOriginal ? core.num(originalPrice) : hasOverride ? core.num(basePriceOverride) : core.servicePrice(core.findService(services, artType), size);
-  return core.calculate({ basePrice, isOriginal, subjects, frame, customRequirements, express, country, discountPercent }, publicConfig(cfg));
+  const service = core.findService(services, artType);
+  const basePrice = isOriginal ? core.num(originalPrice) : hasOverride ? core.num(basePriceOverride) : core.servicePrice(service, size);
+  return core.calculate({ service, size, basePrice, isOriginal, subjects, frame, customRequirements, express, country, discountPercent }, publicConfig(cfg));
+}
+
+// Is this number of people one the customer can order for this art type and size? (For a style with an exact price list: only the numbers that
+// have a price in that size. Otherwise: the numbers the multipliers in Admin > Delivery & Extra Charges allow.)
+function peopleAllowed({ services, artType, size, people }, cfg) {
+  return core.peopleOffered(core.findService(services, artType), size, publicConfig(cfg)).indexOf(String(people)) !== -1;
 }
 
 // Art types that have no price set yet (shown as a warning in admin).
@@ -152,8 +182,9 @@ function unpricedArtTypes(artTypes, sizes, services) {
   return artTypes.filter(t => {
     const s = core.findService(services, t);
     if (!s) return true;
+    if (core.fromPrice(s) > 0) return false; // quoted, not priced (Acrylic, Canvas): a "from" price is shown and the customer is sent a quotation
     return !sizes.some(sz => String(sz).toLowerCase() !== 'custom' && core.servicePrice(s, sz) > 0);
   });
 }
 
-module.exports = { DEFAULT_CONFIG, normalizeConfig, getConfig, saveConfig, publicConfig, daysText, deliveryTimes, deliveryRange, quote, unpricedArtTypes, COUNTRIES, core };
+module.exports = { DEFAULT_CONFIG, normalizeConfig, cleanFramePrices, getConfig, saveConfig, publicConfig, daysText, deliveryTimes, deliveryRange, quote, peopleAllowed, unpricedArtTypes, COUNTRIES, core };
