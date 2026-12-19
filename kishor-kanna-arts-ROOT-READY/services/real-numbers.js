@@ -1,4 +1,5 @@
-// Counts the three real numbers (see services/proof-numbers.js for what is shown and why):
+// Counts the real numbers (see services/proof-numbers.js for what is shown and why):
+//   orders    = orders received on this website that were not cancelled (a price enquiry the customer has not accepted is not an order yet)
 //   customers = DIFFERENT customers whose order was delivered on this website
 //   portraits = orders delivered on this website (one order is one portrait; a customer who orders twice has two portraits)
 //   rating    = average stars of the reviews the artist has approved
@@ -10,7 +11,7 @@ const reviewShare = require('./review-share');
 
 const TTL_MS = 60 * 1000;     // the answer is reused for this long
 const RETRY_MS = 15 * 1000;   // after a database problem, wait this long before asking again
-const NOTHING = Object.freeze({ customers: 0, portraits: 0, rating: null });
+const NOTHING = Object.freeze({ orders: 0, customers: 0, portraits: 0, rating: null });
 
 // Average stars of the rows given. Only real stars (1 to 5) count; anything else (empty, text, 0, 9) is left out, so one typing mistake in the
 // admin cannot move the average. The average is CUT to one decimal, never rounded up: 4.96 shows as 4.9, so the website never claims more than it has.
@@ -59,11 +60,18 @@ function countPortraits(orders) {
   return (Array.isArray(orders) ? orders : []).filter((o) => reviewShare.isDelivered(o)).length;
 }
 
+// The rows that count as "an order received": every order on the website except a cancelled one and a price enquiry that is not an order (yet).
+// A custom-artwork enquiry is saved with the orders, with quote_status 'quote_requested' (waiting for your price), 'quote_sent' (price sent, not accepted)
+// or 'quote_declined' (the customer said no). It becomes an order when the customer accepts the price ('quote_accepted' and what follows).
+const RECEIVED_FILTER = { status: { $ne: 'Cancelled' }, flow_status: { $nin: ['Order Cancelled'] }, quote_status: { $nin: ['quote_requested', 'quote_sent', 'quote_declined'] } };
+
 // One look at the database. `db` is the project's db.js.
 async function compute(db) {
   const reviews = await db.find('testimonials', { approved: true }, { _id: 1 }, 0, { rating: 1 });   // _id order: no sorting work for the database
   const orders = await db.find('orders', { $or: [{ status: 'Delivered' }, { flow_status: 'Delivered' }] }, { _id: 1 }, 0, { status: 1, flow_status: 1, phone: 1, email: 1 });
-  return { customers: countCustomers(orders), portraits: countPortraits(orders), rating: ratingStats(reviews) };
+  let received = 0;
+  try { received = Math.max(0, Math.floor(Number(await db.count('orders', RECEIVED_FILTER)) || 0)); } catch (e) { received = cache ? cache.value.orders || 0 : 0; }   // a failed count never hides the other numbers
+  return { orders: received, customers: countCustomers(orders), portraits: countPortraits(orders), rating: ratingStats(reviews) };
 }
 
 let cache = null;        // { at, value } - the last good answer
@@ -96,4 +104,4 @@ async function get() {
 function invalidate() { generation += 1; if (cache) cache.at = 0; failedAt = 0; }
 function reset() { cache = null; pending = null; failedAt = 0; generation = 0; }
 
-module.exports = { TTL_MS, RETRY_MS, NOTHING, ratingStats, keysOf, countCustomers, countPortraits, compute, get, invalidate, reset };
+module.exports = { TTL_MS, RETRY_MS, NOTHING, RECEIVED_FILTER, ratingStats, keysOf, countCustomers, countPortraits, compute, get, invalidate, reset };

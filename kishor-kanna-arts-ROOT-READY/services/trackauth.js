@@ -11,6 +11,25 @@ function isVerified(req, orderCode) {
   return !!(v && v[orderCode] && v[orderCode] > Date.now());
 }
 
+// The Track Order page shows the customer's PHOTOS and delivery details only to someone who has shown they are the customer:
+//   - they opened the private link we sent to their own email or WhatsApp (markLink, remembered for 30 minutes like the code check), or
+//   - they typed the emailed 6-digit code (isVerified), or
+//   - the order has no email on file, so there is no code to send (the old phone-number-only way still works for those).
+// Someone who only typed the Order ID and a phone number (phone numbers are not secret) sees the progress, but not the photos.
+function markLink(req, orderCode) {
+  if (!req || !req.session || !orderCode) return;
+  req.session.trackLink = Object.assign({}, req.session.trackLink, { [orderCode]: Date.now() + 30 * 60000 });
+}
+function linkOpened(req, orderCode) {
+  const v = req.session && req.session.trackLink;
+  return !!(v && v[orderCode] && v[orderCode] > Date.now());
+}
+function canSeePrivate(req, order) {
+  if (!order) return false;            // no order found: there is nothing to show
+  if (!order.email) return true;
+  return isVerified(req, order.order_code) || linkOpened(req, order.order_code);
+}
+
 async function sendOtp(order, siteName) {
   const mdb = await db.getDB();
   const col = mdb.collection('track_otps');
@@ -38,4 +57,4 @@ async function verifyOtp(req, order, code) {
   req.session.trackVerified = Object.assign({}, req.session.trackVerified, { [order.order_code]: Date.now() + 30 * 60000 });
   return { ok: true };
 }
-module.exports = { isVerified, sendOtp, verifyOtp, maskEmail };
+module.exports = { isVerified, markLink, linkOpened, canSeePrivate, sendOtp, verifyOtp, maskEmail };

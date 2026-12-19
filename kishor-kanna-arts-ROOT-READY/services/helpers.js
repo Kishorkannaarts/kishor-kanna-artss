@@ -144,6 +144,7 @@ async function findOrderByCodeAndPhone(code, phone) {
 
 // Where a ready-made original stands: { state: 'available' | 'reserved' | 'sold' | 'missing', artwork, until }.
 // 'reserved' means the admin confirmed another customer's order for it and it is being paid for (see services/originals.js).
+// This is about ORDERS THAT ALREADY EXIST (payment, tracking, invoices). The public website no longer sells originals: see getBuyableOriginal.
 async function originalAvailability(artworkId) {
   if (!artworkId || !/^[a-f0-9]{24}$/i.test(String(artworkId))) return { state: 'missing', artwork: null, until: null };
   const artwork = db.normalize(await db.findById('artworks', artworkId));
@@ -152,25 +153,26 @@ async function originalAvailability(artworkId) {
   return { state, artwork, until: state === 'reserved' ? (artwork.reserved_until || null) : null };
 }
 
-// Returns the artwork if it can be bought directly as a ready-made original (not sold, and not reserved for someone else).
-async function getBuyableOriginal(artworkId) {
-  const info = await originalAvailability(artworkId);
-  return info.state === 'available' ? info.artwork : null;
+// The website no longer sells ready-made originals (no "Buy Original" button, no Ready-to-Buy promotion): every piece in the
+// shop and the portfolio is shown as finished work that the customer can have made for them ("Create Artwork Like This").
+// So nothing can be bought directly any more and this always answers "nothing". Orders for originals that were placed
+// earlier keep working: they run on the order itself (services/originals.js, services/orderflow.js), not on this function.
+async function getBuyableOriginal() {
+  return null;
 }
 
-// The sentence to show a customer when an original cannot be ordered.
-async function originalUnavailableText(artworkId) {
-  const info = await originalAvailability(artworkId);
-  if (info.state === 'reserved') return 'This original is reserved for another customer right now. If that order does not go ahead, it will be back on sale, so please check again soon.';
-  return 'Sorry, that original artwork is no longer available.';
+// The sentence to show a customer who opens an old link or an old form that tries to buy an original.
+async function originalUnavailableText() {
+  return 'Sorry, we no longer sell ready-made originals on the website. You can order a portrait made just for you, in the same style, with the form below.';
 }
 
-// A commission artwork that carries its own price (e.g. Blood Art A2 = 3000). Used to pre-fill the
-// order form and to price the matching art type + size. Originals are handled by getBuyableOriginal().
+// The artwork a customer wants "one like this" of (Create Artwork Like This). Used to pre-fill the order form (art type and size)
+// and to remember which piece the order is based on. Every piece counts, also the old ready-made originals, which are shown as
+// ordinary finished work now (they can no longer be bought themselves, see getBuyableOriginal).
 async function getPricedCommission(artworkId) {
   if (!artworkId || !/^[a-f0-9]{24}$/i.test(String(artworkId))) return null;
   const artwork = db.normalize(await db.findById('artworks', artworkId));
-  if (!artwork || artwork.artwork_mode === 'original') return null;
+  if (!artwork) return null;
   return artwork;
 }
 
@@ -178,15 +180,28 @@ async function getPricedCommission(artworkId) {
 // carries its own commission price, so this always returns null and the grid price is used everywhere.
 function commissionOverridePrice() { return null; }
 
-// Shows the Pricing-grid price on commission artworks so every page (shop cards, artwork page, home, schema)
-// agrees. Originals keep their own one-off price. An unpriced size shows no price.
-function withGridPrices(artworks, services) {
+// Shows the Pricing-grid price on every piece so every page (shop cards, artwork page, home, schema) agrees. An unpriced size shows no price.
+//
+// Ready-made originals are no longer sold on the website, so for the PUBLIC pages (the default) an old original is turned into a piece
+// of finished work like any other: it loses its "original" mark, its "sold" mark and its reservation, and it gets the grid price of its
+// art style and size, so no page can show "Buy Original", "Sold", "Reserved" or a one-off price. Because this is the default, a new
+// page that lists artworks is safe without having to remember anything. The admin pages, which must show the truth, pass
+// { keepOriginals: true }.
+function withGridPrices(artworks, services, opts) {
   const pricing = require('./pricing');
+  const keep = !!(opts && opts.keepOriginals);
   const one = (a) => {
-    if (!a || a.artwork_mode === 'original') return a;
+    if (!a) return a;
+    if (a.artwork_mode === 'original' && keep) return a;
     let n = 0;
     try { n = parseFloat(String(pricing.core.servicePrice(pricing.core.findService(services || [], a.category), a.size) || '').replace(/[^0-9.]/g, '')); } catch (e) { n = 0; }
-    return Object.assign({}, a, { price: n > 0 ? String(n) : '' });
+    const out = Object.assign({}, a, { price: n > 0 ? String(n) : '' });
+    if (a.artwork_mode === 'original') {
+      out.artwork_mode = 'commission';
+      out.sold = false;
+      delete out.reserved_by_order; delete out.reserved_until; delete out.reserved_at; delete out.sold_to_order;
+    }
+    return out;
   };
   return Array.isArray(artworks) ? artworks.map(one) : one(artworks);
 }
