@@ -17,7 +17,7 @@
     <% if (order.progress_image) { %>
       <div style="margin:16px 0;">
         <p style="color:var(--muted); font-size:0.9rem;">Last progress photo sent:</p>
-        <img src="<%= order.progress_image %>" alt="Progress photo" style="max-width:260px; border-radius:10px; border:1px solid var(--border);">
+        <img src="<%= (typeof photoUrl === 'function' ? photoUrl(order.progress_image, 'c_limit,w_600') : order.progress_image) %>" alt="Progress photo" style="max-width:260px; border-radius:10px; border:1px solid var(--border);">
       </div>
     <% } %>
 

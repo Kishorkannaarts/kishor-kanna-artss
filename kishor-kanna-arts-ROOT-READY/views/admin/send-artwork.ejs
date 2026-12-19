@@ -4,6 +4,7 @@
 <body class="admin">
 <div class="admin-shell">
   <% active = 'orders' %>
+  <% var _pu = typeof photoUrl === 'function' ? photoUrl : function (u) { return u; };   /* customer photos are private: the page makes a signed address (services/photo-vault.js) */ %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
         <%- include('partials/page-help', { back: '/admin/orders', backLabel: 'Orders' }) %>
@@ -26,7 +27,7 @@
     <% if (order.final_artwork_image) { %>
       <div style="margin:16px 0;">
         <p style="color:var(--muted); font-size:0.9rem;">Currently sent photo:</p>
-        <img src="<%= order.final_artwork_image %>" alt="Final artwork" style="max-width:260px; border-radius:10px; border:1px solid var(--border);">
+        <img src="<%= _pu(order.final_artwork_image, 'c_limit,w_600') %>" alt="Final artwork" style="max-width:260px; border-radius:10px; border:1px solid var(--border);">
         <p style="margin-top:6px;">
           <span class="badge <%= order.customer_confirmed ? 'badge-ok' : 'badge-new' %>"><%= order.customer_confirmed ? '✓ Customer Confirmed' : 'Awaiting Customer Confirmation' %></span>
         </p>

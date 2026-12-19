@@ -4,6 +4,7 @@
 <body class="admin">
 <div class="admin-shell">
   <% active = 'orders' %>
+  <% var _pu = typeof photoUrl === 'function' ? photoUrl : function (u) { return u; };   /* customer photos are private: the page makes a signed address (services/photo-vault.js) */ %>
   <%- include('partials/sidebar') %>
   <div class="admin-main">
     <%
@@ -159,13 +160,30 @@
               </form>
             </details>
             <p style="margin-top:8px;">
-              <% if (o.reference_image) { %><a href="<%= o.reference_image %>" target="_blank" rel="noopener">View customer photo</a><% } else { %><small>No photo uploaded</small><% } %><% (Array.isArray(o.extra_reference_images) ? o.extra_reference_images : []).forEach(function (u, i) { %> · <a href="<%= u %>" target="_blank" rel="noopener">Photo <%= i + 2 %></a><% }) %>
-              <% if (o.final_artwork_image) { %><br><a href="<%= o.final_artwork_image %>" target="_blank" rel="noopener">View final artwork</a>
+              <% if (o.reference_image) { %><a href="<%= _pu(o.reference_image) %>" target="_blank" rel="noopener">View customer photo</a><% } else { %><small>No photo uploaded</small><% } %><% (Array.isArray(o.extra_reference_images) ? o.extra_reference_images : []).forEach(function (u, i) { %> · <a href="<%= _pu(u) %>" target="_blank" rel="noopener">Photo <%= i + 2 %></a><% }) %>
+              <% if (o.final_artwork_image) { %><br><a href="<%= _pu(o.final_artwork_image) %>" target="_blank" rel="noopener">View final artwork</a>
                 <br><span class="badge <%= o.customer_confirmed ? 'badge-ok' : 'badge-new' %>" style="display:inline-block; margin-top:4px;"><%= o.customer_confirmed ? '✓ Customer approved' : (o.revision_pending ? 'Customer asked for a change' : 'Waiting for approval' + (o._waiting ? ' · ' + o._waiting : '')) %></span><% } %>
               <% if (o.tracking_number || o.tracking_url) { %><br><small>🚚 <%= o.courier_name || 'Courier' %> <%= o.tracking_number || '' %></small><% } %>
-              <% if (o.packed_photo) { %><br><a href="<%= o.packed_photo %>" target="_blank" rel="noopener">View packed photo</a><% } %>
+              <% if (o.packed_photo) { %><br><a href="<%= _pu(o.packed_photo) %>" target="_blank" rel="noopener">View packed photo</a><% } %>
               <% if (o._late) { %><br><span class="badge badge-danger" style="display:inline-block; margin-top:4px;" title="The parcel is past the day it was expected. Ask the courier, then mark it Delivered when it arrives.">⏰ <%= o._late %></span><% } %>
             </p>
+            <% var _pd = o._photoDel || { state: 'none' }; %>
+            <% if (_pd.state === 'requested') { %><p style="margin-top:6px;"><span class="badge badge-danger" title="The customer asked on the Track Order page for their photos to be deleted. Press Delete photos now when you are ready. They are emailed when it is done.">🗑 Customer asked to delete their photos</span></p><% } %>
+            <% if (_pd.state === 'can' || _pd.state === 'requested') { %>
+            <details class="photo-del" style="margin-top:6px;"<%= _pd.state === 'requested' ? ' open' : '' %>>
+              <summary style="cursor:pointer; font-size:.82rem; color:var(--muted);">🗑 Delete all photos of this order</summary>
+              <form action="/admin/orders/<%= o.id %>/delete-photos" method="POST" style="margin-top:6px;" data-confirm="<%= ['Delivered', 'Cancelled'].indexOf(o.status) === -1 ? 'This order is not finished yet, so you may still need its photos. Delete ALL photos of this order anyway? This cannot be undone.' : 'Delete ALL photos of this order from the picture storage? This cannot be undone.' %>">
+                <% if (q) { %><input type="hidden" name="q" value="<%= q %>"><% } %>
+                <% if (status) { %><input type="hidden" name="status" value="<%= status %>"><% } %>
+                <% if (show) { %><input type="hidden" name="show" value="<%= show %>"><% } %>
+                <% if (month) { %><input type="hidden" name="month" value="<%= month %>"><% } %>
+                <% if (sort === 'oldest') { %><input type="hidden" name="sort" value="oldest"><% } %>
+                <% if (page > 1) { %><input type="hidden" name="page" value="<%= page %>"><% } %>
+                <button class="btn btn-ghost btn-sm" type="submit">Delete photos now</button>
+                <small class="muted" style="display:block; margin-top:4px;">Removes the customer's photos, the progress photo, the finished artwork and the packed photo.</small>
+              </form>
+            </details>
+            <% } else if (_pd.state === 'done') { %><p style="margin-top:6px;"><small class="muted">🗑 Photos deleted<%= o.photo_delete_requested_at ? ' (the customer asked)' : '' %></small></p><% } %>
           </div>
 
           <div class="oc-col">

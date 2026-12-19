@@ -17,7 +17,7 @@
     <% if (order.packed_photo) { %>
       <div style="margin:16px 0;">
         <p style="color:var(--muted); font-size:0.9rem;">The photo your customer can see now:</p>
-        <img src="<%= order.packed_photo %>" alt="Packed parcel photo" style="max-width:260px; width:100%; border-radius:10px; border:1px solid var(--border);">
+        <img src="<%= (typeof photoUrl === 'function' ? photoUrl(order.packed_photo, 'c_limit,w_600') : order.packed_photo) %>" alt="Packed parcel photo" style="max-width:260px; width:100%; border-radius:10px; border:1px solid var(--border);">
         <form action="/admin/orders/<%= order.id %>/packed-photo/remove" method="POST" data-confirm="Remove this photo? Your customer will no longer see it." style="margin-top:10px;">
           <button class="btn btn-ghost btn-sm" type="submit">Remove photo</button>
         </form>

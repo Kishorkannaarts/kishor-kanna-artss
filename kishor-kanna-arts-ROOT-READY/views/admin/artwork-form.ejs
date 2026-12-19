@@ -45,6 +45,7 @@
           <% if (artwork.sold) { %><input type="hidden" name="sold" value="1"><% } %>
           <label>Price (one-of-a-kind original)</label>
           <input type="text" name="price" value="<%= artwork.price %>" placeholder="e.g. 4000">
+          <small style="color:var(--muted); display:block; margin-top:4px;"><strong>Not for sale on the website any more.</strong> Visitors see this piece like any other finished artwork, with the button "Create Artwork Like This" and the normal price for its style and size. The price above is only kept in your records.</small>
         <% } %>
         <small style="color:var(--muted); display:block; margin-top:4px;">Commission prices are NOT set here. They come from <a href="/admin/services">Pricing</a> (art type and size), so the shop cards, artwork page and order form always show the same price.</small>
         <div style="margin-top:14px;">
