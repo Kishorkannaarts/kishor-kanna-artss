@@ -8,8 +8,10 @@
   <div class="admin-main">
     <div class="admin-topbar"><h1>Courses</h1></div>
     <%- include('partials/page-help') %>
+    <%- include('partials/academy-off-note') %>
+    <% const _acadOn = !!(typeof settings !== 'undefined' && settings && settings.courses_enabled === 'on'); %>
     <% if (typeof error !== 'undefined' && error) { %><div class="alert alert-error"><%= error %></div><% } %>
-    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Create a course, add video lessons (or live batches), then publish it. Published courses appear on your <a href="/courses" target="_blank">Courses</a> page. A course with no lessons and no open batch is never put on sale.</p>
+    <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">Create a course, add video lessons (or live batches), then publish it. Published courses appear on your <% if (_acadOn) { %><a href="/courses" target="_blank">Courses</a><% } else { %>Courses<% } %> page<% if (!_acadOn) { %> once the Academy is ON<% } %>. A course with no lessons and no open batch is never put on sale.</p>
     <%
       const money = typeof inr === 'function' ? inr : function (n) { return '₹' + n; };
       const fm = typeof formatMinutes === 'function' ? formatMinutes : function (n) { return n + ' min'; };
@@ -38,7 +40,7 @@
           <td>
             <a class="btn btn-sm" href="/admin/courses/<%= c.id %>">Edit / Add lessons</a>
             <a class="btn btn-sm" href="/admin/courses/<%= c.id %>/preview" target="_blank">Preview</a>
-            <% if (c.status === 'published') { %><a class="btn btn-sm" href="/courses/<%= c.slug %>" target="_blank">View</a><% } %>
+            <% if (c.status === 'published' && _acadOn) { %><a class="btn btn-sm" href="/courses/<%= c.slug %>" target="_blank">View</a><% } %>
           </td>
         </tr>
       <% }) %>

@@ -19,6 +19,7 @@
   <div class="admin-main">
     <div class="admin-topbar"><h1>Attendance · <%= course.title %></h1></div>
     <%- include('partials/page-help') %>
+    <%- include('partials/academy-off-note') %>
     <p style="margin:-6px 0 14px;"><a href="/admin/courses/<%= course.id %>">&larr; Back to the course</a></p>
     <% if (msg === 'saved') { %><div class="at-ok">Attendance saved.</div><% } %>
     <% if (msg === 'baddate') { %><div class="at-bad">Please choose today or an earlier date. You cannot mark a class that has not happened yet.</div><% } %>

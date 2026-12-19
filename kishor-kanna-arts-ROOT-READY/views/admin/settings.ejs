@@ -87,10 +87,10 @@
       <div class="form-group"><label>Gold/Star Color (ratings)</label><input type="color" name="theme_gold" value="<%= settings.theme_gold || '#C99A3A' %>"></div>
       <div class="form-group"><label>Background Color</label><input type="color" name="theme_paper" value="<%= settings.theme_paper || '#F8F7F4' %>"></div>
       <div class="form-group"><label>Text Color</label><input type="color" name="theme_ink" value="<%= settings.theme_ink || '#0B0B0B' %>"></div>
-<h3 style="margin-top:24px;">Courses &amp; Live Classes</h3>
+<h3 id="academy-switch" style="margin-top:24px;">Academy (Courses &amp; Live Classes)</h3>
       <div class="form-group">
-        <label style="display:flex; gap:10px; align-items:flex-start; cursor:pointer;"><input type="checkbox" style="width:auto; flex:none; margin-top:4px;" name="courses_enabled" <%= settings.courses_enabled === 'on' ? 'checked' : '' %>><span>Show "Courses" in the main menu</span></label>
-        <small style="color:var(--muted); display:block; margin-top:4px;">Turn this on when you're ready to publicly announce the waitlist page. Leave it off while you're still preparing.</small>
+        <label style="display:flex; gap:10px; align-items:flex-start; cursor:pointer;"><input type="checkbox" style="width:auto; flex:none; margin-top:4px;" name="courses_enabled" <%= settings.courses_enabled === 'on' ? 'checked' : '' %>><span>Academy is ON: show Courses and Workshops on my website</span></label>
+        <small style="color:var(--muted); display:block; margin-top:4px;">Right now the Academy is <b><%= settings.courses_enabled === 'on' ? 'ON' : 'OFF' %></b>. Leave this unticked while you are still preparing: customers then see nothing about it (menu, home page, course pages, workshops, waiting list and the website map). You can still work on everything in Admin. Students who have already paid keep their lessons, and certificates they already have still check out. Press Save to apply it.</small>
       </div>
 
       <h3 style="margin-top:24px;">Automatic reminders (email)</h3>

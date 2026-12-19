@@ -44,9 +44,11 @@
       const allOk = checks.every(function (c) { return c.ok; });
     %>
     <div class="admin-topbar"><h1><%= course.title %></h1></div>
+    <%- include('partials/academy-off-note') %>
+    <% const _acadOn = !!(typeof settings !== 'undefined' && settings && settings.courses_enabled === 'on'); %>
     <p><a href="/admin/courses">&larr; All courses</a>
       · <a href="/admin/courses/<%= course.id %>/preview" target="_blank">Preview as a student</a>
-      <% if (course.status === 'published') { %> · <a href="/courses/<%= course.slug %>" target="_blank">View on website</a><% } %></p>
+      <% if (course.status === 'published' && _acadOn) { %> · <a href="/courses/<%= course.slug %>" target="_blank">View on website</a><% } %></p>
     <% if (error) { %><div class="alert alert-error"><%= error %></div><% } %>
     <% if (Object.prototype.hasOwnProperty.call(MSGS, msg)) { %><div class="alert alert-success" style="margin-bottom:14px;"><%= MSGS[msg] %></div><% } %>
 

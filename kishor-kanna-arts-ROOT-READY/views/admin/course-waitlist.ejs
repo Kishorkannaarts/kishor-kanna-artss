@@ -8,8 +8,10 @@
   <div class="admin-main">
     <div class="admin-topbar"><h1>Course Waitlist</h1></div>
     <%- include('partials/page-help') %>
+    <%- include('partials/academy-off-note') %>
+    <% const _acadOn = !!(typeof settings !== 'undefined' && settings && settings.courses_enabled === 'on'); %>
     <p style="color:var(--muted); font-size:0.9rem; margin-top:-10px;">
-      People who signed up on the <a href="/courses" target="_blank">Courses</a> page to be notified when classes launch.
+      People who signed up on the <% if (_acadOn) { %><a href="/courses" target="_blank">Courses</a><% } else { %>Courses<% } %> page to be notified when classes launch.
       <%= signups.length %> so far.
     </p>
 

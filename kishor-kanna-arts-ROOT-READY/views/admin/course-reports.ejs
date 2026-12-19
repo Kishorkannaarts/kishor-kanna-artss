@@ -18,6 +18,7 @@
   <div class="admin-main">
     <div class="admin-topbar"><h1>Course Reports</h1></div>
     <%- include('partials/page-help') %>
+    <%- include('partials/academy-off-note') %>
     <% const rupee = function (n) { return '₹' + (Number(n) || 0).toLocaleString('en-IN'); }; %>
     <div class="cp-tot">
       <div><b><%= report.totals.students %></b><span>Different students</span></div>
