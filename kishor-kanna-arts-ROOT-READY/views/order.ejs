@@ -475,13 +475,8 @@
 
   const IS_ORIGINAL = <%- (typeof originalArtwork !== 'undefined' && originalArtwork) ? 'true' : 'false' %>;
   const presetPrice = <%- safeJson(typeof presetPrice !== 'undefined' ? presetPrice : '') %>;
-  // A commission artwork's own price: applies only to its own art type + size (everything else uses the price list).
-  const COMMISSION_REF = <%- safeJson((typeof commissionRef !== 'undefined' && commissionRef && parseFloat(String(commissionRef.price || '').replace(/[^0-9.]/g, '')) > 0) ? { category: commissionRef.category, size: commissionRef.size, price: String(commissionRef.price).replace(/[^0-9.]/g, '') } : null) %>;
-  function refPriceFor(type, size) {
-    if (!COMMISSION_REF) return 0;
-    const same = function (a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); };
-    return (same(COMMISSION_REF.category, type) && same(COMMISSION_REF.size, size)) ? KKAPricing.num(COMMISSION_REF.price) : 0;
-  }
+  // The price is ALWAYS the price list's price for the chosen art type and size (KKAPricing.servicePrice), whatever artwork the customer came from: the server
+  // charges exactly that, so the form must show exactly that. (An artwork's own typed price is never used.)
   const facesSelect = document.getElementById('facesSelect');
   // (This script also loads on the "order placed" page, where the form - and so these two dropdowns - is not shown.)
   if (IS_ORIGINAL && artTypeSelect) { artTypeSelect.disabled = true; if (sizeSelect) sizeSelect.disabled = true; }
@@ -595,7 +590,7 @@
     if (IS_ORIGINAL && presetPrice) {
       basePrice = KKAPricing.num(presetPrice);
     } else {
-      basePrice = refPriceFor(artTypeSelect.value, sizeSelect.value) || KKAPricing.servicePrice(KKAPricing.findService(servicesData, artTypeSelect.value), sizeSelect.value);
+      basePrice = KKAPricing.servicePrice(KKAPricing.findService(servicesData, artTypeSelect.value), sizeSelect.value);
     }
     return KKAPricing.calculate({
       service: IS_ORIGINAL ? null : currentService(),
@@ -650,7 +645,7 @@
       const sz = opt.value;
       if (isCustomName(sz)) { opt.textContent = sz + ' — price on request'; return; }
       if (quoted) { opt.textContent = sz + ' — we send a quotation'; opt.disabled = false; return; }
-      const listed = refPriceFor(artTypeSelect.value, sz) || KKAPricing.servicePrice(svc, sz);
+      const listed = KKAPricing.servicePrice(svc, sz);
       if (!listed) { opt.textContent = sz + ' — price not set'; opt.disabled = true; return; }
       opt.disabled = false;
       const takes = exact ? KKAPricing.peopleOffered(svc, sz, PRICING_CFG) : [];

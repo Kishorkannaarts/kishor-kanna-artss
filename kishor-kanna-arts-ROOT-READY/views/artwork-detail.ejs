@@ -45,9 +45,9 @@
 
         <% var isOriginal = false; /* ready-made originals are not sold on the website any more: the shop shows an old one as ordinary finished work (services/helpers.js, withGridPrices), so every piece here is "made for you" */ %>
         <%
-          // A commission artwork can carry its own price for its own size (e.g. A2 = 3000). It wins over the category list for that size only.
-          var _own = (!isOriginal && parseFloat(String(artwork.price || '').replace(/[^0-9.]/g, '')) > 0) ? String(artwork.price).replace(/[^0-9.]/g, '') : '';
-          function _priceFor(sz) { return (_own && sz === artwork.size) ? _own : (matchedService ? priceForSize(matchedService, sz) : ''); }
+          // The price of every size is the price list's price for this art style (priceForSize reads it the way the order form does), so this page, the shop,
+          // the Prices page and the order form always say the same. A price typed on the artwork itself is never used.
+          function _priceFor(sz) { return matchedService ? priceForSize(matchedService, sz) : ''; }
           // With the owner's own price list the prices include the frame: "With frame" is the starting choice, and "Without frame" takes that size's frame price off.
           var _frameIncl = !!(pricingCfg.frame && pricingCfg.frame.included) && !isOriginal;
           function _fp(sz) {
@@ -56,7 +56,7 @@
             return Number(pricingCfg.frame && pricingCfg.frame.price) || 0;
           }
           var _sizeList = (sizes || []).slice();
-          if (_own && artwork.size && _sizeList.indexOf(artwork.size) === -1) _sizeList.unshift(artwork.size);
+          if (artwork.size && _sizeList.indexOf(artwork.size) === -1 && _priceFor(artwork.size)) _sizeList.unshift(artwork.size);
           // Arriving from a Shop card for another size (?size=A1) opens the page with that size selected
           var _selSize = artwork.size;
           if (!isOriginal && typeof selectedSize !== 'undefined' && selectedSize && _sizeList.indexOf(selectedSize) !== -1 && _priceFor(selectedSize)) _selSize = selectedSize;
@@ -70,7 +70,7 @@
                    var p = _priceFor(sz);
                    if (!p) return;
               %>
-                <button type="button" class="pd-size-btn <%= sz === _selSize ? 'active' : '' %>" data-size="<%= sz %>" data-price="<%= String(p).replace(/[^0-9.]/g,'') %>" data-fp="<%= _frameIncl ? _fp(sz) : 0 %>"><%= sz %></button>
+                <button type="button" class="pd-size-btn <%= sz === _selSize ? 'active' : '' %>" data-size="<%= sz %>" data-price="<%= String(p).replace(/[^0-9.]/g,'') %>" data-fp="<%= _fp(sz) %>"><%= sz %></button>
               <% }) %>
             </div>
           </div>
@@ -91,7 +91,7 @@
             <button type="button" class="pd-size-btn" data-frame="No Frame" id="pdNoFrameBtn">Without frame<%= _fp(_selSize) ? ' (−' + _m(_fp(_selSize)) + ')' : '' %></button>
             <% } else { %>
             <button type="button" class="pd-size-btn active" data-frame="No Frame">Without frame</button>
-            <button type="button" class="pd-size-btn" data-frame="With Frame">With frame<%= pricingCfg.frame.price ? ' (+' + _m(pricingCfg.frame.price) + ')' : '' %></button>
+            <button type="button" class="pd-size-btn" data-frame="With Frame" id="pdYesFrameBtn">With frame<%= _fp(_selSize) ? ' (+' + _m(_fp(_selSize)) + ')' : '' %></button>
             <% } %>
           </div>
         </div>
@@ -433,17 +433,21 @@ body.pd-sticky-on .float-stack { bottom: 92px; }
 
     // With the owner's own price list the listed price includes the frame; "Without frame" takes that size's frame price off.
     var FRAME_INCL = <%= (typeof _frameIncl !== 'undefined' && _frameIncl) ? 'true' : 'false' %>;
-    var framed = true, curPrice = 0, curFp = 0;
+    var framed = FRAME_INCL, curPrice = 0, curFp = 0;   // the price list with the frame in it starts on "With frame"; the older kind starts on "Without frame".
     var firstSize = document.querySelector('#pdSizeOptions .pd-size-btn.active');
     if (firstSize) { curPrice = Number(firstSize.dataset.price) || 0; curFp = Number(firstSize.dataset.fp) || 0; }
     function showPrice(raw) {
-      var n = (FRAME_INCL && !framed) ? Math.max(0, curPrice - curFp) : curPrice;
+      // The list with the frame in it: "Without frame" takes the frame's price off. The older list (no frame in it): "With frame" puts it on.
+      // Either way the number is what the order form shows for 1 person, before delivery.
+      var n = FRAME_INCL ? (framed ? curPrice : Math.max(0, curPrice - curFp)) : (framed ? curPrice + curFp : curPrice);
       // same style as the server writes it: ₹1,500
       var shown = n ? '₹' + n.toLocaleString('en-IN') : '₹' + raw;
       if (priceEl) priceEl.textContent = shown;
       if (stickyPrice) stickyPrice.textContent = shown;
       var no = document.getElementById('pdNoFrameBtn');
       if (no && FRAME_INCL) no.textContent = 'Without frame' + (curFp ? ' (−₹' + curFp.toLocaleString('en-IN') + ')' : '');
+      var yes = document.getElementById('pdYesFrameBtn');
+      if (yes && !FRAME_INCL) yes.textContent = 'With frame' + (curFp ? ' (+₹' + curFp.toLocaleString('en-IN') + ')' : '');
     }
 
     document.querySelectorAll('#pdFrameOptions .pd-size-btn').forEach(function (btn) {
@@ -452,7 +456,7 @@ body.pd-sticky-on .float-stack { bottom: 92px; }
         btn.classList.add('active');
         params.set('frame', btn.dataset.frame);
         framed = btn.dataset.frame === 'With Frame';
-        if (FRAME_INCL) showPrice(String(curPrice));
+        showPrice(String(curPrice));
         syncOrderLink();
       });
     });
