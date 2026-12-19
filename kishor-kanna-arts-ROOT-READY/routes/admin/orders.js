@@ -26,35 +26,58 @@ const dashboard = require('../../services/dashboard');
 const invoiceSvc = require('../../services/invoice');
 const notifier = require('../../services/notifier');
 const { inr } = require('../../services/money');
+const pricing = require('../../services/pricing');
+const parcelLabel = require('../../services/label');
+const couriers = require('../../services/couriers');
+const arrival = require('../../services/arrival');
+const orderNotes = require('../../services/order-notes');
+
+// When a parcel is expected to arrive, as a short date range such as "23\u201327 Dec": the day it was sent plus the delivery days typed in
+// Admin > Delivery & Extra Charges for the customer's country group. '' when none were typed (nothing is added to the message then) or the last day has passed.
+// It can never fail the page or the shipping step it is part of.
+function arrivalText(cfg, order, sentMs) {
+  try { const due = arrival.expected(sentMs, pricing.deliveryRange(cfg, order.country)); return due ? due.label : ''; } catch (e) { return ''; }
+}
+
+// Which orders the Orders page is showing: the search box, the status, the month and the Dashboard card (?show=) all together.
+// The list AND the "Download CSV" button use this, so the spreadsheet always holds exactly the orders the page lists and the two can never disagree.
+// Only plain text is accepted from the address bar (a trick such as ?status[$ne]=x is ignored, never passed on to the database).
+async function selectOrders(req, res) {
+  const text = (v) => (typeof v === 'string' ? v : '');
+  const q = text(req.query.q).trim();
+  const status = text(req.query.status);
+  const sort = req.query.sort === 'oldest' ? 'oldest' : 'newest';
+  const filter = {};
+  if (status) filter.status = status;
+  if (q) {
+    const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = [{ order_code: re }, { name: re }, { phone: re }, { email: re }];
+  }
+  const sortOpt = sort === 'oldest' ? { created_at: 1 } : { created_at: -1 };
+  // ?show= and ?month= come from the Dashboard cards. They use the SAME rules as the Dashboard numbers
+  // (services/dashboard.js), so a card that says 3 opens a list of exactly 3 orders.
+  const show = typeof req.query.show === 'string' && Object.prototype.hasOwnProperty.call(dashboard.SHOW_LABELS, req.query.show) ? req.query.show : '';
+  const month = typeof req.query.month === 'string' && dashboard.isMonthKey(req.query.month) ? req.query.month : '';
+  const needsAllMoney = show === 'unpaid';        // "money still to collect" must look at every order's payments
+  let matching = db.normalize(await db.find('orders', filter, sortOpt));
+  // The payment ledger (UPI checks, Razorpay) is where orders on the UPI workflow keep what was paid.
+  const loadLedger = (ids) => (needsAllMoney
+    ? db.find('payment_transactions', {}, { created_at: 1 }, 0, { order_id: 1, type: 1, amount_minor: 1 })
+    : db.find('payment_transactions', { order_id: { $in: ids } }, { created_at: 1 }, 0, { order_id: 1, type: 1, amount_minor: 1 })
+  ).catch(() => []);
+  const ledAll = needsAllMoney ? dashboard.ledgerIndex(await loadLedger([])) : null;
+  // rangeOf / nowMs: how the "parcels running late" filter and the late badge on each row find a late parcel (services/dashboard.js parcelLate).
+  const parcelCtx = { nowMs: Date.now(), rangeOf: (o) => pricing.deliveryRange(res.locals.pricingCfg, o.country) };
+  if (show || month) matching = dashboard.filterOrders(matching, { show, month }, Object.assign({ today: dashboard.istDay(new Date()), led: ledAll || {} }, parcelCtx));
+  return { q, status, sort, show, month, matching, ledAll, loadLedger, parcelCtx };
+}
 
 module.exports = function registerAdminOrdersRoutes(app) {
 
 
   // ---- Orders ----
   app.get('/admin/orders', requireAdmin, ah(async (req, res) => {
-    const q = (req.query.q || '').trim();
-    const status = req.query.status || '';
-    const sort = req.query.sort || 'newest';
-    const filter = {};
-    if (status) filter.status = status;
-    if (q) {
-      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      filter.$or = [{ order_code: re }, { name: re }, { phone: re }, { email: re }];
-    }
-    const sortOpt = sort === 'oldest' ? { created_at: 1 } : { created_at: -1 };
-    // ?show= and ?month= come from the Dashboard cards. They use the SAME rules as the Dashboard numbers
-    // (services/dashboard.js), so a card that says 3 opens a list of exactly 3 orders.
-    const show = dashboard.SHOW_LABELS[req.query.show] ? String(req.query.show) : '';
-    const month = dashboard.isMonthKey(req.query.month) ? String(req.query.month) : '';
-    const needsAllMoney = show === 'unpaid';        // "money still to collect" must look at every order's payments
-    let matching = db.normalize(await db.find('orders', filter, sortOpt));
-    // The payment ledger (UPI checks, Razorpay) is where orders on the UPI workflow keep what was paid.
-    const loadLedger = (ids) => (needsAllMoney
-      ? db.find('payment_transactions', {}, { created_at: 1 }, 0, { order_id: 1, type: 1, amount_minor: 1 })
-      : db.find('payment_transactions', { order_id: { $in: ids } }, { created_at: 1 }, 0, { order_id: 1, type: 1, amount_minor: 1 })
-    ).catch(() => []);
-    const ledAll = needsAllMoney ? dashboard.ledgerIndex(await loadLedger([])) : null;
-    if (show || month) matching = dashboard.filterOrders(matching, { show, month }, { today: dashboard.istDay(new Date()), led: ledAll || {} });
+    const { q, status, sort, show, month, matching, ledAll, loadLedger, parcelCtx } = await selectOrders(req, res);
     const perPage = 20;
     const totalMatching = matching.length;
     const pages = Math.max(1, Math.ceil(totalMatching / perPage));
@@ -69,32 +92,30 @@ module.exports = function registerAdminOrdersRoutes(app) {
     // Customers who were sent their finished artwork and have not answered: how many days, and a WhatsApp message that tells them how to open it on the website (services/artwork-share.js).
     const orders = pageOrders.map((o, i) => Object.assign({}, o, { _money: dashboard.moneyOf(o, ledPage[o.id]), _placed: dashboard.istStamp(o.created_at),
       _waiting: artworkShare.waitingWords(o), _wa: artworkShare.share(o, res.locals.settings.site_name), _waPay: payShares[i],
-      _waShip: shippingShare.share(o, res.locals.settings.site_name),
-      _waReview: reviewShare.share(o, res.locals.settings.site_name) }));
-    const everyOrder = db.normalize(await db.find('orders', {}, { created_at: -1 }, 0, { status: 1 }));
+      _waShip: shippingShare.share(o, res.locals.settings.site_name, arrivalText(res.locals.pricingCfg, o, arrival.shippedAtMs(o))),
+      _waReview: reviewShare.share(o, res.locals.settings.site_name),
+      _late: dashboard.parcelWords(dashboard.parcelLate(o, parcelCtx)) }));
+    // Private notes (services/order-notes.js): read for the orders on this page only. A problem reading them never stops the page.
+    let notes = {};
+    try { notes = await orderNotes.forOrders(pageOrders.map((o) => o.id)); } catch (e) { notes = {}; }
+    orders.forEach((o) => { o._note = notes[o.id] ? notes[o.id].note : ''; });
+    const everyOrder = db.normalize(await db.find('orders', {}, { created_at: -1 }, 0, { status: 1, created_at: 1 }));
     const statusTotals = { all: everyOrder.length };
     ORDER_STATUSES.forEach(st => { statusTotals[st] = everyOrder.filter(o => o.status === st).length; });
-    res.render('admin/orders', { orders, q, status, sort, show, month, showText: dashboard.showLabel(show, month), statuses: ORDER_STATUSES, statusTotals, page, pages, totalMatching,
+    res.render('admin/orders', { orders, q, status, sort, show, month, showText: dashboard.showLabel(show, month), statuses: ORDER_STATUSES, statusTotals, months: dashboard.monthChoices(everyOrder, month), page, pages, totalMatching,
       notice: String(req.query.notice || '').slice(0, 300), noticeWarn: req.query.warn === '1' });
   }));
 
-  // Download orders as a spreadsheet-friendly CSV (honours the same search/status filter)
+  // Download orders as a spreadsheet-friendly CSV. It holds exactly the orders the Orders page lists for the same search, status, month and Dashboard card,
+  // in the same order. "Placed" is the India date and time (the month a customer's order belongs to is its India month).
   app.get('/admin/orders/export', requireAdmin, ah(async (req, res) => {
-    const q = (req.query.q || '').trim();
-    const status = req.query.status || '';
-    const filter = {};
-    if (status) filter.status = status;
-    if (q) {
-      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      filter.$or = [{ order_code: re }, { name: re }, { phone: re }, { email: re }];
-    }
-    const orders = db.normalize(await db.find('orders', filter, { created_at: -1 }));
-    const rows = orders.map(o => [o.order_code, o.created_at, o.name, o.phone, o.email, o.art_type, o.size, o.status, o.estimated_price,
+    const { matching, month } = await selectOrders(req, res);
+    const rows = matching.map(o => [o.order_code, dashboard.istDateTime(o.created_at), o.name, o.phone, o.email, o.art_type, o.size, o.status, o.estimated_price,
       o.advance_amount, o.advance_paid ? 'Yes' : 'No', o.balance_amount, o.balance_paid ? 'Yes' : 'No', o.expenses, o.delivery_date,
       [o.address_line, o.city, o.state, o.pincode].filter(Boolean).join(', '), o.country, o.shipping_charge, o.frame, o.courier_name, o.tracking_number]);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename=orders-' + new Date().toISOString().slice(0, 10) + '.csv');
-    res.send(toCsv(['Order ID','Placed','Customer','Phone','Email','Art type','Size','Status','Price','Advance','Advance paid','Balance','Balance paid','Expenses','Delivery date','Address','Country','Delivery charge','Frame','Courier','Tracking no.'], rows));
+    res.setHeader('Content-Disposition', 'attachment; filename=orders-' + (month || dashboard.istDay(new Date())) + '.csv');
+    res.send(toCsv(['Order ID','Placed (India time)','Customer','Phone','Email','Art type','Size','Status','Price','Advance','Advance paid','Balance','Balance paid','Expenses','Delivery date','Address','Country','Delivery charge','Frame','Courier','Tracking no.'], rows));
   }));
 
   // ---- Customers (registered accounts, not guest checkouts) ----
@@ -205,7 +226,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
       if (!order.flow_status) notify.notifyOrder('status_update', order, data);
       if (order.flow_status && (order.status === 'Shipped' || order.status === 'Delivered')) {
         await orderflow.notifyEvent(order, order.status === 'Shipped' ? 'shipped' : 'delivered',
-          { courier: order.courier_name, trackingNumber: order.tracking_number, trackingUrl: order.tracking_url },
+          { courier: order.courier_name, trackingNumber: order.tracking_number, trackingUrl: order.tracking_url, expectedArrival: order.status === 'Shipped' ? arrivalText(res.locals.pricingCfg, order, Date.now()) : '' },
           `${order.id}:${order.status.toLowerCase()}`, { siteUrl: res.locals.siteUrl });
       }
       // Referral reward: pays out the referrer's wallet credit the first time
@@ -411,7 +432,7 @@ module.exports = function registerAdminOrdersRoutes(app) {
     const trackUrl = trackLink.urlFor(order, `${req.protocol}://${req.get('host')}`);
     const data = { name: order.name, order_code: order.order_code, track_url: trackUrl, site_name: s.site_name };
     if (order.flow_status) {
-      await orderflow.notifyEvent(order, 'shipped', {}, `${order.id}:shipped`, { siteUrl: res.locals.siteUrl });
+      await orderflow.notifyEvent(order, 'shipped', { expectedArrival: arrivalText(res.locals.pricingCfg, order, Date.now()) }, `${order.id}:shipped`, { siteUrl: res.locals.siteUrl });
     } else {
       if (order.email) {
         await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_shipped_subject, data), html: renderEmailTemplate(s.tmpl_shipped_body, data).replace(/\n/g, '<br>') });
@@ -441,9 +462,11 @@ module.exports = function registerAdminOrdersRoutes(app) {
     await db.updateById('orders', req.params.id, { status: 'Shipped', courier_name, tracking_number, tracking_url, dispatched_at: new Date().toISOString() });
     audit.log(req, 'order.dispatched', 'order', req.params.id, { courier_name, tracking_number });
     const s = res.locals.settings;
-    const data = { name: order.name, order_code: order.order_code, courier_name, tracking_number, tracking_url, site_name: s.site_name };
+    // The owner's own tracking email can use {{tracking_url}}: a link typed here, else the courier's own tracking page (services/couriers.js).
+    const parcelLink = couriers.linkFor(tracking_url, courier_name, tracking_number);
+    const data = { name: order.name, order_code: order.order_code, courier_name, tracking_number, tracking_url: parcelLink ? parcelLink.url : tracking_url, site_name: s.site_name };
     if (order.flow_status) {
-      await orderflow.notifyEvent(order, 'shipped', { courier: courier_name, trackingNumber: tracking_number, trackingUrl: tracking_url }, `${order.id}:shipped:${tracking_number || tracking_url}`, { siteUrl: res.locals.siteUrl });
+      await orderflow.notifyEvent(order, 'shipped', { courier: courier_name, trackingNumber: tracking_number, trackingUrl: tracking_url, expectedArrival: arrivalText(res.locals.pricingCfg, order, Date.now()) }, `${order.id}:shipped:${tracking_number || tracking_url}`, { siteUrl: res.locals.siteUrl });
     } else {
       if (order.email) {
         await mailer.sendMail({ to: order.email, subject: renderTemplate(s.tmpl_tracking_subject, data), html: renderEmailTemplate(s.tmpl_tracking_body, data).replace(/\n/g, '<br>') });
@@ -495,6 +518,54 @@ module.exports = function registerAdminOrdersRoutes(app) {
     }
     notify.notifyOrder('progress_update', order, data);
     res.redirect('/admin/orders');
+  }));
+
+  // ---- Packed parcel photo: a picture of the wrapped parcel before it goes to the courier ----
+  // The customer sees it on the "Packed" step of the Track Order page. Nobody is emailed: the page is the place to look.
+  const packedPage = (id) => '/admin/orders/' + id + '/packed-photo';
+  app.get('/admin/orders/:id/packed-photo', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    res.render('admin/packed-photo', { order, ok: String(req.query.ok || '').slice(0, 200), error: String(req.query.err || '').slice(0, 200) });
+  }));
+
+  app.post('/admin/orders/:id/packed-photo', requireAdmin, memoryUpload.single('packed_photo'), csrfCheck, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    const fail = (text) => res.redirect(packedPage(order.id) + '?err=' + encodeURIComponent(text));
+    if (!req.file) return fail('Choose a photo first.');
+    let url = null;
+    try { url = await uploadImage(req.file, 'packed'); } catch (e) {
+      if (e && e.message === 'INVALID_FILE_TYPE') return fail('That file is not a picture. Please choose a JPG or PNG photo.');
+      throw e;
+    }
+    if (!url) return fail('The photo could not be saved because picture storage (Cloudinary) is not set up.');
+    await db.updateById('orders', order.id, { packed_photo: url, packed_photo_at: new Date().toISOString() });
+    audit.log(req, 'order.packed_photo', 'order', order.id);
+    res.redirect(packedPage(order.id) + '?ok=' + encodeURIComponent('Saved. Your customer can see it on the Track Order page, on the Packed step.'));
+  }));
+
+  app.post('/admin/orders/:id/packed-photo/remove', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    await db.updateById('orders', order.id, { packed_photo: null, packed_photo_at: null });
+    audit.log(req, 'order.packed_photo_removed', 'order', order.id);
+    res.redirect(packedPage(order.id) + '?ok=' + encodeURIComponent('The photo was removed.'));
+  }));
+
+  // ---- Private note: a few words about an order that only the admin can see (services/order-notes.js) ----
+  // Saved on the Orders page itself; the page comes back exactly as it was, at the same order.
+  app.post('/admin/orders/:id/note', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    const body = req.body || {};
+    const back = (extra) => res.redirect(orderNotes.listUrl(body, Object.assign({ statuses: ORDER_STATUSES, cards: dashboard.SHOW_LABELS }, extra)));
+    if (!order) return back({ notice: 'That order was not found.', warn: true });
+    const r = await orderNotes.save(order.id, body.note);
+    if (!r.ok) return back({ code: order.order_code, notice: 'The note was not saved. Please try again.', warn: true });
+    audit.log(req, r.cleared ? 'order.note_removed' : 'order.note', 'order', order.id, { length: r.length });
+    if (r.cleared) return back({ code: order.order_code, notice: 'The private note was removed.' });
+    if (r.cut) return back({ code: order.order_code, notice: 'The private note was saved, but it was longer than ' + orderNotes.MAX_LENGTH + ' characters, so the end was left off.', warn: true });
+    back({ code: order.order_code, notice: 'Private note saved. Only you can see it.' });
   }));
 
   // ---- Making Video (link to a short process video) ----
@@ -603,6 +674,15 @@ module.exports = function registerAdminOrdersRoutes(app) {
         ok: String(req.query.ok || '').slice(0, 300), err: String(req.query.err || '').slice(0, 300), csrfToken: res.locals.csrfToken
       }
     });
+  }));
+
+  // ---- Parcel label: a clean page to print and stick on the parcel (name, address, phone, your address, order number, "Fragile") ----
+  // Admin only. It holds the customer's address and phone, so the browser is told not to keep a copy.
+  app.get('/admin/orders/:id/label', requireAdmin, ah(async (req, res) => {
+    const order = db.normalize(await db.findById('orders', req.params.id));
+    if (!order) return res.redirect('/admin/orders');
+    res.set('Cache-Control', 'no-store');
+    res.render('print/parcel-label', { label: parcelLabel.build(order, res.locals.settings) });
   }));
 
   app.post('/admin/orders/:id/invoice/email', requireAdmin, ah(async (req, res) => {

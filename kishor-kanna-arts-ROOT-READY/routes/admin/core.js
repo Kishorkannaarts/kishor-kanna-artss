@@ -3,13 +3,19 @@ const bcrypt = require('bcryptjs');
 const db = require('../../db');
 const referral = require('../../referral');
 const refer = require('../../services/refer');
-const { ORDER_STATUSES, ah, csrfCheck, memoryUpload, requireAdmin, safeEqual, uploadImage, usesUpload } = require('../../services/helpers');
-const { loginLimiter } = require('../../services/limiters');
+const { ah, csrfCheck, memoryUpload, requireAdmin, safeEqual, uploadImage, usesUpload } = require('../../services/helpers');
+const { loginLimiter, adminCodeLimiter } = require('../../services/limiters');
 const { cleanNumber } = require('../../services/pure');
 const dashboard = require('../../services/dashboard');
+const dashboardData = require('../../services/dashboard-data');
+const morningSummary = require('../../services/morning-summary');
+const trackauth = require('../../services/trackauth');
+const audit = require('../../services/audit');
 const traffic = require('../../services/traffic');
 const gifts = require('../../services/gifts');
 const readyBy = require('../../services/ready-by');
+const backup = require('../../services/backup');
+const adminCode = require('../../services/admin-code');
 
 module.exports = function registerAdminCoreRoutes(app) {
 
@@ -23,27 +29,62 @@ module.exports = function registerAdminCoreRoutes(app) {
   app.use('/admin', async (req, res, next) => {
     if (!(req.session && req.session.isAdmin)) return next();
     try {
-      const [newOrders, unreadMessages, pendingReviews, pendingGallery, waitlist, pendingPayments] = await Promise.all([
+      const [newOrders, unreadMessages, pendingReviews, pendingGallery, waitlist, pendingPayments, pendingVouchers] = await Promise.all([
         db.count('orders', { status: 'Received' }),
         db.count('messages', { read: false }),
         db.count('testimonials', { approved: false }),
         db.count('gallery_photos', { approved: false }),
         db.count('course_waitlist'),
-        db.count('manual_payments', { status: 'awaiting' })   // UPI payments waiting for you to check your bank
+        db.count('manual_payments', { status: 'awaiting' }),   // UPI payments waiting for you to check your bank
+        db.count('gift_vouchers', { status: 'payment_submitted' })   // gift voucher payments waiting for the same check
       ]);
-      res.locals.adminBadges = { newOrders, unreadMessages, pendingReviews, pendingGallery, waitlist, pendingPayments };
+      res.locals.adminBadges = { newOrders, unreadMessages, pendingReviews, pendingGallery, waitlist, pendingPayments, pendingVouchers };
     } catch (e) {
       res.locals.adminBadges = {};
     }
     next();
   });
 
-  app.get('/admin/login', (req, res) => {
-    if (req.session && req.session.isAdmin) return res.redirect('/admin/dashboard');
-    res.render('admin/login', { error: null });
+  // ---- Login ----
+  // With the "login code" switched on in Settings (services/admin-code.js), the right password is not enough in a browser the website does
+  // not know: a 6-digit code that was e-mailed to the owner has to be typed too. It is off until the owner switches it on, and it asks
+  // for nothing while e-mail is not set up, so it cannot lock the owner out.
+  const SORRY = 'The login is not available for a moment. Please try again in a minute.';
+  const NO_MAIL = 'We could not send your login code (the e-mail did not go out). Please try again in a minute.';
+  const CODE_GONE = 'That code is no longer valid. Please log in again to get a new code.';
+
+  // The login page: the password step or, while a code is waiting in this browser's session, the step where it is typed.
+  const loginPage = (req, res, extra) => {
+    const waiting = adminCode.pending(req.session, adminCode.LOGIN);
+    res.render('admin/login', Object.assign({ error: null }, waiting ? { step: 'code', sentTo: waiting.sentTo, minutes: waiting.minutes, help: true } : {}, extra || {}));
+  };
+
+  // The login is complete. A brand-new session starts now (session fixation protection): a session id seen before logging in is useless
+  // afterwards. remember = this browser is trusted for 30 days, so the code is not asked here again. -> whether it is remembered.
+  const finishLogin = (req, res, remember) => new Promise((resolve) => {
+    req.session.regenerate(async (err) => {
+      if (err) {
+        console.error('[admin login] session regenerate failed:', err);
+        res.render('admin/login', { error: 'Login failed, please try again.' });
+        return resolve(false);
+      }
+      req.session.isAdmin = true;
+      req.session.adminUser = String(process.env.ADMIN_USERNAME || 'admin').slice(0, 60);   // who is acting, recorded on every payment decision
+      let remembered = false;
+      if (remember) {
+        try { await adminCode.trustThisBrowser(req, res); remembered = true; } catch (e) { console.error('[admin login] could not remember this device:', e.message); }
+      }
+      res.redirect('/admin/dashboard');
+      resolve(remembered);
+    });
   });
 
-  app.post('/admin/login', loginLimiter, (req, res) => {
+  app.get('/admin/login', (req, res) => {
+    if (req.session && req.session.isAdmin) return res.redirect('/admin/dashboard');
+    loginPage(req, res);
+  });
+
+  app.post('/admin/login', loginLimiter, ah(async (req, res) => {
     // If the admin credentials were never configured, refuse every login.
     // (Otherwise an empty username/password could match "undefined"/"".)
     if (!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD) {
@@ -58,66 +99,62 @@ module.exports = function registerAdminCoreRoutes(app) {
     // A hash is strongly recommended - see README.
     const validPass = storedPass.startsWith('$2') ? bcrypt.compareSync(password, storedPass) : safeEqual(password, storedPass);
     if (validUser && validPass) {
-      // Regenerate the session on login (session fixation protection) — a
-      // fresh session ID is issued now that the user has escalated to admin,
-      // instead of reusing whatever pre-login session ID the browser had.
-      return req.session.regenerate((err) => {
-        if (err) {
-          console.error('[admin login] session regenerate failed:', err);
-          return res.render('admin/login', { error: 'Login failed, please try again.' });
-        }
-        req.session.isAdmin = true;
-        req.session.adminUser = String(process.env.ADMIN_USERNAME || 'admin').slice(0, 60);   // who is acting, recorded on every payment decision
-        res.redirect('/admin/dashboard');
-      });
+      // The right password. A browser the owner trusts goes straight in; with the login code on, any other browser is sent a code first.
+      // (A wrong password never gets this far, so it never sends an e-mail.)
+      let ask;
+      try { ask = await adminCode.mustAsk(req); } catch (e) {
+        console.error('[admin login] could not check the login code setting:', e);
+        return res.render('admin/login', { error: SORRY, help: true });
+      }
+      if (!ask.ask) return finishLogin(req, res, false);
+      const sent = await adminCode.issue(req, adminCode.LOGIN, 'login');
+      if (sent.error) return res.render('admin/login', { error: NO_MAIL, help: true });
+      // (sent.wait: a code went out less than a minute ago in this same browser. Nothing new is sent; the one that is waiting still works.)
+      return res.redirect('/admin/login');
     }
     res.render('admin/login', { error: 'Invalid username or password' });
+  }));
+
+  // Typing the code. The ticked box "Remember this device" trusts this browser for 30 days.
+  app.post('/admin/login/code', adminCodeLimiter, ah(async (req, res) => {
+    if (req.session && req.session.isAdmin) return res.redirect('/admin/dashboard');
+    const r = adminCode.check(req, adminCode.LOGIN, req.body && req.body.code);
+    if (r.ok) {
+      const remembered = await finishLogin(req, res, req.body.remember === '1');
+      return audit.log(req, 'login.new_device', 'admin', null, { remembered });
+    }
+    if (r.error === 'locked') audit.log(req, 'login.code_locked', 'admin', null, null);
+    // The page shows the code step only while a code is still waiting (after a typing mistake or a wrong code); after a lock-out, a
+    // used-up or an old code the password step comes back.
+    loginPage(req, res, { error: {
+      format: 'Please type the 6 digits from the e-mail.',
+      wrong: 'That code is not correct. You have ' + r.left + (r.left === 1 ? ' try' : ' tries') + ' left.',
+      locked: 'Too many wrong codes. Please log in again to get a new code.'
+    }[r.error] || CODE_GONE });
+  }));
+
+  app.post('/admin/login/code/resend', adminCodeLimiter, ah(async (req, res) => {
+    if (req.session && req.session.isAdmin) return res.redirect('/admin/dashboard');
+    if (!adminCode.pending(req.session, adminCode.LOGIN)) return res.render('admin/login', { error: CODE_GONE });
+    const r = await adminCode.issue(req, adminCode.LOGIN, 'login');
+    if (r.wait) return loginPage(req, res, { error: 'Please wait ' + r.wait + ' seconds before asking for another code.' });
+    if (r.error) return loginPage(req, res, { error: NO_MAIL });
+    loginPage(req, res, { notice: 'A new code was sent. The old one no longer works.' });
+  }));
+
+  // "Start over": forget the code that is waiting and go back to the password step.
+  app.post('/admin/login/code/cancel', (req, res) => {
+    delete req.session[adminCode.LOGIN];
+    res.redirect('/admin/login');
   });
 
   app.post('/admin/logout', requireAdmin, (req, res) => req.session.destroy(() => { res.clearCookie('connect.sid'); res.redirect('/admin/login'); }));
 
   // The Dashboard. All the counting lives in services/dashboard.js (one definition per number, shared with the Orders page
-  // filters), so every card opens a list with exactly that many rows. Dates and the greeting use India time.
+  // filters), so every card opens a list with exactly that many rows. The numbers are loaded by services/dashboard-data.js, which the
+  // morning summary e-mail uses too. Dates and the greeting use India time.
   app.get('/admin/dashboard', requireAdmin, ah(async (req, res) => {
-    const now = new Date();
-    const today = dashboard.istDay(now);
-    // A side collection that fails to load must not take the whole Dashboard down: that number just shows 0.
-    const safe = (p, fallback) => Promise.resolve(p).catch((e) => { console.error('[dashboard] could not load a number:', e && e.message); return fallback; });
-
-    const [orders, ledgerRows, pendingPayments, unreadMessages, pendingReviews, pendingGallery, refundRequests, parcelClaims, failedEmails,
-      artworks, customers, subscribers, leads, walletRows, offer, coupons] = await Promise.all([
-      db.find('orders', {}, { created_at: -1 }).then(db.normalize),
-      safe(db.find('payment_transactions', {}, { created_at: 1 }, 0, { order_id: 1, type: 1, amount_minor: 1, created_at: 1 }), []),
-      safe(db.count('manual_payments', { status: 'awaiting' }), 0),                       // UPI payments waiting for your bank check
-      safe(db.count('messages', { read: false }), 0),
-      safe(db.count('testimonials', { approved: false }), 0),
-      safe(db.count('gallery_photos', { approved: false }), 0),
-      safe(db.count('refund_requests', { status: { $in: ['requested', 'approved'] } }), 0),
-      safe(db.count('parcel_claims', { status: 'open' }), 0),
-      safe(db.count('outbox', { status: 'failed' }), 0),
-      safe(db.count('artworks'), 0),
-      safe(db.count('customers'), 0),
-      safe(db.count('newsletter'), 0),
-      safe(db.find('leads', { status: { $nin: ['converted', 'lost'] } }, { follow_up_date: 1 }, 500, { follow_up_date: 1 }), []),
-      safe(db.find('customers', { wallet_balance: { $gt: 0 } }, { created_at: -1 }, 0, { wallet_balance: 1 }), []),
-      safe(db.findOne('offers', { active: true }, { created_at: -1 }), null),
-      safe(db.find('coupons', {}, { created_at: -1 }), [])
-    ]);
-
-    const extra = {
-      pendingPayments, unreadMessages, pendingReviews, pendingGallery, failedEmails,
-      refundWork: refundRequests + parcelClaims,
-      leadsDue: leads.filter((l) => l.follow_up_date && dashboard.dayOnly(l.follow_up_date) && dashboard.dayOnly(l.follow_up_date) <= today).length
-    };
-    const d = dashboard.buildDashboard({ now, orders, ledgerRows, statuses: ORDER_STATUSES, extra });
-
-    // The "shop at a glance" row: things that are not tasks, but you want to know. Each one links to where you change it.
-    const liveCoupons = coupons.filter((c) => c.active && (!c.expires_at || dashboard.dayOnly(c.expires_at) >= today) && (!c.max_uses || (c.used_count || 0) < c.max_uses)).length;
-    const shop = {
-      artworks, customers, subscribers, liveCoupons,
-      walletOwed: Math.round(walletRows.reduce((sum, c) => sum + (parseFloat(c.wallet_balance) || 0), 0) * 100) / 100,
-      offerTitle: offer ? String(offer.title || 'Live offer') : ''
-    };
+    const { d, shop } = await dashboardData.load(new Date(), res.locals.pricingCfg);
     res.render('admin/dashboard', { d, shop });
   }));
 
@@ -179,20 +216,22 @@ module.exports = function registerAdminCoreRoutes(app) {
   }));
 
   // Step-by-step help page for the admin panel
-  app.get('/admin/help', requireAdmin, (req, res) => res.render('admin/help', {}));
+  app.get('/admin/help', requireAdmin, ah(async (req, res) => {
+    let last = '';
+    try { last = await db.getSetting('last_backup_at'); } catch (e) { last = ''; }
+    const st = backup.status(last, Date.now());
+    res.render('admin/help', { lastBackup: st.never ? '' : dashboard.istStamp(last), backupDue: st.due });
+  }));
 
-  // One-click backup of the important business data (JSON). Password hashes are never included.
+  // One-click backup of the important business data (JSON), see services/backup.js. Passwords and sign-in codes are never included.
+  // When every part could be read, the time is written down so the Dashboard knows the backup is fresh (and reminds the owner after a week).
   app.get('/admin/backup', requireAdmin, ah(async (req, res) => {
-    const cols = ['orders','customers','artworks','services','videos','testimonials','messages','newsletter','coupons','offers','faqs','blocks','posts','gallery_photos','instagram_gallery','blocked_dates','awards','timeline_milestones','studio_photos','category_cards','referrals'];
-    const out = { exported_at: new Date().toISOString(), site: res.locals.settings.site_name || '', data: {} };
-    for (const c of cols) {
-      try {
-        out.data[c] = db.normalize(await db.find(c, {}, { created_at: -1 })).map(d => { const x = { ...d }; delete x.password_hash; return x; });
-      } catch (e) { out.data[c] = []; }
-    }
-    out.data.settings = res.locals.settings;
+    const now = Date.now();
+    const out = await backup.build(db, { site: res.locals.settings.site_name || '', settings: res.locals.settings, now });
+    if (!out.problems.length) { try { await db.setSetting('last_backup_at', new Date(now).toISOString()); } catch (e) { console.error('[backup] could not note the time:', e && e.message); } }
+    audit.log(req, 'backup.download', 'backup', 'json', { problems: out.problems.length });
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename=kishor-kanna-arts-backup-' + new Date().toISOString().slice(0, 10) + '.json');
+    res.setHeader('Content-Disposition', 'attachment; filename=kishor-kanna-arts-backup-' + dashboard.istDay(new Date(now)) + '.json');
     res.send(JSON.stringify(out, null, 2));
   }));
 
@@ -213,7 +252,68 @@ module.exports = function registerAdminCoreRoutes(app) {
 
   // ---- Settings ----
   app.get('/admin/settings', requireAdmin, ah(async (req, res) => {
-    res.render('admin/settings', {});
+    const owner = morningSummary.ownerEmail();
+    res.render('admin/settings', {
+      summaryTo: owner ? trackauth.maskEmail(owner) : '',
+      notice: String(req.query.notice || '').slice(0, 300), noticeWarn: req.query.warn === '1',
+      loginCode: await adminCode.overview(req),
+      lcNotice: String(req.query.lc || '').slice(0, 300), lcWarn: req.query.lcwarn === '1'
+    });
+  }));
+
+  // "Send me the summary now": the same e-mail the website sends each morning, sent right away so the owner can see it.
+  app.post('/admin/settings/morning-test', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const r = await morningSummary.sendNow();
+    audit.log(req, 'settings.morning_test', 'setting', 'morning_summary', { ok: r.ok });
+    const go = (msg, warn) => res.redirect('/admin/settings?notice=' + encodeURIComponent(msg) + (warn ? '&warn=1' : ''));
+    if (r.ok) return go('A test summary was sent to ' + trackauth.maskEmail(r.to) + '. Please check your inbox (and the spam folder).');
+    if (r.reason === 'no-address') return go('Your e-mail address is not set up on Render yet (NOTIFY_EMAIL), so there is nowhere to send it.', true);
+    go('The test summary could not be sent: ' + (r.detail || 'please try again') + '.', true);
+  }));
+
+  // ---- Settings: the login code (the on/off switch is kept in its own place, not in the shop settings: see services/admin-code.js) ----
+  // It can only be switched ON by typing back a test code that was e-mailed to NOTIFY_EMAIL, so a wrong address can never lock the owner out.
+  const lcGo = (res, msg, warn) => res.redirect('/admin/settings?lc=' + encodeURIComponent(msg) + (warn ? '&lcwarn=1' : '') + '#login-code');
+  const lcBlocked = () => (adminCode.emergencyOff() ? 'The login code is switched off by the ADMIN_LOGIN_CODE setting on Render, so it cannot be used now.'
+    : (!adminCode.ownerEmail() ? 'Your e-mail address is not set up on Render yet (NOTIFY_EMAIL), so there is nowhere to send the code.' : ''));
+  const TEST_PROBLEM = {
+    none: () => 'There is no test code waiting. Press "Send me a test code" first.',
+    expired: () => 'That test code has run out of time. Please send a new test code.',
+    format: () => 'Please type the 6 digits from the e-mail.',
+    wrong: (r) => 'That code is not correct. You have ' + r.left + (r.left === 1 ? ' try' : ' tries') + ' left.',
+    locked: () => 'Too many wrong codes. Please send a new test code.'
+  };
+
+  app.post('/admin/settings/login-code/send-test', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const blocked = lcBlocked();
+    if (blocked) return lcGo(res, blocked, true);
+    if (await adminCode.isOn()) return lcGo(res, 'The login code is already on.');
+    const r = await adminCode.issue(req, adminCode.TEST, 'test');
+    if (r.wait) return lcGo(res, 'A test code was sent a moment ago. Please check your e-mail, or wait ' + r.wait + ' seconds and ask again.', true);
+    if (r.error) return lcGo(res, 'The test code could not be sent, so the login code stays off. Please check that your e-mail works (Brevo or SMTP on Render), then try again.', true);
+    lcGo(res, 'A test code was sent to ' + trackauth.maskEmail(r.to) + '. Type it below to switch the login code on. (Please look in the spam folder too.)');
+  }));
+
+  app.post('/admin/settings/login-code/on', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const blocked = lcBlocked();
+    if (blocked) return lcGo(res, blocked, true);
+    const r = adminCode.check(req, adminCode.TEST, req.body && req.body.code);
+    if (!r.ok) return lcGo(res, TEST_PROBLEM[r.error](r), true);
+    await adminCode.switchOn(req, res);   // this browser is trusted at the same time, so the owner is not asked again on the spot
+    audit.log(req, 'login_code.on', 'setting', 'login_code', null);
+    lcGo(res, 'The login code is now ON. This browser is trusted for ' + adminCode.TRUST_DAYS + ' days, so you will not be asked here.');
+  }));
+
+  app.post('/admin/settings/login-code/off', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const n = await adminCode.switchOff(res);
+    audit.log(req, 'login_code.off', 'setting', 'login_code', { forgotten: n });
+    lcGo(res, 'The login code is now OFF. Every trusted device was forgotten.');
+  }));
+
+  app.post('/admin/settings/login-code/forget', requireAdmin, csrfCheck, ah(async (req, res) => {
+    const n = await adminCode.forgetAll(res);
+    audit.log(req, 'login_code.forget', 'setting', 'login_code', { forgotten: n });
+    lcGo(res, n ? 'All trusted devices were forgotten. Each one, this browser too, will ask for a code the next time it logs in.' : 'There were no trusted devices to forget.');
   }));
 
   app.post('/admin/settings/save', requireAdmin, memoryUpload.fields([{ name: 'logo', maxCount: 1 }, { name: 'hero_image', maxCount: 1 }, { name: 'about_image', maxCount: 1 }]), csrfCheck, ah(async (req, res) => {
@@ -229,6 +329,8 @@ module.exports = function registerAdminCoreRoutes(app) {
       await db.setSetting('auto_remind_review', req.body.auto_remind_review === 'on' ? 'on' : 'off');
     }
     if (req.body.auto_remind_form === '2') await db.setSetting('auto_remind_quote', req.body.auto_remind_quote === 'on' ? 'on' : 'off');
+    // The morning summary e-mail to the owner is on until unticked (the hidden marker keeps an old open page from switching it off by accident).
+    if (req.body.morning_summary_form === '1') await db.setSetting('morning_summary', req.body.morning_summary === 'on' ? 'on' : 'off');
     const logoFile = req.files && req.files.logo && req.files.logo[0];
     const heroFile = req.files && req.files.hero_image && req.files.hero_image[0];
     const uploadedLogo = await uploadImage(logoFile, 'logo');
