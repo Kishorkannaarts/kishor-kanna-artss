@@ -69,7 +69,7 @@
     <% if (typeof included !== 'undefined' && included) { %>
     <p style="color:var(--muted); font-size:0.9rem;"><strong>Type the price WITH the frame, for 1 person</strong> (for example A4 graphite 1500). The site takes the frame's price off by itself when a customer chooses "Without frame". Frame prices by size are on <a href="/admin/extra-charges">Delivery &amp; Extra Charges</a>.</p>
     <% } %>
-    <p style="color:var(--muted); font-size:0.85rem;">Pricing and Shop / Artworks are linked: a price saved on an artwork (category + size) fills this grid, and a price saved here shows on the shop cards, the order form and the final quote. Type the price in rupees for each size. Leave blank if you don't offer that size. These prices appear on the shop cards and the order form.</p>
+    <p style="color:var(--muted); font-size:0.85rem;">This is the ONLY place a price is set. The shop cards, artwork pages, order form, Prices page, style and gift pages, home page cards, the phone bottom bar and the chat assistant all read this list, so a price you change here changes everywhere at once. Type the price in rupees for each size. Leave blank if you don't offer that size. <a href="/admin/price-check"><strong>Check that every page shows the same price</strong></a></p>
     <form class="admin-form" action="/admin/services/prices" method="POST">
       <div style="overflow-x:auto; margin-bottom:14px;">
         <table>

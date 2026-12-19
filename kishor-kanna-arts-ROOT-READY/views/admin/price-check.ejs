@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Price check | Admin</title><link rel="stylesheet" href="/public/css/admin.css?v=5"><script src="/public/js/admin-theme.js?v=1"></script>
+<style>
+  /* Everything fits a phone screen without sideways scrolling: the table has short headings and small padding, long words wrap. */
+  .pc-item { border:1px solid var(--border); border-left-width:5px; border-radius:10px; padding:12px 14px; margin:0 0 12px; background:var(--panel); overflow-wrap:anywhere; }
+  .pc-item.fix { border-left-color:var(--danger); }
+  .pc-item.check { border-left-color:var(--warn); }
+  .pc-item.note { border-left-color:var(--border); }
+  details.pc-item > summary { cursor:pointer; }
+  .pc-tag { display:inline-block; font-size:.72rem; font-weight:700; letter-spacing:.03em; text-transform:uppercase; padding:2px 8px; border-radius:999px; margin-right:8px; vertical-align:middle; }
+  .pc-item.fix .pc-tag { background:var(--bad-bg); color:var(--bad-badge); border:1px solid var(--bad-line); }
+  .pc-item.check .pc-tag { background:var(--warn-bg); color:var(--warn-ink); border:1px solid var(--warn-line); }
+  .pc-item.note .pc-tag { background:var(--panel-2); color:var(--muted); border:1px solid var(--border); }
+  .pc-item ul { margin:8px 0 0; padding-left:20px; }
+  .pc-item li { margin:2px 0; }
+  .pc-fix { margin:8px 0 0; font-size:.9rem; color:var(--muted); }
+  .pc-go { margin:10px 0 0; }
+  .admin-main .pc-table { display:table; width:100%; }
+  .admin-main .pc-table th, .admin-main .pc-table td { padding:8px 6px; text-align:right; }
+  .admin-main .pc-table th:first-child, .admin-main .pc-table td:first-child { text-align:left; }
+  .admin-main .pc-table th { text-transform:none; letter-spacing:0; font-size:.8rem; }
+  .pc-where { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
+  .pc-text { border-top:1px solid var(--border); padding:8px 0; overflow-wrap:anywhere; }
+  .pc-text:first-child { border-top:0; }
+  .pc-ok { color:var(--success); font-weight:600; }
+  .pc-off { color:var(--warn); font-weight:600; }
+  @media (max-width: 560px) {
+    .admin-main .pc-table th, .admin-main .pc-table td { padding:6px 3px; font-size:.82rem; }
+    .admin-main .pc-table th { font-size:.72rem; }
+  }
+  @media (max-width: 380px) {
+    .admin-main .pc-table th, .admin-main .pc-table td { padding:5px 2px; font-size:.78rem; }
+    .admin-main .pc-table th { font-size:.68rem; }
+  }
+</style></head>
+<body class="admin">
+<div class="admin-shell">
+  <% active = 'price-check' %>
+  <%- include('partials/sidebar') %>
+  <div class="admin-main">
+    <div class="admin-topbar"><h1>Price check</h1></div>
+    <%- include('partials/page-help') %>
+    <%
+      var _m = function (n) { return typeof inr === 'function' ? inr(n) : '₹' + Number(n).toLocaleString('en-IN'); };
+      var _r = result, _g = _r.guide, _c = _r.counts;
+      var _tag = { fix: 'Fix', check: 'Look', note: 'Good to know' };
+      var _many = function (n, one, more) { return n + ' ' + (n === 1 ? one : more); };
+    %>
+
+    <% if (_r.status === 'ok') { %>
+      <div class="alert alert-success" style="margin-bottom:16px;">
+        <strong>Every page shows the same price.</strong>
+        I looked at <%= _many(_r.checked.prices, 'price', 'prices') %> for <%= _many(_r.checked.styles, 'art style', 'art styles') %> and nothing looks wrong.
+      </div>
+    <% } else if (_r.status === 'check') { %>
+      <div class="alert alert-warn" style="margin-bottom:16px;">
+        <strong>The prices agree. <%= _many(_c.check, 'thing is', 'things are') %> worth a look.</strong>
+        Every page reads the one price list, and no price looks wrong. The items below may still be out of date.
+      </div>
+    <% } else { %>
+      <div class="alert alert-error" style="margin-bottom:16px;">
+        <strong><%= _many(_c.fix, 'price needs', 'prices need') %> fixing.</strong>
+        Every page reads the one price list, so fix it once in <a href="/admin/services">Pricing</a> and every page follows.
+      </div>
+    <% } %>
+
+    <% if (_r.problems.length) { %>
+      <% _r.problems.forEach(function (p) { %>
+        <% if (p.level === 'note') { %>
+        <%# "Good to know" is folded away: it is never a problem, so it should not make the page long. %>
+        <details class="pc-item note">
+          <summary><span class="pc-tag"><%= _tag[p.level] %></span><strong><%= p.title %></strong></summary>
+          <% if (p.lines && p.lines.length) { %><ul><% p.lines.forEach(function (ln) { %><li><%= ln %></li><% }) %></ul><% } %>
+          <% if (p.fix) { %><p class="pc-fix"><%= p.fix %></p><% } %>
+          <% if (p.href) { %><p class="pc-go"><a class="btn btn-primary" href="<%= p.href %>"><%= p.go || 'Open' %></a></p><% } %>
+        </details>
+        <% } else { %>
+        <div class="pc-item <%= p.level %>">
+          <span class="pc-tag"><%= _tag[p.level] %></span><strong><%= p.title %></strong>
+          <% if (p.lines && p.lines.length) { %><ul><% p.lines.forEach(function (ln) { %><li><%= ln %></li><% }) %></ul><% } %>
+          <% if (p.fix) { %><p class="pc-fix"><%= p.fix %></p><% } %>
+          <% if (p.href) { %><p class="pc-go"><a class="btn btn-primary" href="<%= p.href %>"><%= p.go || 'Open' %></a></p><% } %>
+        </div>
+        <% } %>
+      <% }) %>
+    <% } %>
+
+    <h2 style="font-size:1.1rem; margin:26px 0 6px;">The price every page shows</h2>
+    <% if (_g.styles.length) { %>
+      <p style="color:var(--muted); font-size:.9rem; margin:0 0 10px;">For 1 person, <%= _g.included ? 'with a frame' : 'without a frame' %>, before delivery. This is the same table as your <a href="/prices">Prices page</a>.</p>
+      <div style="overflow-x:auto;">
+        <table class="pc-table">
+          <tr><th>Art style</th><% _g.sizes.forEach(function (sz) { %><th><%= sz %></th><% }) %></tr>
+          <% _g.styles.forEach(function (st) { %>
+            <tr><td><strong><%= st.name %></strong></td><% st.prices.forEach(function (pr) { %><td><%= pr > 0 ? _m(pr) : '-' %></td><% }) %></tr>
+          <% }) %>
+        </table>
+      </div>
+    <% } else { %>
+      <p style="color:var(--muted);">There are no prices yet. Type them in <a href="/admin/services">Pricing</a>.</p>
+    <% } %>
+    <% if (_g.quoted && _g.quoted.length) { %>
+      <p style="margin:12px 0 0; font-size:.92rem;"><strong>Quotation styles:</strong>
+        <%= _g.quoted.map(function (q) { return q.name + ' from ' + _m(q.from); }).join(', ') %>. The customer is sent a quotation within 24 hours.</p>
+    <% } %>
+
+    <h2 style="font-size:1.1rem; margin:26px 0 6px;">Where this price is used</h2>
+    <p style="color:var(--muted); font-size:.9rem; margin:0;">These all read the table above, so they cannot show another number:
+      the home page style cards ("From"), the <a href="/portfolio">shop</a> and every artwork page, the <a href="/order">order form</a>, the <a href="/prices">Prices page</a>,
+      the art style pages, the gift pages, a customer's wishlist, the phone bottom bar and the chat assistant.</p>
+
+    <% if (_r.texts.length) { %>
+      <details style="margin-top:26px;">
+        <summary style="cursor:pointer; font-weight:600;">Prices typed inside your texts (<%= _r.texts.length %>)</summary>
+        <p style="color:var(--muted); font-size:.9rem; margin:8px 0;">A price written inside a text does not change when you change the price list. <span class="pc-ok">Same</span> means it is in your list today. <span class="pc-off">Look</span> means it is not.</p>
+        <ul class="pc-where">
+          <% _r.texts.forEach(function (t) { %>
+            <li class="pc-text">
+              <strong><%= t.where %></strong><% if (t.label) { %>: <% if (t.href) { %><a href="<%= t.href %>"><%= t.label %></a><% } else { %><%= t.label %><% } %><% } %><br>
+              <% t.amounts.forEach(function (a, i) { %><span class="<%= a.match ? 'pc-ok' : 'pc-off' %>"><%= a.raw %> <%= a.match ? '(same)' : '(look)' %></span><%= i < t.amounts.length - 1 ? ', ' : '' %><% }) %>
+            </li>
+          <% }) %>
+        </ul>
+      </details>
+    <% } %>
+
+    <p style="color:var(--muted); font-size:.85rem; margin-top:26px;">This page only looks. It never changes a price.</p>
+  </div>
+</div>
+</body></html>
