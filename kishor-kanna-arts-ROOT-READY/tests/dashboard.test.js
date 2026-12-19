@@ -241,7 +241,7 @@ test('Dashboard: the "What needs you today" cards show the right numbers, most u
   assert.deepEqual(d.hot.map((c) => c.key + ':' + c.n), [
     'verify:1', 'new:2', 'quotes:1', 'advance:2', 'making:1', 'late:1', 'approval:1', 'balance:2', 'ship:1', 'way:1', 'review:1', 'refunds:1', 'messages:3', 'reviews:2', 'leads:1'
   ]);
-  assert.deepEqual(d.quiet.map((c) => c.key), ['photos', 'emails']);
+  assert.deepEqual(d.quiet.map((c) => c.key), ['vouchers', 'parcels-late', 'photos', 'emails']);
   assert.equal(d.allClear, false);
   assert.equal(d.hot.length + d.quiet.length, d.cards.length);
 });

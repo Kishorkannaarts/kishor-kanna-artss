@@ -243,7 +243,10 @@ test('the routes the shop depends on for money are all covered: checkout, UTR su
     'POST /admin/orders/:id/flow/start-production', 'POST /admin/orders/:id/flow/request-balance',
     'POST /admin/orders/:id/production', 'POST /admin/orders/:id/dispatch-override',
     'POST /admin/orders/cancel', 'POST /admin/payments/refund', 'POST /admin/payment-settings/save',
-    'POST /track-order', 'POST /track-order/confirm', 'POST /track-order/revision'
+    'POST /track-order', 'POST /track-order/confirm', 'POST /track-order/revision', 'POST /track-order/address',
+    // gift vouchers: asking for one, sending the payment reference, using a code, and the owner's buttons
+    'POST /gift-vouchers', 'POST /gift-vouchers/pay/:token', 'POST /gift-vouchers/redeem',
+    'POST /admin/vouchers/switch', 'POST /admin/vouchers/:id/paid', 'POST /admin/vouchers/:id/resend', 'POST /admin/vouchers/:id/not-received', 'POST /admin/vouchers/:id/void'
   ].forEach((p) => assert.ok(paths.includes(p), p + ' is registered and checked'));
 });
 

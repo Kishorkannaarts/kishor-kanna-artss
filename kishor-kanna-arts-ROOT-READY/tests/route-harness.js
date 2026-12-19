@@ -61,15 +61,25 @@ function boot(routeFiles) {
     const req = {
       method, path, originalUrl: path, get: (h) => ({ host: 'shop.test' }[String(h).toLowerCase()]), protocol: 'https', params, query, file, files, headers: Object.assign({}, headers), ip: '1.1.1.1',
       body: token ? Object.assign({ _csrf: token }, body) : Object.assign({}, body),
-      session: Object.assign({ csrfToken: 'tok' }, session)
+      session: null
     };
-    const out = { rendered: null, redirected: null, status: 200, sent: null, json: null, headers: {} };   // headers: what the route put on the response
+    // The browser's session. Like the real one it can be started afresh (regenerate: what the admin login does the moment it succeeds,
+    // so a session id seen before logging in is useless afterwards) or ended (destroy). Both are invisible when a test lists the session's contents.
+    const makeSession = (data) => {
+      const s = Object.assign({}, data);
+      Object.defineProperty(s, 'regenerate', { enumerable: false, value(cb) { out.regenerated += 1; req.session = makeSession({}); cb(); } });
+      Object.defineProperty(s, 'destroy', { enumerable: false, value(cb) { out.destroyed += 1; req.session = null; if (cb) cb(); } });
+      return s;
+    };
+    const out = { rendered: null, redirected: null, status: 200, sent: null, json: null, headers: {}, cookies: {}, clearedCookies: [], regenerated: 0, destroyed: 0 };   // headers / cookies: what the route put on the response
+    req.session = makeSession(Object.assign({ csrfToken: 'tok' }, session));
     const res = {
       locals: Object.assign({ siteUrl: 'https://shop.test', pricingCfg: pricing.normalizeConfig({}), settings: new Proxy({ site_name: 'KKA' }, { get: (t, k) => (k in t ? t[k] : 'Hello {name} {order_code}') }) }, locals),
-      render(v, d) { out.rendered = { view: v, data: d }; return res; }, redirect(a, b) { out.redirected = typeof a === 'number' ? b : a; return res; },
+      render(v, d) { out.rendered = { view: v, data: d }; return res; }, redirect(a, b) { out.redirected = typeof a === 'number' ? b : a; out.redirectStatus = typeof a === 'number' ? a : 302; return res; },
       status(s) { out.status = s; return res; }, send(t) { out.sent = t; return res; }, json(o) { out.json = o; return res; },
       set(a, b) { if (a && typeof a === 'object') Object.keys(a).forEach((k) => { out.headers[k.toLowerCase()] = a[k]; }); else if (a) out.headers[String(a).toLowerCase()] = b; return res; },
-      setHeader() { return res; }, type() { return res; }, cookie() { return res; }
+      setHeader(a, b) { if (a) out.headers[String(a).toLowerCase()] = b; return res; }, type() { return res; },
+      cookie(name, value, options) { out.cookies[name] = { value, options: options || {} }; return res; }, clearCookie(name, options) { out.clearedCookies.push(name); delete out.cookies[name]; return res; }
     };
     for (const handler of [csrf.ensureToken, csrf.guard].concat(chain)) {
       let nexted = false;

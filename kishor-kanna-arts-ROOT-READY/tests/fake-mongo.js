@@ -51,6 +51,7 @@ function createFakeMongo() {
       if (k === '$and') return want.every((f) => matches(doc, f));
       if (k === '$expr') return truthy(evalExpr(doc, want));
       const have = k.includes('.') ? k.split('.').reduce((o, part) => (o == null ? undefined : o[part]), doc) : doc[k];   // a dotted place such as 'quote.reminded_at'
+      if (want instanceof RegExp) return (Array.isArray(have) ? have : [have]).some((x) => typeof x === 'string' && new RegExp(want.source, want.flags.replace('g', '')).test(x));   // a search pattern, as MongoDB reads it
       if (want && typeof want === 'object' && !(want instanceof OID) && !Array.isArray(want)) {
         return Object.keys(want).every((op) => {
           const v = want[op];

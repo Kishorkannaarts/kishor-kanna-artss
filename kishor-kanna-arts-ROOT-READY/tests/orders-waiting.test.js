@@ -65,7 +65,8 @@ const page = (query) => call('GET /admin/orders', { session: ADMIN, query: query
 const byId = (r, id) => r.rendered.data.orders.find((o) => String(o.id) === id);
 
 test('each card gets the days waiting and the WhatsApp message only when it is true', async () => {
-  seed([row('o1', { artwork_sent_at: ago(3) }), row('o2', { artwork_sent_at: ago(0.1) }), row('o3', { customer_confirmed: true, status: 'Customer Confirmed' }),
+  // o2 was sent "just now" (ago(0)). It used to be 2.4 hours ago, which is the day before in India during the first hours after midnight there.
+  seed([row('o1', { artwork_sent_at: ago(3) }), row('o2', { artwork_sent_at: ago(0) }), row('o3', { customer_confirmed: true, status: 'Customer Confirmed' }),
     row('o4', { revision_pending: true }), row('o5', { phone: '' }), row('o6', { final_artwork_image: '', status: 'Completed' }), row('o7', { status: 'In Progress', final_artwork_image: undefined, artwork_sent_at: undefined })]);
   const r = await page();
   assert.equal(r.rendered.view, 'admin/orders');

@@ -192,7 +192,7 @@ test('the button is on the Orders card, opens WhatsApp in a new tab, and has no 
 });
 
 test('the route asks the one helper with the shop name; the helper only writes a chat link', () => {
-  assert.match(read('routes/admin/orders.js'), /_waShip: shippingShare\.share\(o, res\.locals\.settings\.site_name\)/);
+  assert.match(read('routes/admin/orders.js'), /_waShip: shippingShare\.share\(o, res\.locals\.settings\.site_name, arrivalText\(res\.locals\.pricingCfg, o, arrival\.shippedAtMs\(o\)\)\)/);
   const svc = read('services/shipping-share.js');
   assert.match(svc, /require\('\.\.\/whatsapp'\)/);
   assert.equal(/fetch\(|sendMail|sendTemplate|sendEvent|notifier|require\('\.\.\/db'\)|updateOne|insertOne|\$set/.test(svc), false, 'it sends and saves nothing');

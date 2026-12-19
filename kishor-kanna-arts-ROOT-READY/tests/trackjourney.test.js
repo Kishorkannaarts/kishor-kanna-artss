@@ -386,7 +386,7 @@ test('both templates have balanced EJS tags', () => {
 });
 
 test('the tracking route builds the journey and survives a failure', () => {
-  assert.match(routes, /require\('\.\.\/services\/journey'\)\.buildJourney\(order, \{ chosen \}\)/);
+  assert.match(routes, /require\('\.\.\/services\/journey'\)\.buildJourney\(order, \{ chosen, deliveryRange \}\)/);
   assert.match(routes, /catch \(e\) \{ console\.error\('\[track-order\] journey failed:'/);
   assert.match(routes, /res\.render\('track-order', Object\.assign\(\{\s*paySum, journey,/);
 });

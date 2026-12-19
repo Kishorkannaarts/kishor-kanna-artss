@@ -134,7 +134,7 @@ test('a form value that is a search rule instead of text cannot be used to read 
   ];
   for (const body of tricks) assert.ok(notFound(await track(body)), 'refused: ' + JSON.stringify(body));
   // the same on every other route that takes an order code + phone
-  for (const key of ['POST /track-order/otp/send', 'POST /track-order/otp/verify', 'POST /track-order/confirm', 'POST /track-order/revision']) {
+  for (const key of ['POST /track-order/otp/send', 'POST /track-order/otp/verify', 'POST /track-order/confirm', 'POST /track-order/revision', 'POST /track-order/address']) {
     const r = await call(key, { body: { order_code: { $gt: '' }, phone: { $gt: '' }, otp: '000000', revision_message: 'x' } });
     assert.ok(notFound(r), key + ' finds nothing');
   }
@@ -143,7 +143,7 @@ test('a form value that is a search rule instead of text cannot be used to read 
 });
 
 test('the lookups are rate limited', () => {
-  for (const key of ['POST /track-order', 'POST /track-order/otp/send', 'POST /track-order/otp/verify', 'POST /track-order/confirm', 'POST /track-order/revision']) {
+  for (const key of ['POST /track-order', 'POST /track-order/otp/send', 'POST /track-order/otp/verify', 'POST /track-order/confirm', 'POST /track-order/revision', 'POST /track-order/address']) {
     assert.ok(H.routes[key].includes(limiters.trackLimiter), key + ' has the lookup limiter');
   }
   assert.ok(H.routes['POST /order'].includes(limiters.uploadLimiter), 'placing an order has the upload limiter');
