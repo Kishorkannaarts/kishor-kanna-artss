@@ -45,6 +45,8 @@
           <%- include('partials/track-journey', { journey: journey }) %>
         <% } %>
 
+        <%- include('partials/reorder-card', { reorder: (typeof reorder !== 'undefined' ? reorder : null) }) %>
+
         <div class="card track-card reveal" id="order-details" style="margin-top:20px; scroll-margin-top: calc(var(--header-h, 76px) + 12px);">
           <div class="card-body">
             <% if (hasJourney) { %>
@@ -88,6 +90,8 @@
               <% if (order.city) { %><p><strong>Delivering to:</strong> <%= [order.city, order.state, order.country].filter(Boolean).join(', ') %></p><% } %>
               <% if (order.notes) { %><p><strong>Notes:</strong> <%= order.notes %></p><% } %>
             </div>
+
+            <%- include('partials/address-fix') %>
 
             <% if (order.flow_status) { %>
               <div class="track-payment-box <%= ['Fully Paid','Packing','Shipped','Delivered'].indexOf(order.flow_status) !== -1 ? 'paid' : 'pending' %>">

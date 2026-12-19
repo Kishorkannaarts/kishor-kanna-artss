@@ -1,0 +1,98 @@
+<% pageTitle = 'Gift Vouchers' %>
+<% pageDescription = 'Give the gift of handmade art. Choose an amount, pay by UPI, and we e-mail a voucher code that turns into wallet credit for any artwork.' %>
+<%- include('partials/header') %>
+<%
+  var _t = (typeof typed !== 'undefined' && typed) ? typed : {};
+  var _pick = _t.amount || '1000';
+  var _isPreset = presets.map(String).indexOf(String(_pick)) !== -1;
+  if (!_isPreset && _pick !== 'other') _pick = '1000';
+  var _inr = function (n) { return '₹' + Number(n).toLocaleString('en-IN'); };
+%>
+<style>
+  .gv-wrap { max-width: 720px; margin: 0 auto; }
+  .gv-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0 0 18px; padding: 0; list-style: none; counter-reset: gv; }
+  .gv-steps li { counter-increment: gv; display: flex; gap: 10px; align-items: flex-start; font-size: .92rem; line-height: 1.4; color: var(--text-secondary, #6F6B64); }
+  .gv-steps li::before { content: counter(gv); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--gold, #c99a3a); color: #fff; font-weight: 700; font-size: .8rem; display: inline-flex; align-items: center; justify-content: center; }
+  .gv-card { border: 1px solid var(--border-color, rgba(127,127,127,.35)); border-radius: 14px; padding: 16px 18px; background: var(--bg-secondary, transparent); }
+  .gv-card h2 { margin: 0 0 10px; font-size: 1.05rem; }
+  .gv-pills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }
+  .gv-pill { position: relative; }
+  .gv-pill input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .gv-pill span { display: block; text-align: center; padding: 11px 6px; border: 1.5px solid var(--border-strong, rgba(127,127,127,.5)); border-radius: 10px; font-weight: 700; color: var(--text-primary, inherit); background: var(--bg-primary, transparent); }
+  .gv-pill input:checked + span { border-color: var(--gold, #c99a3a); box-shadow: 0 0 0 2px var(--gold, #c99a3a) inset; }
+  .gv-pill input:focus-visible + span { outline: 2px solid var(--gold, #c99a3a); outline-offset: 2px; }
+  .gv-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 14px; }
+  .gv-card .form-group { margin-bottom: 12px; }
+  .gv-card label { display: block; font-size: .88rem; margin-bottom: 4px; color: var(--text-secondary, inherit); }
+  .gv-card input[type="text"], .gv-card input[type="email"], .gv-card input[type="tel"], .gv-card input[type="number"], .gv-card textarea { width: 100%; box-sizing: border-box; }
+  .gv-card .gv-check { display: flex; gap: 8px; align-items: flex-start; font-weight: normal; cursor: pointer; }
+  .gv-card .gv-check input { width: auto; margin-top: 3px; }
+  .gv-small { display: block; margin-top: 4px; font-size: .84rem; color: var(--text-secondary, inherit); }
+  .gv-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .gv-error { border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; font-size: .92rem; line-height: 1.5; background: #fdecea; border: 1px solid #f3b8b1; color: #8a1f14; }
+  [data-theme="dark"] .gv-error { background: #3a1d1a; border-color: #7a3a33; color: #f3c3bd; }
+  @media (min-width: 560px) { .gv-pills { grid-template-columns: repeat(5, minmax(0, 1fr)); } .gv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gv-grid .gv-wide { grid-column: 1 / -1; } .gv-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+</style>
+<section class="section">
+  <div class="container gv-wrap">
+    <h1 class="section-title reveal">Gift Vouchers</h1>
+    <p class="sub reveal">Give the gift of handmade art. They choose the artwork they love. Valid for <%= Math.round(validDays / 30.4) %> months.</p>
+
+    <ol class="gv-steps reveal">
+      <li>Choose an amount and pay by UPI.</li>
+      <li>We check the payment and e-mail you the voucher code.</li>
+      <li>Whoever has the code adds it to their wallet and spends it on any artwork.</li>
+    </ol>
+
+    <% if (typeof error !== 'undefined' && error) { %><div class="gv-error" role="alert"><%= error %></div><% } %>
+
+    <form class="gv-card reveal" method="POST" action="/gift-vouchers" id="giftVoucherForm">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="gv-trap" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+
+      <h2>1. Choose an amount</h2>
+      <div class="gv-pills">
+        <% presets.forEach(function (n) { %>
+          <label class="gv-pill"><input type="radio" name="amount" value="<%= n %>"<%= String(_pick) === String(n) ? ' checked' : '' %>><span><%= _inr(n) %></span></label>
+        <% }) %>
+        <label class="gv-pill"><input type="radio" name="amount" value="other" id="gvOther"<%= _pick === 'other' ? ' checked' : '' %>><span>Other</span></label>
+      </div>
+      <div class="form-group">
+        <label for="gvCustom">Other amount (<%= _inr(min) %> to <%= _inr(max) %>)</label>
+        <input type="text" inputmode="numeric" id="gvCustom" name="custom_amount" maxlength="7" placeholder="e.g. 3500" value="<%= _t.custom_amount || '' %>" autocomplete="off">
+      </div>
+
+      <h2>2. Your details</h2>
+      <div class="gv-grid">
+        <div class="form-group"><label for="gvName">Your name</label><input type="text" id="gvName" name="buyer_name" maxlength="80" required value="<%= _t.buyer_name || '' %>" autocomplete="name"></div>
+        <div class="form-group"><label for="gvPhone">Your phone number</label><input type="tel" id="gvPhone" name="buyer_phone" maxlength="30" required value="<%= _t.buyer_phone || '' %>" autocomplete="tel"></div>
+        <div class="form-group gv-wide"><label for="gvEmail">Your e-mail (we send the voucher here)</label><input type="email" id="gvEmail" name="buyer_email" maxlength="120" required value="<%= _t.buyer_email || '' %>" autocomplete="email"></div>
+      </div>
+
+      <h2>3. Who is it for? <small style="font-weight:normal;">(optional)</small></h2>
+      <div class="gv-grid">
+        <div class="form-group"><label for="gvTo">Their name</label><input type="text" id="gvTo" name="recipient_name" maxlength="80" value="<%= _t.recipient_name || '' %>"></div>
+        <div class="form-group"><label for="gvToMail">Their e-mail</label><input type="email" id="gvToMail" name="recipient_email" maxlength="120" value="<%= _t.recipient_email || '' %>"></div>
+        <div class="form-group gv-wide">
+          <label class="gv-check"><input type="checkbox" name="send_to_recipient" value="1"<%= _t.send_to_recipient === '1' ? ' checked' : '' %>><span>Also e-mail the voucher to them, with my message</span></label>
+        </div>
+        <div class="form-group gv-wide">
+          <label for="gvMsg">Your message (we put it on the voucher)</label>
+          <textarea id="gvMsg" name="message" rows="2" maxlength="<%= messageMax %>" placeholder="e.g. Happy birthday! Choose something you love."><%= _t.message || '' %></textarea>
+        </div>
+      </div>
+
+      <button class="btn btn-gold" type="submit" style="width:100%;">Continue to payment →</button>
+      <small class="gv-small">You pay on the next page. The voucher code is sent only after we have checked the payment. Wallet credit pays for the artwork; any delivery charge is paid separately.</small>
+    </form>
+
+    <p class="sub" style="margin-top:16px;">Already have a voucher code? <a href="/gift-vouchers/redeem">Use it here</a>.</p>
+  </div>
+</section>
+<script>
+  (function () {
+    var box = document.getElementById('gvCustom'), other = document.getElementById('gvOther');
+    if (box && other) box.addEventListener('input', function () { if (box.value) other.checked = true; });
+  })();
+</script>
+<%- include('partials/footer') %>

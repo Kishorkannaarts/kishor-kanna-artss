@@ -91,7 +91,7 @@
         </div>
         <% } %>
 
-        <p class="sub" style="margin:10px 0 -4px;">🌍 Delivered worldwide — the delivery charge for your country is shown at checkout · <%= isOriginal ? 'ready-made original, shipped securely.' : "you'll choose your photo on the next step." %></p>
+        <%- include('partials/delivery-line', { deliveryTimes: (typeof deliveryTimes !== 'undefined' ? deliveryTimes : []), isOriginal: isOriginal }) %>
 
         <%
           // Real dimensions in cm for the wall preview (standard sizes, or "30x40 cm" / "12x16 in" style text).

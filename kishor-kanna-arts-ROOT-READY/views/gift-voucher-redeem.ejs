@@ -1,0 +1,47 @@
+<% pageTitle = 'Use a Gift Voucher' %>
+<%- include('partials/header') %>
+<%
+  var _inr = function (n) { return '₹' + Number(n).toLocaleString('en-IN'); };
+%>
+<style>
+  .gvr-wrap { max-width: 560px; margin: 0 auto; }
+  /* The site cuts every paragraph that sits straight inside a card to two lines (.card-body > p). Here the sentences must show in full. */
+  .gvr-wrap .card-body > p { display: block; -webkit-line-clamp: unset; overflow: visible; }
+  .gvr-msg { border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; font-size: .95rem; line-height: 1.5; }
+  .gvr-msg.err { background: #fdecea; border: 1px solid #f3b8b1; color: #8a1f14; }
+  .gvr-msg.ok { background: #e8f6ec; border: 1px solid #b4dcc0; color: #17572a; }
+  [data-theme="dark"] .gvr-msg.err { background: #3a1d1a; border-color: #7a3a33; color: #f3c3bd; }
+  [data-theme="dark"] .gvr-msg.ok { background: #16301f; border-color: #2f6b44; color: #bfe6cb; }
+  .gvr-form input[type="text"] { width: 100%; box-sizing: border-box; text-transform: uppercase; letter-spacing: .06em; }
+  .gvr-form .form-group { margin-bottom: 12px; }
+</style>
+<section class="section">
+  <div class="container gvr-wrap">
+    <h1 class="section-title reveal">Use a Gift Voucher</h1>
+
+    <% if (error) { %><div class="gvr-msg err" role="alert"><%= error %></div><% } %>
+
+    <% if (success) { %>
+      <div class="gvr-msg ok" role="status">
+        <b>✓ <%= _inr(amount) %> was added to your wallet.</b>
+        <% if (balance !== null && balance !== undefined) { %><br>Your wallet balance is now <b><%= _inr(balance) %></b>.<% } %>
+        <br>When you order, tick "Use my wallet balance" at checkout. Wallet credit pays for the artwork; any delivery charge is paid separately.
+      </div>
+      <p><a class="btn btn-gold" href="/order">Order now</a> <a class="btn btn-outline" href="/portfolio">See the artworks</a></p>
+    <% } else { %>
+      <div class="card track-card reveal"><div class="card-body">
+        <p style="margin-top:0;">Type the code from your gift voucher. The amount is added to your wallet, and you can spend it on any artwork.</p>
+        <form class="gvr-form" method="POST" action="/gift-vouchers/redeem" autocomplete="off">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="form-group">
+            <label for="gvCode">Voucher code</label>
+            <input type="text" id="gvCode" name="code" maxlength="40" required placeholder="GV-XXXX-XXXX-XXXX" value="<%= typedCode %>" autocapitalize="characters" spellcheck="false">
+          </div>
+          <button class="btn btn-gold" type="submit" style="width:100%;">Add to my wallet</button>
+        </form>
+      </div></div>
+      <p class="sub" style="margin-top:16px;">Want to give a voucher to someone? <a href="/gift-vouchers">Buy a gift voucher</a>.</p>
+    <% } %>
+  </div>
+</section>
+<%- include('partials/footer') %>
