@@ -51,7 +51,7 @@ require('../routes/admin/core')({ locals: {}, get: (p, ...h) => { adminCore['GET
 async function run(key, { body = {}, query = {}, params = {}, file, session = {}, table = routes } = {}) {
   const out = { rendered: null, redirected: null, status: null, sent: null, json: null, passedOn: false };
   const res = {
-    locals: { settings: { site_name: 'Kishor Kanna Arts', whatsapp_number: '+91 99999 11111' }, siteUrl: 'https://shop.test' },
+    locals: { settings: { site_name: 'Kishor Kanna Arts', whatsapp_number: '+91 99999 11111', courses_enabled: 'on' }, siteUrl: 'https://shop.test' },   // these tests are about a LIVE Academy (switch ON); tests/academy-switch.test.js covers OFF
     render(view, data) { out.rendered = { view, data }; return res; },
     redirect(a, b) { if (typeof a === 'number') { out.status = a; out.redirected = b; } else { out.redirected = a; } return res; },
     status(c) { out.status = c; return res; },

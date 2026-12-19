@@ -249,7 +249,7 @@ test('the Settings page markup for the two switches is well-formed (each box is 
     const re = new RegExp('<input type="checkbox"[^\\n]*name="' + n + '" <%= settings\\.' + n + " !== 'off' \\? 'checked' : '' %>><span>[^<]+</span></label>");
     assert.match(v, re, n);
   });
-  assert.match(v, /name="courses_enabled" <%= settings\.courses_enabled === 'on' \? 'checked' : '' %>><span>Show "Courses" in the main menu<\/span><\/label>/);
+  assert.match(v, /name="courses_enabled" <%= settings\.courses_enabled === 'on' \? 'checked' : '' %>><span>Academy is ON: show Courses and Workshops on my website<\/span><\/label>/);
   // EJS drops a stray "%>" silently, so tags must strictly alternate
   const re = /(<%%|%%>|<%=|<%-|<%_|<%#|<%|%>|-%>|_%>)/g; let m, open = false; const bad = [];
   while ((m = re.exec(v))) { const t = m[0]; if (t === '<%%' || t === '%%>') continue; if (/^<%[=\-_#]?$/.test(t)) { if (open) bad.push(t); open = true; } else { if (!open) bad.push(t); open = false; } }

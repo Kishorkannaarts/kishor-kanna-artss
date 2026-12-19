@@ -111,11 +111,13 @@ test('an address that has unsubscribed is not saved at all', async () => {
 });
 
 test('typing a stranger\'s address again and again does not earn it another reminder inside 14 days; after 14 days it can', async () => {
-  reset([row({ reminder_sent: true, last_reminder_at: ago(2 * DAY), updated_at: ago(2 * DAY) })]);
+  // The save route asks the real clock how old the last reminder is, so these two times come from the real clock too (NOW is a fixed moment in the past).
+  const realAgo = (ms) => new Date(Date.now() - ms).toISOString();
+  reset([row({ reminder_sent: true, last_reminder_at: realAgo(2 * DAY), updated_at: realAgo(2 * DAY) })]);
   await save({ name: 'Someone else' });
   assert.equal(progress()[0].reminder_sent, true, 'still inside its 14 days: stays "sent"');
   assert.equal(progress()[0].name, 'Someone else');
-  reset([row({ reminder_sent: true, last_reminder_at: ago(20 * DAY), updated_at: ago(20 * DAY) })]);
+  reset([row({ reminder_sent: true, last_reminder_at: realAgo(20 * DAY), updated_at: realAgo(20 * DAY) })]);
   await save({});
   assert.equal(progress()[0].reminder_sent, false, 'after 14 days a new reminder is possible');
 });

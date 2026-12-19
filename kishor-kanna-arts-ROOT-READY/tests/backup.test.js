@@ -194,7 +194,8 @@ test('the reminder is a note, not a to-do: a shop with nothing waiting still sho
 
 test('the Dashboard page loads the time of the last backup and shows the reminder', async () => {
   world();
-  mongo.settings({ site_name: 'KKA', last_backup_at: ago(10) });
+  // The page asks the real clock "how many days ago?", so the saved time is worked out from the real clock too (NOW is a fixed moment in the past).
+  mongo.settings({ site_name: 'KKA', last_backup_at: new Date(Date.now() - 10 * DAY - 3600000).toISOString() });
   let r = await call('GET /admin/dashboard', { session: ADMIN });
   assert.equal(r.rendered.data.d.backup.due, true); assert.equal(r.rendered.data.d.backup.days, 10);
   mongo.settings({ site_name: 'KKA', last_backup_at: new Date().toISOString() });
