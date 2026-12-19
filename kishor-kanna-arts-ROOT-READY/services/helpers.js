@@ -107,12 +107,11 @@ function legacyPriceKey(size) {
   return null;
 }
 
+// The price in the price list for one art style and size, as plain digits ('2500'), or '' when there is none. It is read by the very function the order form
+// and the server use (public/js/pricing-core.js), so a page using this can never show a different number from the order form.
 function priceForSize(service, size) {
-  if (!service) return '';
-  if (service.prices && service.prices[size]) return service.prices[size];
-  const lk = legacyPriceKey(size);
-  if (lk && service[lk]) return service[lk];
-  return '';
+  const n = Math.round(require('../public/js/pricing-core').servicePrice(service, size));
+  return n > 0 ? String(n) : '';
 }
 
 // ---- Add-on pricing ----
@@ -173,7 +172,9 @@ async function getPricedCommission(artworkId) {
   if (!artworkId || !/^[a-f0-9]{24}$/i.test(String(artworkId))) return null;
   const artwork = db.normalize(await db.findById('artworks', artworkId));
   if (!artwork) return null;
-  return artwork;
+  // Its price is the price list's price for its style and size (withGridPrices): an old ready-made original may still carry a one-off price typed years ago,
+  // and that must never reach the order form.
+  return withGridPrices(artwork, await getAllServices());
 }
 
 // One price list only: commission prices come from the Pricing grid (art type x size). An artwork never
@@ -194,7 +195,7 @@ function withGridPrices(artworks, services, opts) {
     if (!a) return a;
     if (a.artwork_mode === 'original' && keep) return a;
     let n = 0;
-    try { n = parseFloat(String(pricing.core.servicePrice(pricing.core.findService(services || [], a.category), a.size) || '').replace(/[^0-9.]/g, '')); } catch (e) { n = 0; }
+    try { n = Math.round(pricing.core.servicePrice(pricing.core.findService(services || [], a.category), a.size)) || 0; } catch (e) { n = 0; }   // rounded the way the Prices page and the order form round a price
     const out = Object.assign({}, a, { price: n > 0 ? String(n) : '' });
     if (a.artwork_mode === 'original') {
       out.artwork_mode = 'commission';

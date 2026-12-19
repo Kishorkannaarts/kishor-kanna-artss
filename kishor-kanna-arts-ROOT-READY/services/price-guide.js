@@ -29,6 +29,29 @@ function unique(list) {
 // added on top). 0 = no price set yet. The order form shows the same number next to each size.
 const artPrice = (services, artType, size) => Math.round(core.servicePrice(core.findService(services, artType), size));
 
+// "From": the cheapest price of ONE art style, worked out one way for every page that says "from" (the home cards, the phone bottom bar, the style
+// page, the gift pages, the chat assistant). It is the cheapest size that has a price in the price list; a style that is quoted instead of priced
+// (Acrylic, Canvas) has no size price, so its own "from" price is used. { from: 0 } = nothing to show. Nothing typed by hand is ever used.
+function styleFrom(service, sizes) {
+  const priced = unique(sizes).map((size) => Math.round(core.servicePrice(service, size))).filter((p) => p > 0);
+  if (priced.length) return { from: Math.min.apply(null, priced), quote: false };
+  const quote = core.fromPrice(service);
+  return quote > 0 ? { from: quote, quote: true } : { from: 0, quote: false };
+}
+
+// styleFrom for every art style: { byStyle: { 'blood art': { from, quote } }, overall: the cheapest of all (0 = none) }.
+// A style is found by its name with capital letters and stray spaces ignored, the same way the order form finds it.
+function fromPrices({ artTypes, services, sizes }) {
+  const byStyle = {};
+  let overall = 0;
+  unique(artTypes).forEach((name) => {
+    const f = styleFrom(core.findService(services, name), sizes);
+    byStyle[name.trim().toLowerCase()] = f;
+    if (f.from > 0 && (!overall || f.from < overall)) overall = f.from;
+  });
+  return { byStyle, overall };
+}
+
 // A delivery group's time in words, added to its row only when the owner has set one (a group without one looks exactly as before).
 const withDays = (row, group) => { const days = pricing.daysText(group.minDays, group.maxDays); return days ? Object.assign(row, { days }) : row; };
 
@@ -93,4 +116,4 @@ function build({ artTypes, services, sizes, cfg }, slugify) {
   };
 }
 
-module.exports = { PEOPLE, build };
+module.exports = { PEOPLE, build, styleFrom, fromPrices };
