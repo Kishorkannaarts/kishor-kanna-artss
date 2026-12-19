@@ -26,26 +26,29 @@ function details(order) {
   return { courier: clean(order.courier_name, 60), number: clean(order.tracking_number, 80), link: webUrl(order.tracking_url) };
 }
 
-function messageText(order, siteName) {
+// expected: the arrival date range from services/arrival.js (for example "23\u201327 Dec"), or nothing. It is written only when it is given.
+function messageText(order, siteName, expected) {
   const first = clean(order.name, 200).split(' ')[0] || 'there';
   const shop = clean(siteName, 80) || 'Kishor Kanna Arts';
   const d = details(order);
   const parts = ['Hi ' + first + ', your artwork for order ' + order.order_code + ' is on its way!'];
   if (d.courier) parts.push('Courier: ' + d.courier + '.');
   if (d.number) parts.push('Tracking number: ' + d.number + '.');
+  const arrives = clean(expected, 40);
+  if (arrives) parts.push('Expected to arrive about ' + arrives + '.');
   parts.push('To follow your parcel, open the ' + shop + ' website, tap Track Order, and enter that Order ID with your phone number. - ' + shop);
   return parts.join(' ');
 }
 
 // Returns { url, text } or null.
-function share(order, siteName) {
+function share(order, siteName, expected) {
   try {
     if (!isShipped(order)) return null;
     const d = details(order);
     if (!d.number && !d.link) return null;
     const e164 = toE164(order.phone);
     if (!e164) return null;
-    const text = messageText(order, siteName);
+    const text = messageText(order, siteName, expected);
     return { url: 'https://wa.me/' + e164.replace(/\D/g, '') + '?text=' + encodeURIComponent(text), text };
   } catch (e) {
     return null;

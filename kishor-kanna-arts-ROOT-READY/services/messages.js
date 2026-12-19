@@ -2,6 +2,8 @@
 // parameters. Pure and dependency-free (unit-testable). WhatsApp business-initiated messages MUST use templates
 // approved by Meta; template names and the order of their {{n}} placeholders are documented in WHATSAPP_TEMPLATES.md.
 
+const couriers = require('./couriers');   // pure: the courier's own tracking page when the owner typed no link
+
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const inr = (minor) => '₹' + (Math.round(minor || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // WhatsApp rejects empty parameters, newlines and tabs inside a parameter.
@@ -18,6 +20,8 @@ function layout(title, bodyHtml, siteName) {
     `<p style="margin-top:24px;color:#666;font-size:13px;">${esc(siteName || 'Kishor Kanna Arts')}</p></div>`;
 }
 const row = (k, v) => `<tr><td style="padding:4px 12px 4px 0;color:#555;">${esc(k)}</td><td style="padding:4px 0;"><b>${esc(v)}</b></td></tr>`;
+// "Track on DTDC" for a courier we know, when no tracking link was typed; '' otherwise.
+const courierButton = (c) => { const a = couriers.trackingLink(c.courier, c.trackingNumber); return a ? button(a.url, 'Track on ' + a.name) : ''; };
 const button = (href, label) => `<p><a href="${esc(href)}" style="background:#b8860b;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block;">${esc(label)}</a></p>`;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -169,8 +173,8 @@ function buildMessage(event, ctx) {
     case 'shipped':
       return {
         email: { subject: `Your order ${code} has been shipped`, html: layout('Your order is on its way',
-          hello + `<p>Your order <b>${esc(code)}</b> has been shipped.</p><table style="border-collapse:collapse;">${row('Courier', c.courier || '-')}${row('Tracking number', c.trackingNumber || '-')}</table>` +
-          (c.trackingUrl ? button(c.trackingUrl, 'Track the parcel') : '') + button(c.trackUrl, 'Order status'), site) },
+          hello + `<p>Your order <b>${esc(code)}</b> has been shipped.</p><table style="border-collapse:collapse;">${row('Courier', c.courier || '-')}${row('Tracking number', c.trackingNumber || '-')}${c.expectedArrival ? row('Expected arrival', 'About ' + c.expectedArrival) : ''}</table>` +
+          (c.trackingUrl ? button(c.trackingUrl, 'Track the parcel') : courierButton(c)) + button(c.trackUrl, 'Order status'), site) },
         whatsapp: { template: 'kka_tracking', params: [wa(name), wa(code), wa(c.courier, 'Courier'), wa(c.trackingNumber || c.trackingUrl)] }
       };
     case 'delivered':

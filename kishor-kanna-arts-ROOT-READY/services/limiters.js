@@ -37,7 +37,17 @@ const uploadLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 15, standardHea
 const progressLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false, message: { saved: false } });
 const contactLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, message: 'Too many submissions. Please try again later.' });
 
+// The e-mailed login code (typing it, asking for a new one). Each wrong code is also counted on its own: 5 wrong tries and that code is gone.
+const adminCodeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: 'Too many tries. Please wait 15 minutes and try again.' });
+
+// Gift vouchers: asking for one and typing the payment reference (a real buyer does each a few times), and typing a code to use it.
+const voucherLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 12, standardHeaders: true, legacyHeaders: false, message: 'Too many gift voucher requests. Please try again in an hour.' });
+const redeemLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, message: 'Too many tries. Please wait 15 minutes and try again.' });
+
 module.exports = {
+  adminCodeLimiter,
+  voucherLimiter,
+  redeemLimiter,
   trackLimiter,
   uploadLimiter,
   contactLimiter,

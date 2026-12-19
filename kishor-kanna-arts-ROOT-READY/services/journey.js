@@ -8,6 +8,8 @@
 // "Packing" or "Shipped", so those orders showed "0% complete". Reading the workflow state fixes that.
 const wf = require('./workflow');
 const reviewLink = require('./review-link');
+const arrival = require('./arrival');
+const couriers = require('./couriers');
 
 const STEPS = [
   { key: 'received',  label: 'Order Received' },
@@ -192,7 +194,8 @@ function pickChosen(c) {
   return { url, title: text(c.title, 120) };
 }
 
-// opts: { now: ms (tests only), chosen: { url, title } - the artwork the customer picked, if any }
+// opts: { now: ms (tests only), chosen: { url, title } - the artwork the customer picked, if any,
+//         deliveryRange: { minDays, maxDays } - the delivery days typed for this customer's country group (services/pricing.js deliveryRange), if any }
 function buildJourney(order, opts) {
   const o = order && typeof order === 'object' ? order : {};
   const nowMs = opts && opts.now !== undefined ? opts.now : Date.now();
@@ -234,6 +237,8 @@ function buildJourney(order, opts) {
   const courier = text(o.courier_name, 60);
   const trackingNumber = text(o.tracking_number, 80);
   const trackingUrl = httpUrl(o.tracking_url);
+  const autoTrack = couriers.trackingLink(courier, trackingNumber);   // the courier's own page; used only when the owner typed no link
+  const packedPhoto = httpUrl(o.packed_photo);      // the photo of the packed parcel the owner added (Admin > Orders > More actions)
   const payUrl = '/pay?order_code=' + encodeURIComponent(o.order_code || '');
   const rejectNote = pos.alert ? text(o.last_reject_note, 240) : '';
   const progressNote = text(o.progress_note, 400);
@@ -254,7 +259,7 @@ function buildJourney(order, opts) {
     ready: firstOf(firstAt(hist, ['Artwork Completed']), toMs(o.artwork_sent_at)),
     approved: firstOf(firstAt(hist, ['Fully Paid']), toMs(o.fully_paid_at), toMs(o.customer_confirmed_at)),
     packed: firstAt(hist, ['Packing']),
-    shipped: firstOf(toMs(o.dispatched_at), firstAt(hist, ['Shipped'])),
+    shipped: arrival.shippedAtMs(o),   // the same moment the arrival date is counted from (services/arrival.js)
     delivered: firstOf(toMs(o.delivered_at), firstAt(hist, ['Delivered']))
   };
   // Real pictures first: the customer's own photo, the artist's progress photo, the finished artwork. A ready-made original
@@ -284,6 +289,9 @@ function buildJourney(order, opts) {
       if (making) step.stage = making;
       if (promised) step.meta.push({ k: 'Aiming to ship by', v: promised });
     }
+    if (def.key === 'packed' && (state === 'current' || state === 'done') && packedPhoto) {
+      step.photo = { url: packedPhoto, alt: 'Your artwork, packed safely for its journey' };
+    }
     if (def.key === 'progress' && (state === 'current' || state === 'done') && progressNote) {
       step.note = progressNote;
       const sent = fmtDate(toMs(o.progress_sent_at), nowMs);
@@ -296,7 +304,11 @@ function buildJourney(order, opts) {
     if (def.key === 'shipped' && (state === 'current' || state === 'done')) {
       if (courier) step.meta.push({ k: 'Courier', v: courier });
       if (trackingNumber) step.meta.push({ k: 'Tracking no.', v: trackingNumber });
+      // While the parcel is on its way: when it should arrive (the day it was sent plus the delivery days typed in Admin). Nothing when none were typed or the last day has passed.
+      const due = state === 'current' ? arrival.expected(when.shipped, opts && opts.deliveryRange, nowMs) : null;
+      if (due) step.meta.push({ k: 'Expected arrival', v: 'About ' + due.label });
       if (trackingUrl) step.action = { label: 'Track your parcel', href: trackingUrl, external: true };
+      else if (autoTrack) step.action = { label: 'Track on ' + autoTrack.name, href: autoTrack.url, external: true };
     }
     // Buttons: payment and approval are the two things a customer may need to do.
     if (!legacy && (state === 'current' || state === 'alert') && ['Advance Payment Pending', 'Balance Payment Pending', 'Payment Rejected'].indexOf(flow) !== -1 && (def.key === 'confirmed' || def.key === 'approved')) {

@@ -127,6 +127,16 @@ function deliveryTimes(cfg) {
   return out;
 }
 
+// The delivery days of the group a country is in, as numbers: { minDays, maxDays }, or null when that group has no delivery time (or no country was
+// given). The group is found the way the order form finds it (a country listed in a zone, otherwise "rest of the world"; capitals and spaces do not
+// matter), so the arrival date shown after a parcel ships always agrees with the delivery time the customer saw when ordering.
+function deliveryRange(cfg, country) {
+  const c = String(country == null ? '' : country).trim().toLowerCase();
+  if (!c || !cfg || !Array.isArray(cfg.zones) || !cfg.rest) return null;
+  const group = cfg.zones.find(z => z.countries.some(x => x.toLowerCase() === c)) || cfg.rest;
+  return group.minDays ? { minDays: group.minDays, maxDays: group.maxDays } : null;
+}
+
 // Server-side price for an order: looks up the art-type service itself, so
 // nothing the browser sends (price, frame cost, shipping) is ever trusted.
 function quote({ services, artType, size, originalPrice, basePriceOverride, subjects, frame, customRequirements, express, country, discountPercent }, cfg) {
@@ -146,4 +156,4 @@ function unpricedArtTypes(artTypes, sizes, services) {
   });
 }
 
-module.exports = { DEFAULT_CONFIG, normalizeConfig, getConfig, saveConfig, publicConfig, daysText, deliveryTimes, quote, unpricedArtTypes, COUNTRIES, core };
+module.exports = { DEFAULT_CONFIG, normalizeConfig, getConfig, saveConfig, publicConfig, daysText, deliveryTimes, deliveryRange, quote, unpricedArtTypes, COUNTRIES, core };

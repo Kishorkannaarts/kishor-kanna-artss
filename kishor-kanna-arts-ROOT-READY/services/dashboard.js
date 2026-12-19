@@ -10,6 +10,9 @@
 
 'use strict';
 
+const arrival = require('./arrival');       // pure date maths for "when should the parcel arrive" (no database, no clock of its own)
+const backup = require('./backup');         // when a new backup is due (no database, no clock of its own)
+
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -53,6 +56,11 @@ function istStamp(v) {                                                          
   if (!s) return '';
   const h = s.getUTCHours(), mi = String(s.getUTCMinutes()).padStart(2, '0');
   return longDay(istDay(v)) + ', ' + ((h % 12) || 12) + ':' + mi + ' ' + (h < 12 ? 'am' : 'pm');
+}
+// '2026-12-06 19:36': India date and time written the way a spreadsheet reads them (used in the downloaded orders file).
+function istDateTime(v) {
+  const s = v === null ? null : istShift(v);
+  return s ? istDay(v) + ' ' + String(s.getUTCHours()).padStart(2, '0') + ':' + String(s.getUTCMinutes()).padStart(2, '0') : '';
 }
 function greeting(now) { const h = istHour(now); return h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening'); }
 function todayText(now) {
@@ -129,15 +137,36 @@ const PRODUCTION_DONE = ['Delivered', 'Cancelled', 'Shipped'];
 const inProduction = (o) => o.advance_paid === true && !PRODUCTION_DONE.includes(o.status) && o.order_type !== 'original';
 const productionOverdue = (o, today) => { const d = dueOf(o); return inProduction(o) && !!d && d < today; };
 
+// A parcel that was sent and is still not marked Delivered after the last day it was expected (services/arrival.js).
+// ctx.rangeOf(order) gives the delivery days typed in Admin for that customer's country group ({ minDays, maxDays } or null);
+// with none typed, a parcel counts as late after PARCEL_FALLBACK_DAYS. Without ctx.rangeOf and ctx.nowMs nothing is ever late, so a caller
+// that has no delivery times (or no clock) simply sees no late parcels. Returns { last, daysLate, onWay, byFallback } or null.
+const PARCEL_FALLBACK_DAYS = 14;
+function parcelLate(o, ctx) {
+  const c = ctx || {};
+  if (!o || o.status !== 'Shipped' || typeof c.rangeOf !== 'function' || !Number.isFinite(c.nowMs)) return null;
+  let range = null;
+  try { range = c.rangeOf(o) || null; } catch (e) { range = null; }
+  return arrival.overdue(arrival.shippedAtMs(o), range, c.nowMs, PARCEL_FALLBACK_DAYS);
+}
+const dayWord = (n) => n + (n === 1 ? ' day' : ' days');
+// The short words shown on the Orders list: "3 days late (expected by 27 Dec)" or, with no delivery days typed, "On the way for 16 days".
+function parcelWords(p) {
+  if (!p) return '';
+  return p.byFallback ? 'On the way for ' + dayWord(p.onWay) : dayWord(p.daysLate) + ' late (expected by ' + shortDay(p.last) + ')';
+}
+
 const toShip = (o) => o.status === 'Customer Confirmed' || o.status === 'Packing';
 const toReview = (o) => o.status === 'Delivered' && !o.review_requested;
 const PAYMENT_CHECK = ['Advance Payment Verification', 'Balance Payment Verification'];
 
 // Why an order needs you, or null. Lower rank = more urgent.
-function followUpOf(o, today) {
+function followUpOf(o, today, ctx) {
   if (!isOpen(o)) return null;
   if (PAYMENT_CHECK.includes(o.flow_status)) return { rank: 1, reason: 'Payment waiting for you to check', tone: 'danger', href: '/admin/payment-verification' };
   if (productionOverdue(o, today)) return { rank: 2, reason: 'Delivery date has passed', tone: 'danger' };
+  const late = parcelLate(o, ctx);
+  if (late) return { rank: 2, reason: late.byFallback ? 'Parcel has been on the way for ' + dayWord(late.onWay) : 'Parcel is ' + dayWord(late.daysLate) + ' late', tone: 'danger' };
   const asked = paymentAsked(o);
   if (asked === 'advance') return { rank: 3, reason: 'Advance payment pending', tone: 'warn' };
   if (asked === 'balance') return { rank: 4, reason: 'Balance payment pending', tone: 'warn' };
@@ -158,6 +187,7 @@ const SHOW_LABELS = {
   'review': 'delivered orders where you have not asked for a review yet',
   'attention': 'orders that need a follow-up',
   'overdue': 'orders that are running late',
+  'parcel-late': 'parcels past their expected arrival and not marked Delivered',
   'expenses': 'orders with expenses added'
 };
 
@@ -169,8 +199,9 @@ function matchShow(show, o, ctx) {
     case 'unpaid': return moneyOf(o, (c.led || {})[o.id]).toCollect > 0.5;
     case 'ship': return toShip(o);
     case 'review': return toReview(o);
-    case 'attention': return !!followUpOf(o, c.today);
+    case 'attention': return !!followUpOf(o, c.today, c);
     case 'overdue': return productionOverdue(o, c.today);
+    case 'parcel-late': return !!parcelLate(o, c);
     case 'expenses': return num(o.expenses) > 0;
     default: return true;                                    // unknown word: show everything rather than nothing
   }
@@ -189,6 +220,17 @@ function filterOrders(orders, opts, ctx) {
   const o = opts || {};
   const month = isMonthKey(o.month) ? o.month : '';
   return orders.filter((x) => (!SHOW_LABELS[o.show] || matchShow(o.show, x, ctx)) && (!month || istMonth(x.created_at) === month));
+}
+
+// The months that have orders (India time), newest first, for the Month box on the Orders page: [{ key: '2026-12', label: 'December 2026', count: 12 }].
+// Only the latest `limit` months (36 unless told otherwise) are offered, but the month being looked at is always in the list, even with no orders.
+function monthChoices(orders, selected, limit) {
+  const max = Number(limit) > 0 ? Math.floor(Number(limit)) : 36;
+  const counts = {};
+  (orders || []).forEach((o) => { const k = o && o.created_at !== null ? istMonth(o.created_at) : ''; if (isMonthKey(k)) counts[k] = (counts[k] || 0) + 1; });
+  const keys = Object.keys(counts).sort().reverse().slice(0, max);
+  if (isMonthKey(selected) && keys.indexOf(String(selected)) === -1) keys.push(String(selected));
+  return keys.sort().reverse().map((k) => ({ key: k, label: monthName(k), count: counts[k] || 0 }));
 }
 
 // ------------------------------------------------------------------ month figures
@@ -216,7 +258,8 @@ function monthDelta(now, before) {
 }
 
 // ------------------------------------------------------------------ the whole Dashboard
-// input: { now, orders (with .id), ledgerRows, statuses (the status list, in order), extra (counts from other collections) }
+// input: { now, orders (with .id), ledgerRows, statuses (the status list, in order), extra (counts from other collections),
+//          rangeOf (optional: order -> delivery days typed for its country group, so late parcels can be found) }
 function buildDashboard(input) {
   const now = input.now || new Date();
   const orders = (input.orders || []).filter(Boolean);
@@ -224,7 +267,8 @@ function buildDashboard(input) {
   const x = input.extra || {};
   const today = istDay(now);
   const led = ledgerIndex(ledgerRows);
-  const ctx = { today, led };
+  const nowDate = toDate(now);
+  const ctx = { today, led, nowMs: nowDate ? nowDate.getTime() : NaN, rangeOf: input.rangeOf };
 
   // ---- money
   let received = 0, toCollect = 0, expenses = 0, unpaidOrders = 0;
@@ -249,18 +293,22 @@ function buildDashboard(input) {
 
   // ---- what needs you (every card: one number, one page, and the page shows exactly that many)
   const count = (fn) => orders.filter(fn).length;
+  // A card about orders also carries the first few order numbers (never names or phone numbers), for the morning e-mail.
+  const card = (key, fn, title, sub, href) => ({ key, n: count(fn), title, sub, href, codes: orders.filter(fn).map((o) => String(o.order_code || '')).filter(Boolean).slice(0, 8) });
   const cards = [
     { key: 'verify',     n: x.pendingPayments || 0, title: 'UPI payments to check', sub: 'Customer paid. Match it with your bank, then approve.', href: '/admin/payment-verification' },
-    { key: 'new',        n: count((o) => o.status === 'Received'), title: 'New orders to accept', sub: 'Check the photo and details, then ask for the advance', href: '/admin/orders?status=Received' },
-    { key: 'quotes',     n: count((o) => o.quote_status === 'quote_requested'), title: 'Price requests to answer', sub: 'Customers asked for a custom price', href: '/admin/quotes?stage=requested' },
-    { key: 'advance',    n: count((o) => paymentAsked(o) === 'advance'), title: 'Waiting for advance payment', sub: 'The customer was asked to pay the advance', href: '/admin/orders?show=advance-due' },
-    { key: 'making',     n: count((o) => o.status === 'In Progress'), title: 'Artworks being made', sub: 'Send a progress photo or video', href: '/admin/orders?status=In%20Progress' },
-    { key: 'late',       n: count((o) => productionOverdue(o, today)), title: 'Running late', sub: 'Past the delivery date. Open the production queue.', href: '/admin/production' },
-    { key: 'approval',   n: count((o) => o.status === 'Artwork Sent - Awaiting Confirmation'), title: 'Waiting for customer approval', sub: 'Final artwork was sent to them', href: '/admin/orders?status=Artwork%20Sent%20-%20Awaiting%20Confirmation' },
-    { key: 'balance',    n: count((o) => paymentAsked(o) === 'balance'), title: 'Waiting for balance payment', sub: 'Collect it before sending', href: '/admin/orders?show=balance-due' },
-    { key: 'ship',       n: count(toShip), title: 'Ready to pack or send', sub: 'Customer approved. Pack it and add tracking.', href: '/admin/orders?show=ship' },
-    { key: 'way',        n: count((o) => o.status === 'Shipped'), title: 'On the way to customers', sub: 'Mark delivered when it arrives', href: '/admin/orders?status=Shipped' },
-    { key: 'review',     n: count(toReview), title: 'Delivered: ask for a review', sub: 'Send a review request', href: '/admin/orders?show=review' },
+    { key: 'vouchers',   n: x.pendingVouchers || 0, title: 'Gift voucher payments to check', sub: 'Someone paid for a gift voucher. Check your bank, then send the code.', href: '/admin/vouchers?show=check' },
+    card('new', (o) => o.status === 'Received', 'New orders to accept', 'Check the photo and details, then ask for the advance', '/admin/orders?status=Received'),
+    card('quotes', (o) => o.quote_status === 'quote_requested', 'Price requests to answer', 'Customers asked for a custom price', '/admin/quotes?stage=requested'),
+    card('advance', (o) => paymentAsked(o) === 'advance', 'Waiting for advance payment', 'The customer was asked to pay the advance', '/admin/orders?show=advance-due'),
+    card('making', (o) => o.status === 'In Progress', 'Artworks being made', 'Send a progress photo or video', '/admin/orders?status=In%20Progress'),
+    card('late', (o) => productionOverdue(o, today), 'Running late', 'Past the delivery date. Open the production queue.', '/admin/production'),
+    card('parcels-late', (o) => !!parcelLate(o, ctx), 'Parcels running late', 'Past the expected arrival. Ask the courier, then mark Delivered.', '/admin/orders?show=parcel-late'),
+    card('approval', (o) => o.status === 'Artwork Sent - Awaiting Confirmation', 'Waiting for customer approval', 'Final artwork was sent to them', '/admin/orders?status=Artwork%20Sent%20-%20Awaiting%20Confirmation'),
+    card('balance', (o) => paymentAsked(o) === 'balance', 'Waiting for balance payment', 'Collect it before sending', '/admin/orders?show=balance-due'),
+    card('ship', toShip, 'Ready to pack or send', 'Customer approved. Pack it and add tracking.', '/admin/orders?show=ship'),
+    card('way', (o) => o.status === 'Shipped', 'On the way to customers', 'Mark delivered when it arrives', '/admin/orders?status=Shipped'),
+    card('review', toReview, 'Delivered: ask for a review', 'Send a review request', '/admin/orders?show=review'),
     { key: 'refunds',    n: x.refundWork || 0, title: 'Refunds and parcel claims', sub: 'Customers waiting for your answer', href: '/admin/fulfilment' },
     { key: 'messages',   n: x.unreadMessages || 0, title: 'Unread messages', sub: 'Visitors are waiting for a reply', href: '/admin/messages' },
     { key: 'reviews',    n: x.pendingReviews || 0, title: 'Reviews to approve', sub: 'Show them on your website', href: '/admin/testimonials' },
@@ -273,7 +321,7 @@ function buildDashboard(input) {
 
   // ---- orders that need a follow-up
   const follow = [];
-  orders.forEach((o) => { const f = followUpOf(o, today); if (f) follow.push(Object.assign({ order: o, due: dueOf(o) }, f)); });
+  orders.forEach((o) => { const f = followUpOf(o, today, ctx); if (f) follow.push(Object.assign({ order: o, due: dueOf(o) }, f)); });
   follow.sort((a, b) => (a.rank - b.rank) || ((a.due || '9999') < (b.due || '9999') ? -1 : ((a.due || '9999') > (b.due || '9999') ? 1 : 0)) || String(b.order.created_at || '').localeCompare(String(a.order.created_at || '')));
   const followUp = follow.slice(0, 8).map((f) => ({
     id: f.order.id, order_code: f.order.order_code, name: f.order.name, phone: f.order.phone,
@@ -301,8 +349,14 @@ function buildDashboard(input) {
   const recent = orders.slice().sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 5)
     .map((o) => ({ id: o.id, order_code: o.order_code, name: o.name, art_type: o.art_type, status: o.status, placed: istStamp(o.created_at) }));
 
+  // The weekly backup reminder (services/backup.js): a note on the Dashboard, not a to-do card, so a shop with nothing waiting still looks calm.
+  const bk = backup.status(x.lastBackupAt, ctx.nowMs);
+  const backupReminder = { due: bk.due, never: bk.never, days: bk.days, href: '/admin/backup',
+    text: bk.never ? 'You have not saved a backup of your data yet. It takes a few seconds and protects all your orders.' : 'Your last backup was ' + dayWord(bk.days) + ' ago. Save a new one every week.' };
+
   return {
     today, greeting: greeting(now), todayText: todayText(now),
+    backup: backupReminder,
     cards, hot, quiet, allClear: hot.length === 0,
     money, month,
     followUp, followUpTotal: follow.length,
@@ -315,13 +369,13 @@ function buildDashboard(input) {
 
 module.exports = {
   // India time
-  istDay, istMonth, istHour, istStamp, dayOnly, addDays, daysBetween, shortDay, longDay, isMonthKey, monthName, monthShort, previousMonth, greeting, todayText, dueWords,
+  istDay, istMonth, istHour, istStamp, istDateTime, dayOnly, addDays, daysBetween, shortDay, longDay, isMonthKey, monthName, monthShort, previousMonth, greeting, todayText, dueWords,
   // money
   ledgerIndex, moneyOf, legacyPaidOf, monthReceived, monthDelta,
   // definitions
-  isOpen, paymentAsked, dueOf, inProduction, productionOverdue, toShip, toReview, followUpOf,
+  isOpen, paymentAsked, dueOf, inProduction, productionOverdue, parcelLate, parcelWords, PARCEL_FALLBACK_DAYS, toShip, toReview, followUpOf,
   // orders page filters
-  SHOW_LABELS, matchShow, showLabel, filterOrders,
+  SHOW_LABELS, matchShow, showLabel, filterOrders, monthChoices,
   // the dashboard
   buildDashboard
 };
