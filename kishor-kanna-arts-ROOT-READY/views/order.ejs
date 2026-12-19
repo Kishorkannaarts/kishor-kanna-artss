@@ -84,6 +84,17 @@
                 <span class="ord-ref__txt">Invited by a friend? <a href="/account/login?next=<%= encodeURIComponent(typeof referralLoginNext !== 'undefined' && referralLoginNext ? referralLoginNext : '/order') %>">Log in first</a> to get <strong><%= _guestPct %>% off</strong> your first order.</span>
               </p>
               <% } %>
+              <% if (old.gift === '1') { %>
+              <style>
+                .gift-start { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--gold, #c99a3a); border-radius: 12px; background: var(--bg-secondary, #F8F7F4); color: var(--text-primary, #0B0B0B); font-size: .9rem; line-height: 1.45; }
+                .gift-start__ic { flex: none; font-size: 1.15rem; line-height: 1.3; }
+                .gift-box-on { border: 1px solid var(--gold, #c99a3a); border-radius: 12px; padding: 10px 14px; }
+              </style>
+              <p class="gift-start" id="giftStartNote">
+                <span class="gift-start__ic" aria-hidden="true">🎁</span>
+                <span><strong>Ordering this as a gift.</strong> In the next step <%= (typeof originalArtwork !== 'undefined' && originalArtwork) ? 'write your message' : 'choose the photo and write your message' %>, and we put it on a small card. In the Delivery step, type your loved one's address to send it straight to them.</span>
+              </p>
+              <% } %>
               <% const _orig = (typeof originalArtwork !== 'undefined' && originalArtwork) ? originalArtwork : null; %>
               <% if (_orig) { %>
                 <input type="hidden" name="artwork_id" value="<%= _orig.id %>">
@@ -231,13 +242,30 @@
                 <input type="file" name="reference_image" accept="image/*" id="refImageInput" style="display:none;">
                 <small class="quality-msg" id="qualityMsg" style="display:none;"></small>
                 <small class="upload-error" id="uploadError" style="display:none; color:#a2231d;"></small>
+                <%# More photos (optional). Nothing here is sent as a file: each picture is made smaller in the browser and sent as a hidden copy (extra_image_data), like the main photo's backup copy. %>
+                <div class="extra-photos" id="extraPhotos">
+                  <style>
+                    .extra-photos { margin-top: 12px; }
+                    .extra-photos .extra-hint { display: block; margin-top: 6px; font-size: .82rem; color: var(--text-secondary, #777); }
+                    .extra-photos .extra-thumbs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+                    .extra-photos .extra-thumb { position: relative; display: inline-block; width: 76px; height: 76px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-color, rgba(127,127,127,.4)); }
+                    .extra-photos .extra-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+                    .extra-photos .extra-remove { position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; font-size: 16px; line-height: 26px; padding: 0; cursor: pointer; }
+                  </style>
+                  <button type="button" class="btn btn-outline btn-sm" id="addExtraPhotosBtn">+ Add more photos <span style="font-weight:400;">(optional)</span></button>
+                  <small class="extra-hint" id="extraHint">Up to 3 more, for example other people or another angle.</small>
+                  <input type="file" accept="image/*" multiple id="extraPhotosPicker" style="display:none;" tabindex="-1" aria-hidden="true">
+                  <div class="extra-thumbs" id="extraThumbs"></div>
+                  <div id="extraHidden"></div>
+                  <small class="upload-error" id="extraError" style="display:none; color:#a2231d;"></small>
+                </div>
                 <% if (!_orig && settings.whatsapp_number) { %>
                 <small style="display:block; margin-top:8px;">Unsure about your photo? <a href="https://wa.me/<%= String(settings.whatsapp_number).replace(/\D/g,'') %>?text=<%= encodeURIComponent('Hi, can you check if my photo is good for a portrait?') %>" target="_blank" rel="noopener">Send it on WhatsApp for a free quick check</a>.</small>
                 <% } %>
               </div>
               <% if (!_orig) { %><%- include('partials/frame-preview') %><% } %>
               <div class="form-group"><label>Notes / Special Instructions</label><textarea name="notes"><%= old.notes || '' %></textarea></div>
-              <div class="form-group gift-box">
+              <div class="form-group gift-box<%= old.gift === '1' ? ' gift-box-on' : '' %>">
                 <label>Gift message <small>(optional)</small></label>
                 <% if (old.occasion) { %><p class="gift-for" style="margin:0 0 6px; font-size:.9rem;">🎁 Gift for: <b><%= old.occasion %></b></p><% } %>
                 <textarea name="gift_message" rows="2" maxlength="300" placeholder="e.g. Happy anniversary, with all my love"><%= old.gift_message || '' %></textarea>
@@ -321,6 +349,7 @@
               <div class="rv-head"><h4 id="rvPhotoH">Photo &amp; notes</h4><button type="button" class="rv-edit" data-edit="2" aria-label="Edit your photo and notes">Edit</button></div>
               <dl class="rv-list">
                 <div class="rv-row" id="pv_photo_row"><dt>Your photo</dt><dd><img id="pv_photo" class="rv-photo" alt="Your uploaded photo preview" style="display:none;"><span id="pv_nophoto" style="display:none;">No photo added yet. You can send it on WhatsApp after ordering.</span></dd></div>
+                <div class="rv-row" id="pv_more_row" style="display:none;"><dt>More photos</dt><dd id="pv_more"></dd></div>
                 <div class="rv-row" id="pv_notes_row" style="display:none;"><dt>Notes</dt><dd id="pv_notes"></dd></div>
                 <div class="rv-row" id="pv_gift_row" style="display:none;"><dt>Gift message</dt><dd id="pv_gift"></dd></div>
               </dl>
@@ -878,6 +907,57 @@
     dropzoneEmpty.style.display = 'flex';
   });
 
+  // ---- More photos (optional, up to 3) ----
+  // Each picture is made smaller the same way as the main photo, then kept as a hidden copy in the form. The unnamed file box is only a way to
+  // choose pictures: nothing is sent from it, so a file the browser can no longer read can never make the order fail.
+  const MAX_EXTRA_PHOTOS = 3;
+  const extraPicker = document.getElementById('extraPhotosPicker');
+  const addExtraBtn = document.getElementById('addExtraPhotosBtn');
+  const extraThumbs = document.getElementById('extraThumbs');
+  const extraHidden = document.getElementById('extraHidden');
+  const extraErrorEl = document.getElementById('extraError');
+  const extraPhotos = [];
+  function showExtraError(msg) { if (!extraErrorEl) return; extraErrorEl.textContent = msg; extraErrorEl.style.display = msg ? 'block' : 'none'; }
+  function renderExtraPhotos() {
+    if (!extraThumbs || !extraHidden) return;
+    extraThumbs.textContent = '';
+    extraHidden.textContent = '';
+    extraPhotos.forEach(function (copy, i) {
+      const box = document.createElement('span');
+      box.className = 'extra-thumb';
+      const img = document.createElement('img');
+      img.src = copy; img.alt = 'Extra photo ' + (i + 1);
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'extra-remove';
+      remove.setAttribute('aria-label', 'Remove extra photo ' + (i + 1)); remove.textContent = '\u00d7';
+      remove.addEventListener('click', function () { extraPhotos.splice(i, 1); showExtraError(''); renderExtraPhotos(); });
+      box.appendChild(img); box.appendChild(remove); extraThumbs.appendChild(box);
+      const hidden = document.createElement('input');
+      hidden.type = 'hidden'; hidden.name = 'extra_image_data'; hidden.value = copy;
+      extraHidden.appendChild(hidden);
+    });
+    if (addExtraBtn) addExtraBtn.style.display = extraPhotos.length >= MAX_EXTRA_PHOTOS ? 'none' : '';
+  }
+  async function addExtraPhotos(fileList) {
+    showExtraError('');
+    const files = Array.prototype.slice.call(fileList || []);
+    for (const raw of files) {
+      if (extraPhotos.length >= MAX_EXTRA_PHOTOS) { showExtraError('You can add up to ' + MAX_EXTRA_PHOTOS + ' more photos. The others were not added.'); break; }
+      if (!raw.type || raw.type.indexOf('image/') !== 0) { showExtraError('Please choose image files (JPG or PNG).'); continue; }
+      if (raw.size > 15 * 1024 * 1024) { showExtraError('A photo larger than 15MB was not added. Please choose a smaller one.'); continue; }
+      const made = await compressImage(raw, 1900, 0.82);
+      try {
+        const copy = await fileToDataUrl(made.file);
+        if (extraPhotos.indexOf(copy) === -1) extraPhotos.push(copy);
+      } catch (e) { showExtraError('One photo could not be read. Please try another.'); }
+    }
+    renderExtraPhotos();
+  }
+  if (addExtraBtn && extraPicker) {
+    addExtraBtn.addEventListener('click', function () { extraPicker.click(); });
+    extraPicker.addEventListener('change', async function () { await addExtraPhotos(extraPicker.files); extraPicker.value = ''; });
+  }
+
   // ---- Review Order step ----
   const orderForm = document.getElementById('orderForm');
   const orderFields = document.getElementById('orderFields');
@@ -957,6 +1037,8 @@
     const fileInput = orderForm.querySelector('input[name="reference_image"]');
     const chosenFile = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
     show('pv_photo_row', !IS_ORIGINAL);
+    show('pv_more_row', !IS_ORIGINAL && extraPhotos.length > 0);
+    set('pv_more', extraPhotos.length + (extraPhotos.length === 1 ? ' more photo will be sent' : ' more photos will be sent') + ' with your order.');
     pvPhoto.style.display = 'none';
     document.getElementById('pv_nophoto').style.display = 'none';
     if (!IS_ORIGINAL) {
