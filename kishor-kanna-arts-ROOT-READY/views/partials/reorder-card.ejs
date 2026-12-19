@@ -1,0 +1,29 @@
+<%
+  // "Loved it? Get another one." Shown on the Track Order page once the parcel is delivered. `reorder` comes from services/reorder.js links():
+  // { original, headline, again: {label, href, hint}, gift: {label, href, hint} }. The links carry only the art type, size, frame and number of people.
+  var _ro = (typeof reorder !== 'undefined' && reorder) ? reorder : null;
+%>
+<% if (_ro) { %>
+<style>
+  .reorder-card { margin: 20px 0 0; padding: 16px 18px; border: 1px solid var(--border-color, rgba(127,127,127,.35)); border-radius: 14px; background: var(--bg-secondary, transparent); }
+  .reorder-card__title { margin: 0 0 12px; font-weight: 700; font-size: 1.05rem; color: var(--text-primary, inherit); }
+  .reorder-card__row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .reorder-card__item { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .reorder-card__item .btn { text-align: center; }
+  .reorder-card__item small { font-size: .85rem; color: var(--text-secondary, inherit); }
+  @media (min-width: 560px) { .reorder-card__row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+<section class="reorder-card reveal" id="order-again" aria-label="Order again or send as a gift">
+  <p class="reorder-card__title"><%= _ro.headline %></p>
+  <div class="reorder-card__row">
+    <div class="reorder-card__item">
+      <a class="btn btn-gold" href="<%= _ro.again.href %>">🔁 <%= _ro.again.label %></a>
+      <small><%= _ro.again.hint %></small>
+    </div>
+    <div class="reorder-card__item">
+      <a class="btn btn-outline" href="<%= _ro.gift.href %>">🎁 <%= _ro.gift.label %></a>
+      <small><%= _ro.gift.hint %></small>
+    </div>
+  </div>
+</section>
+<% } %>

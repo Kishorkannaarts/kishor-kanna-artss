@@ -1,0 +1,9 @@
+<%
+  // The line under the size and frame choices on an artwork page. It says the shop delivers worldwide and, when the owner has typed delivery days for
+  // the country groups (Admin > Delivery & Extra Charges), how long each group usually takes AFTER the parcel ships. With no days typed it says what it always said.
+  // Four groups at most are listed here, so the line stays short on a phone; the rest are on the shipping policy page.
+  var _dl = (typeof deliveryTimes !== 'undefined' && Array.isArray(deliveryTimes)) ? deliveryTimes : [];
+  var _dlShown = _dl.slice(0, 4);
+  var _dlOriginal = (typeof isOriginal !== 'undefined' && isOriginal === true);
+%>
+        <p class="sub pd-delivery" style="margin:10px 0 -4px;">🌍 Delivered worldwide<% if (_dlShown.length) { %>. <strong>After it ships:</strong> <%= _dlShown.map(function (t) { return t.name + ' ' + t.days; }).join(' · ') %><% if (_dl.length > _dlShown.length) { %> · <a href="/shipping-policy">all countries</a><% } %>. The delivery charge for your country is shown at checkout<% } else { %> — the delivery charge for your country is shown at checkout<% } %> · <%= _dlOriginal ? 'ready-made original, shipped securely.' : "you'll choose your photo on the next step." %></p>

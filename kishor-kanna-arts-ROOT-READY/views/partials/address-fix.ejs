@@ -1,0 +1,71 @@
+<%
+  // "Wrong address or phone number?" on the Track Order page. services/address-change.js decides which of four things to show:
+  //   form   - the customer has entered the e-mailed code: the five boxes, filled with what is saved now
+  //   verify - the code has not been entered yet: nothing private is shown, only the way to get the code
+  //   note   - one sentence (the parcel is already sent, no e-mail on the order, or 3 changes used)
+  //   none   - nothing at all (delivered or cancelled)
+  var _af = (typeof addressFix !== 'undefined' && addressFix) ? addressFix : null;
+  var _afErr = (typeof addressError !== 'undefined' && addressError) ? addressError : '';
+  var _afOk = (typeof addressOk !== 'undefined' && addressOk) ? addressOk : '';
+  var _afTyped = (typeof addressTyped !== 'undefined' && addressTyped) ? addressTyped : null;
+  var _afArtworkBox = !!(order && order.final_artwork_image && !order.customer_confirmed);   // that box already shows the code messages
+  var _afCodeMsg = (!_afArtworkBox && typeof otpMessage !== 'undefined' && otpMessage) ? otpMessage : null;
+  var _afOpen = !!(_afErr || _afOk || _afCodeMsg);
+%>
+<% if (_af && _af.state !== 'none') { %>
+<style>
+  .addr-fix { margin: 16px 0 4px; border: 1px solid var(--border-color, rgba(127,127,127,.35)); border-radius: 12px; padding: 0 14px; background: var(--bg-secondary, transparent); }
+  .addr-fix > summary { cursor: pointer; font-weight: 600; padding: 12px 0; color: var(--text-primary, inherit); }
+  .addr-fix[open] > summary { border-bottom: 1px solid var(--border-color, rgba(127,127,127,.25)); margin-bottom: 12px; }
+  .addr-fix .addr-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 14px; }
+  .addr-fix .addr-grid .form-group { margin-bottom: 12px; }
+  .addr-fix label { display: block; font-size: .88rem; margin-bottom: 4px; color: var(--text-secondary, inherit); }
+  .addr-fix input, .addr-fix textarea { width: 100%; box-sizing: border-box; }
+  .addr-fix .addr-small { display: block; margin: 8px 0 14px; font-size: .85rem; color: var(--text-secondary, inherit); }
+  .addr-fix .addr-code { display: flex; gap: 8px; flex-wrap: wrap; }
+  .addr-fix .addr-code input { max-width: 160px; width: auto; min-height: var(--btn-h, 46px); padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-color, rgba(127,127,127,.4)); background: var(--bg-primary, transparent); color: var(--text-primary, inherit); font-family: var(--font-body, inherit); font-size: .95rem; }
+  .addr-fix .addr-code input:focus { outline: none; border-color: var(--color-gold, #c99a3a); }
+  /* The Order Details card clips its own paragraphs to two lines (.card-body > p), which cut this sentence short on a phone. */
+  .addr-note, .card-body > p.addr-note { margin: 14px 0 0; font-size: .9rem; color: var(--text-secondary, inherit); display: block; -webkit-line-clamp: unset; overflow: visible; }
+  @media (min-width: 560px) { .addr-fix .addr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .addr-fix .addr-grid .addr-wide { grid-column: 1 / -1; } }
+</style>
+<% if (_af.state === 'note') { %>
+  <p class="addr-note">📍 <%= _af.message %></p>
+<% } else { %>
+<details class="addr-fix" id="address-fix"<%= _afOpen ? ' open' : '' %>>
+  <summary>📍 Wrong address or phone number? Fix it here</summary>
+  <% if (_afErr) { %><div class="alert alert-error" style="margin-bottom:12px;"><%= _afErr %></div><% } %>
+  <% if (_afOk) { %><div class="alert alert-success" style="margin-bottom:12px;"><%= _afOk %></div><% } %>
+  <% if (_af.state === 'verify') { %>
+    <div class="track-payment-box" style="margin-bottom:14px;">
+      <p style="margin-bottom:8px;">🔒 For your security, please verify it is you first. We will e-mail a 6-digit code to <strong><%= typeof maskedEmail !== 'undefined' ? maskedEmail : '' %></strong>.</p>
+      <% if (_afCodeMsg) { %><div class="alert <%= _afCodeMsg.error ? 'alert-error' : 'alert-success' %>" style="margin-bottom:8px;"><%= _afCodeMsg.error || _afCodeMsg.ok %></div><% } %>
+      <form action="/track-order/otp/send" method="POST" style="margin-bottom:8px;">
+        <input type="hidden" name="order_code" value="<%= order.order_code %>"><input type="hidden" name="phone" value="<%= order.phone %>">
+        <button class="btn btn-outline" type="submit">Email me a code</button>
+      </form>
+      <form action="/track-order/otp/verify" method="POST" class="addr-code">
+        <input type="hidden" name="order_code" value="<%= order.order_code %>"><input type="hidden" name="phone" value="<%= order.phone %>">
+        <input type="text" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="6-digit code">
+        <button class="btn btn-gold" type="submit">Verify</button>
+      </form>
+    </div>
+  <% } else { %>
+    <% var _v = _af.values || {}; var _t = _afTyped || {}; var _pick = function (k, typedKey) { var tk = typedKey || k; return (_afTyped && typeof _t[tk] === 'string') ? _t[tk] : (_v[k] || ''); }; %>
+    <form action="/track-order/address" method="POST" class="addr-form">
+      <input type="hidden" name="order_code" value="<%= order.order_code %>">
+      <input type="hidden" name="phone" value="<%= order.phone %>">
+      <div class="addr-grid">
+        <div class="form-group addr-wide"><label for="addr-line">Address (house or flat number, street, area)</label><textarea id="addr-line" name="address_line" rows="2" maxlength="200" required autocomplete="street-address"><%= _pick('address_line') %></textarea></div>
+        <div class="form-group"><label for="addr-city">City</label><input id="addr-city" type="text" name="city" maxlength="80" required autocomplete="address-level2" value="<%= _pick('city') %>"></div>
+        <div class="form-group"><label for="addr-state">State</label><input id="addr-state" type="text" name="state" maxlength="80" required autocomplete="address-level1" value="<%= _pick('state') %>"></div>
+        <div class="form-group"><label for="addr-pin"><%= _af.india ? 'PIN code' : 'Postal code' %></label><input id="addr-pin" type="text" name="pincode" maxlength="12" required autocomplete="postal-code" inputmode="<%= _af.india ? 'numeric' : 'text' %>" pattern="<%= _af.india ? '[0-9]{6}' : '[A-Za-z0-9 -]{3,12}' %>" value="<%= _pick('pincode') %>"></div>
+        <div class="form-group"><label for="addr-phone">Phone number</label><input id="addr-phone" type="tel" name="new_phone" maxlength="20" required autocomplete="tel" inputmode="tel" value="<%= _pick('phone', 'new_phone') %>"></div>
+      </div>
+      <span class="addr-small">Country: <strong><%= _af.country %></strong>. To change the country, please message us on WhatsApp. You can change these details <%= _af.left %> more time<%= _af.left === 1 ? '' : 's' %> before your parcel is sent, and we e-mail you a copy each time.</span>
+      <button class="btn btn-gold" type="submit" style="margin-bottom:14px;">Save new details</button>
+    </form>
+  <% } %>
+</details>
+<% } %>
+<% } %>
