@@ -142,7 +142,7 @@ test('add-ons: they follow the admin settings (a frame switched off is not offer
 });
 
 test('add-ons: the people labels are the order form\'s own words, and only 2 and 3+ people are listed (1 person is the price in the table)', () => {
-  const m = /\[\['1','1 person'\],\['2','([^']+)'\],\['3','([^']+)'\]\]/.exec(read('views/order.ejs'));
+  const m = /\[\['1','1 person'\],\['2','([^']+)'\],\['3','([^']+)'\],\['4','4 people'\]\]/.exec(read('views/order.ejs'));
   assert.ok(m, 'the order form list was found');
   assert.deepEqual(guideSvc.PEOPLE.map((p) => p[1]), [m[1], m[2]]);
   assert.deepEqual(guideSvc.PEOPLE.map((p) => p[0]), ['2', '3']);
