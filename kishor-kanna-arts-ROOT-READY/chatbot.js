@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const db = require('./db');
 const { inr } = require('./services/money');   // prices are written ₹1,500, the same as on the website
+const priceFacts = require('./services/price-facts');   // every price the assistant says is made from the Prices page's own table
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
@@ -49,23 +50,14 @@ function getPolicies() {
   return policyCache;
 }
 
-function servicePrices(s) {
-  const out = [];
-  if (s && s.prices && typeof s.prices === 'object') {
-    Object.keys(s.prices).forEach(size => { const v = clean(s.prices[size], 30); if (v) out.push(`${size}: ${inr(v)}`); });
-  }
-  if (!out.length) Object.keys(s || {}).filter(k => /^price/i.test(k) && s[k]).forEach(k => out.push(`${k.replace(/^price_?/i, '').toUpperCase() || 'price'}: ${inr(clean(s[k], 30))}`));
-  return out.join(', ');
-}
-
 // ---------- live knowledge (cached 60s) ----------
 let kCache = { at: 0, data: null };
 async function getKnowledge() {
   if (kCache.data && Date.now() - kCache.at < 60000) return kCache.data;
   const safe = async (p, d) => { try { return await p; } catch (e) { return d; } };
-  const [settings, artTypes, sizes, services, faqs, offers, how, occasions, cards, artworks] = await Promise.all([
+  const [settings, artTypes, sizes, faqs, offers, how, occasions, cards, artworks] = await Promise.all([
     safe(db.getAllSettings(), {}), safe(db.getArtTypes(), []), safe(db.getSizes(), []),
-    safe(db.find('services', {}, { created_at: -1 }), []), safe(db.find('faqs', {}, { created_at: 1 }, 40), []),
+    safe(db.find('faqs', {}, { created_at: 1 }, 40), []),
     safe(db.find('offers', { active: true }, { created_at: -1 }), []), safe(db.getHowItWorks(), []),
     safe(db.getOccasions(), []), safe(db.find('category_cards', {}), []),
     safe(db.find('artworks', {}, { created_at: -1 }, 15), [])
@@ -87,26 +79,42 @@ async function getKnowledge() {
   if (s.delivery_note) lines.push(`Delivery note: ${clean(s.delivery_note, 300)}`);
   if (artTypes.length) lines.push(`Art styles offered: ${artTypes.join(', ')}`);
   if (sizes.length) lines.push(`Sizes offered: ${sizes.join(', ')}`);
+  // Prices are NOT taken from here (a typed "starting price", an old copy of a style, a price typed on an artwork): they are added at answer time from the
+  // price list, by services/price-facts.js - see priceFactsFor() below.
   (cards || []).forEach(c => {
-    if (c && c.art_type && (c.starting_price || c.description))
-      lines.push(`Style "${c.art_type}": ${c.starting_price ? 'starting price ' + inr(clean(c.starting_price, 20)) + '. ' : ''}${clean(c.description, 200)}`);
-  });
-  (services || []).forEach(sv => {
-    const title = clean(sv.title || sv.name, 80); if (!title) return;
-    const pr = servicePrices(sv);
-    lines.push(`Service "${title}": ${clean(sv.description, 220)}${pr ? ' Prices — ' + pr : ''}`);
+    if (c && c.art_type && c.description) lines.push(`Style "${c.art_type}": ${clean(c.description, 200)}`);
   });
   if ((how || []).length) lines.push('How ordering works: ' + how.map((h, i) => `${i + 1}) ${h.title} — ${h.text}`).join(' '));
   if ((occasions || []).length) lines.push('Popular gift occasions: ' + occasions.map(o => o.name).join(', '));
   (offers || []).forEach(o => lines.push(`Current offer: ${clean(o.title, 100)}${o.discount_percent ? ' (' + o.discount_percent + '% off)' : ''}. ${clean(o.message, 200)}`));
   const aw = (artworks || []).filter(a => a && a.title).slice(0, 10)
-    .map(a => `${clean(a.title, 60)} (${clean(a.category, 30)}${a.price ? ', from ' + inr(clean(a.price, 15)) : ''})`);
+    .map(a => `${clean(a.title, 60)} (${clean(a.category, 30)})`);
   if (aw.length) lines.push('Sample artworks in the portfolio: ' + aw.join('; '));
   const faqLines = (faqs || []).filter(f => f && f.question && f.answer).map(f => `Q: ${clean(f.question, 200)} A: ${clean(f.answer, 500)}`);
   const policies = getPolicies();
-  const data = { settings: s, lines, faqLines, faqs: (faqs || []).filter(f => f && f.question && f.answer), policies, artTypes, sizes, services: services || [], how: how || [], cards: cards || [] };
+  const data = { settings: s, lines, faqLines, faqs: (faqs || []).filter(f => f && f.question && f.answer), policies, artTypes, sizes, how: how || [] };
   kCache = { at: Date.now(), data };
   return data;
+}
+
+// The price facts for one answer: sentences made from the price list the website itself shows (merged copies, frame, people, delivery). `context` is what the
+// chat route already loaded ({ artTypes, sizes, services }); anything missing is read here the same way the route reads it. Never cached, so a price that was
+// just changed in Admin is never quoted from the old list. Any trouble gives no price sentences (the assistant then says it is not sure), never a wrong one.
+async function priceFactsFor(context) {
+  try {
+    const c = context || {};
+    const services = Array.isArray(c.services) ? c.services : await require('./services/helpers').getAllServices();
+    const artTypes = Array.isArray(c.artTypes) ? c.artTypes : await db.getArtTypes();
+    const sizes = Array.isArray(c.sizes) ? c.sizes : await db.getSizes();
+    const cfg = await require('./services/pricing').getConfig();
+    const priceLines = priceFacts.lines({ artTypes, sizes, services, cfg });
+    const serviceLines = services.map(sv => ({ title: clean(sv.title || sv.name, 80), d: clean(sv.description, 220) })).filter(x => x.title && x.d)
+      .map(x => `Service "${x.title}": ${x.d}`);
+    return { priceLines, serviceLines };
+  } catch (e) {
+    console.error('[chatbot] could not read the price list:', e && e.message);
+    return { priceLines: [], serviceLines: [] };
+  }
 }
 
 // ---------- prompt ----------
@@ -123,7 +131,10 @@ STRICT RULES
 - Encourage the customer to place an order when it fits, without being pushy.
 
 WEBSITE FACTS
-${k.lines.join('\n')}
+${k.lines.concat(k.serviceLines || []).join('\n')}
+
+PRICES (in Indian rupees; these are exactly the prices on the Prices page. Quote only these numbers and never work out or guess another price)
+${(k.priceLines || []).join('\n') || '(no prices are set yet - say you are not sure and give the contact details)'}
 
 FREQUENTLY ASKED QUESTIONS
 ${k.faqLines.join('\n') || '(none added yet)'}
@@ -157,10 +168,8 @@ function fallbackAnswer(q, k) {
   if (best && bestScore >= 0.5) return clean(best.answer, 600);
   // 2) topic answers from real data
   if (/price|cost|rate|how much|charges|budget/.test(ql)) {
-    const parts = k.services.map(sv => { const p = servicePrices(sv); return p ? `${sv.title || sv.name}: ${p}` : ''; }).filter(Boolean);
-    const cp = k.cards.filter(c => c.starting_price).map(c => `${c.art_type} from ${inr(c.starting_price)}`);
-    if (parts.length) return 'Our prices — ' + parts.slice(0, 6).join('. ') + '. The exact price for your size shows on the Order page.';
-    if (cp.length) return 'Starting prices — ' + cp.join(', ') + '. The exact price for your size shows on the Order page.';
+    const pl = k.priceLines || [];
+    if (pl.length) return 'Our prices — ' + pl.slice(0, 8).join(' ') + ' Your exact total, with delivery, shows on the Order page.';
   }
   const pol = n => (k.policies.find(p => p.label.toLowerCase().indexOf(n) === 0) || {}).text;
   if (/ship|deliver|courier|dispatch|how long|days|when will/.test(ql) && pol('shipping')) return firstSentences(pol('shipping').replace(/^Shipping Policy\s*/i, ''), 3);
@@ -176,7 +185,7 @@ function fallbackAnswer(q, k) {
 // ---------- main ----------
 // messages: [{ role: 'user'|'assistant', content }]
 async function chat(messages, context) {
-  const k = await getKnowledge();
+  const k = Object.assign({}, await getKnowledge(), await priceFactsFor(context));
   const lastUser = ([...messages].reverse().find(m => m.role === 'user') || {}).content || '';
   if (!hasGeminiKey()) return fallbackAnswer(lastUser, k);
   try {
@@ -199,4 +208,4 @@ async function chat(messages, context) {
   }
 }
 
-module.exports = { chat, isConfigured, buildSystemPrompt, getKnowledge, fallbackAnswer };
+module.exports = { chat, isConfigured, buildSystemPrompt, getKnowledge, fallbackAnswer, priceFactsFor };
