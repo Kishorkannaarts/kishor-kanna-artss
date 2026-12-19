@@ -13,6 +13,9 @@ const readyBy = require('../services/ready-by');
 const pricing = require('../services/pricing');
 const invoiceSvc = require('../services/invoice');
 const trackauth = require('../services/trackauth');
+const addressChange = require('../services/address-change');
+const extraPhotos = require('../services/extra-photos');
+const reorder = require('../services/reorder');
 const trackLink = require('../services/track-link');
 const traffic = require('../services/traffic');
 const gifts = require('../services/gifts');
@@ -61,6 +64,8 @@ module.exports = function registerOrdersRoutes(app) {
     if (req.query.frame) old.frame = pricing.core.normalizeFrame(req.query.frame);
     if (req.query.faces && res.locals.pricingCfg.subjects[req.query.faces]) old.faces_count = req.query.faces;
     old.country = canonicalCountry(req.query.country) || 'India';
+    // "Gift this" (after a delivery) opens the form with a short gift note on top. Only the exact value 1 counts; nothing else from the link is kept.
+    if (req.query.gift === '1') old.gift = '1';
     // Only an occasion from the homepage list is kept (the occasion pages and cards send it here).
     if (req.query.occasion) old.occasion = await gifts.pickOccasion(req.query.occasion, db);
     // The private link from the reminder email brings their earlier answers back. A wrong or old link just shows the empty form.
@@ -279,10 +284,12 @@ module.exports = function registerOrdersRoutes(app) {
     // same token with a different photo, size or notes (a form that was still open after the first order) is a NEW order and is never swallowed.
     // Commission orders are unlimited: any number of customers can order the same size, with any number of different photos.
     const photoKey = req.body.compressed_image_data ? String(req.body.compressed_image_data) : (req.file && req.file.buffer ? req.file.buffer : '');
+    // More reference photos (up to 3, services/extra-photos.js). A ready-made original has no photo to send.
+    const moreFound = originalArtwork ? { photos: [], dropped: 0 } : extraPhotos.pick(req.body.extra_image_data);
     const fingerprint = crypto.createHash('sha256')
       .update(JSON.stringify([art_type, size, frame, facesKey, wantsExpress, wantsCustom, delivery_date || '', req.body.notes || '', occasionName || '', giftMessage,
         originalArtwork ? originalArtwork.id : (commissionRef ? commissionRef.id : ''), name, email, phone, address_line, city, state, pincode, country, coupon_code || '', req.body.use_wallet || '']))
-      .update(photoKey).digest('hex').slice(0, 40);
+      .update(photoKey).update(moreFound.photos.join('|')).digest('hex').slice(0, 40);
     let checkoutToken = String(req.body.checkout_token || '').slice(0, 64) || null;
     if (checkoutToken) {
       const dup = await db.findOne('orders', { checkout_token: checkoutToken });
@@ -299,6 +306,13 @@ module.exports = function registerOrdersRoutes(app) {
     const refImage = req.body.compressed_image_data
       ? await uploadImageDataUri(req.body.compressed_image_data, 'orders')
       : await uploadImage(req.file, 'orders');
+    // The extra photos are saved one by one. One that cannot be saved never stops the order: the shop is told in the order notes, to ask for it.
+    const extraUrls = [];
+    let extraLost = moreFound.dropped;
+    for (const copy of moreFound.photos) {
+      try { const url = await uploadImageDataUri(copy, 'orders'); if (url) extraUrls.push(url); else extraLost += 1; }
+      catch (e) { extraLost += 1; console.error('[order] an extra photo could not be saved:', e && e.message); }
+    }
     // [P0] Claim coupon use and wallet balance ATOMICALLY before creating the order.
     const mdb = await db.getDB();
     let couponClaimed = false;
@@ -329,7 +343,7 @@ module.exports = function registerOrdersRoutes(app) {
     try {
     // The token field is only written when there is one: the database saves an empty field as null, and its unique index
     // would then refuse every later order that also has no token. Commission orders are unlimited.
-    const orderDoc = { ...(checkoutToken ? { checkout_token: checkoutToken } : {}), ready_by_estimate: promised ? promised.date : null, checkout_fingerprint: fingerprint, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, delivery_date, notes, estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null, traffic_source: traffic.snapshot(req), occasion: occasionName || null, gift_message: giftMessage || null };
+    const orderDoc = { ...(checkoutToken ? { checkout_token: checkoutToken } : {}), ready_by_estimate: promised ? promised.date : null, checkout_fingerprint: fingerprint, payment_status: 'unpaid', quote_status: (finalPrice || originalArtwork) ? undefined : 'quote_requested', order_code, name, phone, email, art_type, size, reference_image: refImage, ...(extraUrls.length ? { extra_reference_images: extraUrls } : {}), delivery_date, notes: [notes, extraPhotos.lostNote(extraUrls.length, extraLost)].filter(Boolean).join(' — '), estimated_price: finalPrice ? String(Math.round(finalPrice)) : null, discount_percent_applied, discount_source: pickedDiscount.source, coupon_code: appliedCouponCode, wallet_used: walletUsed || 0, address_line, city, state, pincode, status: 'Received', flow_status: 'Awaiting Admin Confirmation', flow_history: [{ from: '', to: 'Order Placed', at: new Date().toISOString(), by: 'customer', note: '' }, { from: 'Order Placed', to: 'Awaiting Admin Confirmation', at: new Date().toISOString(), by: 'system', note: '' }], advance_amount: null, advance_payment_link: null, advance_paid: false, balance_amount: null, balance_payment_link: null, balance_paid: false, customer_id: (req.session && req.session.customerId) || null, frame, frame_price: framePrice, express_delivery: wantsExpress, faces_count: facesKey, country, shipping_zone: quote.shippingZone, shipping_charge: quote.shippingCharge, custom_requirements: wantsCustom, custom_fee: quote.customFee, price_breakdown: { art_base: quote.basePrice, subjects_extra: quote.subjectsExtra, frame: quote.framePrice, custom: quote.customFee, express: quote.expressFee, discount: quote.discountAmount, shipping: quote.shippingCharge, wallet: walletUsed || 0, total: finalPrice }, order_type: originalArtwork ? 'original' : 'commission', artwork_id: originalArtwork ? originalArtwork.id : null, artwork_title: originalArtwork ? originalArtwork.title : null, source_artwork_id: commissionRef ? commissionRef.id : null, traffic_source: traffic.snapshot(req), occasion: occasionName || null, gift_message: giftMessage || null };
     try {
       newOrder = await db.insertOne('orders', orderDoc);
     } catch (first) {
@@ -449,10 +463,21 @@ module.exports = function registerOrdersRoutes(app) {
     } catch (e) { console.error('[track-order] picked artwork lookup failed:', e.message); }
     // The step-by-step "journey" (services/journey.js). If it ever failed, the page falls back to the simple tracker.
     let journey = null;
-    try { journey = order ? require('../services/journey').buildJourney(order, { chosen }) : null; }
+    // The delivery days typed for this customer's country group give the "expected arrival" date once the parcel is on its way.
+    let deliveryRange = null;
+    try { deliveryRange = order ? pricing.deliveryRange(res.locals.pricingCfg, order.country) : null; } catch (e) { deliveryRange = null; }
+    try { journey = order ? require('../services/journey').buildJourney(order, { chosen, deliveryRange }) : null; }
     catch (e) { console.error('[track-order] journey failed:', e.message); }
+    // "Wrong address or phone?" box (services/address-change.js). The street address is only put on the page after the e-mailed code is checked.
+    let addressFix = null;
+    try { addressFix = order ? addressChange.forPage(order, { verified: !!(hasEmail && verified) }) : null; }
+    catch (e) { console.error('[track-order] address box failed:', e.message); }
+    // "Order again" / "Gift this" once the parcel is delivered (services/reorder.js). Only the art type, size, frame and number of people go into the links.
+    let reorderLinks = null;
+    try { reorderLinks = order ? reorder.links(order) : null; }
+    catch (e) { console.error('[track-order] order-again buttons failed:', e.message); }
     res.render('track-order', Object.assign({
-      paySum, journey,
+      paySum, journey, addressFix, reorder: reorderLinks,
       order: order || undefined, searched: true, presetOrderCode: orderCode || '',
       otpNeeded: hasEmail && !verified, maskedEmail: hasEmail ? trackauth.maskEmail(order.email) : ''
     }, extra || {}));
@@ -534,6 +559,54 @@ module.exports = function registerOrdersRoutes(app) {
     }
     const refreshed = await findOrderByCodeAndPhone(order_code, req.body.phone);
     await renderTrack(req, res, refreshed, order_code, { revisionError });
+  }));
+
+  // The customer fixes the delivery address or phone of their own order (services/address-change.js for the rules).
+  // Needs the e-mailed code, works only before the parcel is sent, at most 3 times. The change is saved only if the order is still
+  // not sent at the moment of saving. The shop is told what changed and the customer gets a copy, so a change they did not make is noticed.
+  app.post('/track-order/address', trackLimiter, ah(async (req, res) => {
+    const order_code = orderCodeOf(req.body.order_code);
+    const order = await findOrderByCodeAndPhone(order_code, req.body.phone);
+    let addressError = null, addressOk = null;
+    if (order) {
+      const can = addressChange.availability(order);
+      if (!can.ok) addressError = addressChange.MESSAGES[can.reason];
+      else if (!otpGate(req, order)) addressError = addressChange.MESSAGES.verify;
+      else {
+        const r = addressChange.clean(req.body, order);
+        if (!r.ok) addressError = r.error;
+        else if (!r.changed.length) addressOk = 'Everything was already the same, so nothing was changed.';
+        else {
+          const at = new Date().toISOString();
+          const mdb = await db.getDB();
+          const saved = await mdb.collection('orders').updateOne(
+            { _id: new db.ObjectId(order.id), status: { $nin: addressChange.CLOSED_STATUS }, flow_status: { $nin: addressChange.CLOSED_FLOW } },
+            { $set: Object.assign({}, r.values, { address_changed_at: at }), $push: { address_changes: { at, changed: r.changed, before: r.before, after: r.values } } });
+          if (!saved || saved.matchedCount !== 1) {
+            // The order was sent or cancelled a moment ago: say which, in words.
+            const now = addressChange.availability(db.normalize(await db.findById('orders', order.id)));
+            addressError = addressChange.MESSAGES[now.ok ? 'shipped' : now.reason];
+          } else {
+            addressOk = 'Saved. We have e-mailed you a copy, and your parcel will go to these new details.';
+            const siteName = (res.locals.settings && res.locals.settings.site_name) || 'Kishor Kanna Arts';
+            try {
+              await mailer.sendMail({ to: order.email, subject: `Your delivery details were updated - ${order.order_code}`,
+                html: `<p>Hi ${escapeHtml(order.name)},</p><p>The delivery details of your order <b>${escapeHtml(order.order_code)}</b> were changed on our website.</p><p><b>New:</b> ${escapeHtml(addressChange.describe(r.values))}</p><p><b>Before:</b> ${escapeHtml(addressChange.describe(r.before))}</p><p>If you did not do this, please message us on WhatsApp right away.</p><p>${escapeHtml(siteName)}</p>` });
+              if (process.env.NOTIFY_EMAIL) {
+                await mailer.sendMail({ to: process.env.NOTIFY_EMAIL, subject: `Address changed by customer - ${order.order_code}`,
+                  html: `<h2>Delivery details changed</h2><p><b>Order:</b> ${escapeHtml(order.order_code)} (${escapeHtml(order.status || '')})</p><p><b>Customer:</b> ${escapeHtml(order.name)}</p><p><b>New:</b> ${escapeHtml(addressChange.describe(r.values))}</p><p><b>Before:</b> ${escapeHtml(addressChange.describe(r.before))}</p><p>If the parcel label was already printed, please print it again. Find this order in Admin &gt; Orders.</p>` });
+              }
+            } catch (e) { console.error('[track-order] address e-mail failed:', e.message); }
+          }
+        }
+      }
+    }
+    const refreshed = order ? db.normalize(await db.findById('orders', order.id)) : null;   // the phone may be new, and every form on the page carries it
+    // When something was wrong the boxes are filled with what the customer typed, so nothing has to be typed again.
+    const b = req.body || {};
+    const typed = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+    const addressTyped = addressError ? { address_line: typed(b.address_line, 300), city: typed(b.city, 120), state: typed(b.state, 120), pincode: typed(b.pincode, 30), new_phone: typed(b.new_phone, 40) } : null;
+    await renderTrack(req, res, refreshed, order_code, { addressError, addressOk, addressTyped });
   }));
 
   app.post('/coupon/validate', express.json(), ah(async (req, res) => {

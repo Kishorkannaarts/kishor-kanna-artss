@@ -8,6 +8,7 @@ const referral = require('../referral');
 const refer = require('../services/refer');
 const { ah, requireCustomer } = require('../services/helpers');
 const { nextOccurrence } = require('../services/cron');
+const reorder = require('../services/reorder');
 const { loginLimiter } = require('../services/limiters');
 
 // Only allow redirects to pages on this site (blocks https://evil.com style links)
@@ -147,6 +148,8 @@ module.exports = function registerAccountRoutes(app) {
   app.get('/account/dashboard', requireCustomer, ah(async (req, res) => {
     const customer = db.normalize(await db.findById('customers', req.session.customerId));
     const orders = db.normalize(await db.find('orders', { customer_id: req.session.customerId }, { created_at: -1 }));
+    // "Order again" / "Gift this" for the orders that have arrived (services/reorder.js).
+    orders.forEach((o) => { try { o.reorder = reorder.links(o); } catch (e) { o.reorder = null; } });
     res.render('account/dashboard', { customer, orders });
   }));
 

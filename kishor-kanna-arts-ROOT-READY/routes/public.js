@@ -402,7 +402,10 @@ module.exports = function registerPublicRoutes(app) {
     // What Google may show next to the price: the delivery charge for each country (from Delivery & Extra Charges) and the returns rule.
     let merchant = null;
     try { merchant = { shipping: seoData.shippingDetails(await pricing.getConfig()), returns: seoData.returnPolicy(res.locals.siteUrl) }; } catch (e) { merchant = null; }
-    res.render('artwork-detail', { merchant, artwork: pub, reserved, reservedUntil, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40), reviewThanks: req.query.thanks === '1', courseHint: await courseHintFor(res, pub.category) });
+    // How long each group of countries usually takes after the parcel ships (typed in Delivery & Extra Charges). Empty when none is typed; never stops the page.
+    let deliveryTimes = [];
+    try { deliveryTimes = pricing.deliveryTimes(res.locals.pricingCfg); } catch (e) { deliveryTimes = []; }
+    res.render('artwork-detail', { merchant, deliveryTimes, artwork: pub, reserved, reservedUntil, related, isWishlisted, matchedService, artworkReviews, selectedSize: String(req.query.size || '').slice(0, 40), reviewThanks: req.query.thanks === '1', courseHint: await courseHintFor(res, pub.category) });
   }));
 
   // Retired as a separate page — Services and the Shop/Portfolio catalog were
